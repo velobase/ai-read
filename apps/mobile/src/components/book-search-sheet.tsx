@@ -19,7 +19,7 @@ import { useApp } from '../context';
 import { useLibrary } from '../library-context';
 import { searchSavedBookTranslations } from '../adapters/saved-translation-search';
 import { subscribeTranslationStore } from '../adapters/translation-store';
-import { Button, Chip, Sheet, styles } from './ui';
+import { Button, Chip, SearchBar, Sheet } from './ui';
 
 type Match = NonNullable<ReturnType<typeof excerptMatch>> & {
   chapter: number;
@@ -229,8 +229,8 @@ export function BookSearchSheet({
           {t('searchReturnReading')}
         </Button>
       )}
-      <TextInput
-        accessibilityLabel={t('searchBook')}
+      <SearchBar
+        label={t('searchBook')}
         editable={!returning}
         value={query}
         onChangeText={(value) => {
@@ -238,11 +238,6 @@ export function BookSearchSheet({
           setPage(0);
         }}
         placeholder={t('searchBookHint')}
-        placeholderTextColor={colors.muted}
-        maxLength={160}
-        autoCorrect={false}
-        returnKeyType="search"
-        style={[styles.input, { color: colors.ink, borderColor: colors.border }]}
       />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Chip

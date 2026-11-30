@@ -8,6 +8,8 @@ import { Prisma } from '@/generated/prisma/client';
 import { translationBookSource } from '../translation-edition';
 import { serverAIConfig } from './ai-config';
 import { database } from './database';
+import { translateBatch, type TranslationPart } from './translation-provider';
+import { effectiveBookLanguage } from '../../../packages/reading-core/src';
 import type { Book } from '../types';
 import {
   translationSource,
@@ -342,4 +344,142 @@ export async function normalizeSavedTranslation(
       error: allFailed && !complete ? '部分内容翻译失败，请重试。' : null,
     },
   });
+}
+
+const VISIBLE_MAX_PARAGRAPHS = 6;
+const VISIBLE_MAX_CHARS = 3200;
+
+/**
+ * Translates up to a few currently visible paragraphs immediately and writes them into
+ * the same durable TranslationChapter table used by the background worker.
+ */
+export async function translateVisibleParagraphs(
+  userId: string,
+  input: { book: Book; language: string; chapter: number; paragraphIds: string[] },
+): Promise<ChapterTranslation> {
+  if (
+    !Array.isArray(input.paragraphIds) ||
+    !input.paragraphIds.length ||
+    input.paragraphIds.length > VISIBLE_MAX_PARAGRAPHS ||
+    input.paragraphIds.some((id) => typeof id !== 'string' || !id || id.length > 200)
+  )
+    throw new TranslationRequestError('translation_request_invalid', '翻译段落参数不正确。');
+
+  const manifest = await ensureTranslation(userId, {
+    book: input.book,
+    language: input.language,
+    chapter: input.chapter,
+    action: 'ensure',
+  });
+  const editionId = manifest.selectedId;
+  if (!editionId)
+    throw new TranslationRequestError('translation_start_failed', '翻译任务暂不可用。', 503);
+
+  const source = translationBookSource(input.book);
+  const chapterSource = source.chapters[input.chapter];
+  if (!chapterSource)
+    throw new TranslationRequestError('translation_request_invalid', '章节不存在。');
+
+  const row = await database.translationChapter.findFirst({
+    where: {
+      editionId,
+      chapterIndex: input.chapter,
+      edition: { userId, bookId: source.id, targetLanguage: input.language.trim() },
+    },
+    include: { edition: { select: { sourceHash: true, targetLanguage: true } } },
+  });
+  if (!row)
+    throw new TranslationRequestError('translation_chapter_not_ready', '翻译章节暂不可用。', 404);
+
+  const saved = { ...((row.paragraphs || {}) as Record<string, string>) };
+  const requestedSet = new Set(input.paragraphIds);
+  const missing: TranslationPart[] = [];
+  let charBudget = 0;
+
+  for (const p of chapterSource.paragraphs) {
+    if (!requestedSet.has(p.id)) continue;
+    const text = p.text;
+    if (!text.trim()) {
+      saved[p.id] = text;
+      continue;
+    }
+    if (typeof saved[p.id] === 'string' && saved[p.id].trim()) continue;
+    // Skip very long paragraphs here and let the checkpointed background worker handle them.
+    if (text.length > VISIBLE_MAX_CHARS) continue;
+    if (missing.length && charBudget + text.length > VISIBLE_MAX_CHARS) break;
+    missing.push({ id: p.id, paragraphId: p.id, part: 0, total: 1, text });
+    charBudget += text.length;
+  }
+
+  if (missing.length) {
+    const config = await serverAIConfig(userId);
+    const translated = await translateBatch(
+      config,
+      {
+        editionId,
+        bookId: source.id,
+        title: source.title,
+        chapter: input.chapter,
+        chapterTitle: chapterSource.title,
+        sourceLanguage: effectiveBookLanguage(source),
+        language: row.edition.targetLanguage,
+      },
+      missing,
+    );
+    await database.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "TranslationEdition" WHERE id = ${editionId} FOR UPDATE`;
+        const fresh = await tx.translationChapter.findUniqueOrThrow({
+          where: { editionId_chapterIndex: { editionId, chapterIndex: input.chapter } },
+        });
+        const merged: Record<string, string> = {
+          ...((fresh.paragraphs || {}) as Record<string, string>),
+        };
+        for (const [id, text] of translated) {
+          if (!merged[id]?.trim()) merged[id] = text;
+        }
+        for (const p of chapterSource.paragraphs) {
+          if (requestedSet.has(p.id) && !p.text.trim() && merged[p.id] === undefined) {
+            merged[p.id] = p.text;
+          }
+        }
+        const completed = chapterSource.paragraphs.filter(
+          (p) =>
+            Object.hasOwn(merged, p.id) &&
+            typeof merged[p.id] === 'string' &&
+            (!p.text.trim() || merged[p.id].trim()),
+        ).length;
+        const ready = completed === chapterSource.paragraphs.length;
+        await tx.translationChapter.update({
+          where: { editionId_chapterIndex: { editionId, chapterIndex: input.chapter } },
+          data: {
+            paragraphs: merged,
+            completedChunks: completed,
+            totalChunks: chapterSource.paragraphs.length,
+            ...(ready ? { state: 'ready', error: null } : {}),
+          },
+        });
+        if (ready) {
+          const remaining = await tx.translationChapter.count({
+            where: { editionId, state: { not: 'ready' } },
+          });
+          if (remaining === 0) {
+            await tx.translationEdition.update({
+              where: { id: editionId },
+              data: { state: 'ready', error: null },
+            });
+          }
+        }
+      },
+      { timeout: 30000 },
+    );
+  }
+
+  return readTranslationChapter(
+    userId,
+    source.id,
+    input.language.trim(),
+    editionId,
+    input.chapter,
+  );
 }

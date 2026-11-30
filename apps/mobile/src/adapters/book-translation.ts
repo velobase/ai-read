@@ -139,6 +139,87 @@ export function bookTranslationSession(
     }
     return edition;
   }
+  async function saveChapterArtifact(
+    editionId: string,
+    createdAt: number,
+    index: number,
+    artifact: ChapterTranslation,
+    expectedChapterHash: string,
+  ) {
+    const source = book.chapters[index];
+    if (!source) throw new Error('translation_source_changed');
+    const ids = new Set(source.paragraphs.map((paragraph) => paragraph.id));
+    if (
+      !artifact ||
+      artifact.bookId !== book.id ||
+      artifact.editionId !== editionId ||
+      artifact.index !== index ||
+      artifact.sourceHash !== expectedChapterHash ||
+      !artifact.paragraphs ||
+      typeof artifact.paragraphs !== 'object' ||
+      Array.isArray(artifact.paragraphs) ||
+      Object.keys(artifact.paragraphs).some((id) => !ids.has(id))
+    )
+      throw new Error('invalid_translation_chapter', { cause: artifact });
+    const fingerprint = translationChapterFingerprint(source);
+    const versions: SavedTranslationVersion[] = source.paragraphs
+      .filter(
+        (paragraph) => paragraph.text.trim() && Object.hasOwn(artifact.paragraphs, paragraph.id),
+      )
+      .map((paragraph) => {
+        const text = artifact.paragraphs[paragraph.id];
+        if (typeof text !== 'string' || !text.trim() || text.length > 100000)
+          throw new Error('invalid_translation_chapter', { cause: artifact });
+        return {
+          version: 1,
+          bookId: book.id,
+          key: editionNoteKey(language, paragraph.id, editionId),
+          language,
+          paragraphId: paragraph.id,
+          kind: 'published',
+          chapterIndex: index,
+          sourceScheme: TRANSLATION_SOURCE_SCHEME,
+          sourceFingerprint: fingerprint,
+          text,
+          textHash: sha256(utf8(text)),
+          createdAt,
+        };
+      });
+    const db = await openLibraryDatabase(lease.handle);
+    check();
+    await db.withExclusiveTransactionAsync(async (tx) => {
+      check();
+      const row = await tx.getFirstAsync<{ body: string }>(
+        "SELECT json_remove(body, '$.media', '$.references', '$.toc', '$.cover') AS body FROM books WHERE id = ?",
+        [book.id],
+      );
+      if (!row) throw new Error('book_missing');
+      const stored = JSON.parse(row.body) as Book;
+      if (
+        effectiveBookLanguage(stored) !== effectiveBookLanguage(book) ||
+        !stored.chapters[index] ||
+        translationChapterFingerprint(stored.chapters[index]) !== fingerprint
+      )
+        throw new Error('translation_source_changed');
+      await ensureBookTranslationMigration(tx, book);
+      // Additive imports preserve every existing exact paragraph selection.
+      await importTranslationVersions(
+        tx,
+        book,
+        versions,
+        versions.map(({ bookId, language, paragraphId, key }) => ({
+          bookId,
+          language,
+          paragraphId,
+          key,
+        })),
+      );
+      check();
+    });
+    if (versions.length) notifyTranslationStore(lease.handle, book.id);
+    return artifact.paragraphs;
+  }
+
   async function download(edition: TranslationEdition, currentChapter: number) {
     const sourceIdentity = await identity;
     check();
@@ -159,80 +240,45 @@ export function bookTranslationSession(
       )
         continue;
       const raw = await request('GET', { editionId: edition.id, chapter: String(index) });
-      const artifact = raw as ChapterTranslation;
-      const ids = new Set(source.paragraphs.map((paragraph) => paragraph.id));
-      if (
-        !artifact ||
-        artifact.bookId !== book.id ||
-        artifact.editionId !== edition.id ||
-        artifact.index !== index ||
-        artifact.sourceHash !== sourceIdentity.chapters[index] ||
-        !artifact.paragraphs ||
-        typeof artifact.paragraphs !== 'object' ||
-        Array.isArray(artifact.paragraphs) ||
-        Object.keys(artifact.paragraphs).some((id) => !ids.has(id))
-      )
-        throw new Error('invalid_translation_chapter', { cause: raw });
-      const fingerprint = translationChapterFingerprint(source);
-      const versions: SavedTranslationVersion[] = source.paragraphs
-        .filter(
-          (paragraph) => paragraph.text.trim() && Object.hasOwn(artifact.paragraphs, paragraph.id),
-        )
-        .map((paragraph) => {
-          const text = artifact.paragraphs[paragraph.id];
-          if (typeof text !== 'string' || !text.trim() || text.length > 100000)
-            throw new Error('invalid_translation_chapter', { cause: raw });
-          return {
-            version: 1,
-            bookId: book.id,
-            key: editionNoteKey(language, paragraph.id, edition.id),
-            language,
-            paragraphId: paragraph.id,
-            kind: 'published',
-            chapterIndex: index,
-            sourceScheme: TRANSLATION_SOURCE_SCHEME,
-            sourceFingerprint: fingerprint,
-            text,
-            textHash: sha256(utf8(text)),
-            createdAt: edition.createdAt,
-          };
-        });
-      const db = await openLibraryDatabase(lease.handle);
-      check();
-      await db.withExclusiveTransactionAsync(async (tx) => {
-        check();
-        const row = await tx.getFirstAsync<{ body: string }>(
-          "SELECT json_remove(body, '$.media', '$.references', '$.toc', '$.cover') AS body FROM books WHERE id = ?",
-          [book.id],
-        );
-        if (!row) throw new Error('book_missing');
-        const stored = JSON.parse(row.body) as Book;
-        if (
-          effectiveBookLanguage(stored) !== effectiveBookLanguage(book) ||
-          !stored.chapters[index] ||
-          translationChapterFingerprint(stored.chapters[index]) !== fingerprint
-        )
-          throw new Error('translation_source_changed');
-        await ensureBookTranslationMigration(tx, book);
-        // Additive imports preserve every existing exact paragraph selection.
-        await importTranslationVersions(
-          tx,
-          book,
-          versions,
-          versions.map(({ bookId, language, paragraphId, key }) => ({
-            bookId,
-            language,
-            paragraphId,
-            key,
-          })),
-        );
-        check();
-      });
-      if (versions.length) notifyTranslationStore(lease.handle, book.id);
+      await saveChapterArtifact(
+        edition.id,
+        edition.createdAt,
+        index,
+        raw as ChapterTranslation,
+        sourceIdentity.chapters[index],
+      );
       check();
       downloaded.set(index, stamp);
     }
   }
+
+  async function translateVisible(chapter: number, paragraphIds: string[]) {
+    if (!paragraphIds.length) return {};
+    const sourceIdentity = await identity;
+    check();
+    const raw = await request(
+      'POST',
+      {},
+      {
+        book: translationBookSource(book),
+        language,
+        chapter,
+        paragraphIds: paragraphIds.slice(0, 6),
+        action: 'visible',
+      },
+    );
+    const artifact = raw as ChapterTranslation;
+    const saved = await saveChapterArtifact(
+      artifact.editionId,
+      Date.now(),
+      chapter,
+      artifact,
+      sourceIdentity.chapters[chapter],
+    );
+    check();
+    return saved;
+  }
+
   return {
     ensure: (chapter: number, action: 'ensure' | 'retry' = 'ensure') =>
       request('POST', {}, { book: translationBookSource(book), language, chapter, action }).then(
@@ -240,5 +286,6 @@ export function bookTranslationSession(
       ),
     read: () => request('GET').then(selected),
     download,
+    translateVisible,
   };
 }

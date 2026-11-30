@@ -77,6 +77,18 @@ export function ReaderNotesSheet(props: Props) {
       scrollable={false}
       title={t(editor ? 'editNote' : 'notes')}
       close={editor ? closeEditor : props.close}
+      headerRight={
+        !editor ? (
+          <IconButton
+            icon="add"
+            label={t('addNote')}
+            onPress={() => {
+              Keyboard.dismiss();
+              props.add();
+            }}
+          />
+        ) : undefined
+      }
     >
       {!props.visible ? null : editor ? (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 22 }}>
@@ -205,49 +217,84 @@ function Notebook({
 
   return (
     <>
-      <View style={{ paddingHorizontal: 22, paddingTop: 12, paddingBottom: 12, gap: 12 }}>
-        <Button
-          icon="create-outline"
-          onPress={() => {
-            Keyboard.dismiss();
-            add();
-          }}
-        >
-          {t('addNote')}
-        </Button>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Chip active={scope === 'book'} onPress={() => setScope('book')}>
-            {t('readerNotesBook')}
-          </Chip>
-          <Chip active={scope === 'chapter'} onPress={() => setScope('chapter')}>
-            {t('readerNotesChapter')}
-          </Chip>
+      <View
+        style={{
+          paddingHorizontal: 18,
+          paddingTop: 10,
+          paddingBottom: 10,
+          gap: 8,
+          borderBottomWidth: 0.5,
+          borderColor: colors.border,
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View
+            style={{
+              flex: 1,
+              height: 36,
+              borderRadius: 10,
+              backgroundColor: colors.background,
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingHorizontal: 10,
+              gap: 6,
+            }}
+          >
+            <Icon name="search-outline" size={15} color={colors.muted} />
+            <TextInput
+              accessibilityLabel={t('readerNotesSearch')}
+              placeholder={t('readerNotesSearch')}
+              placeholderTextColor={colors.muted}
+              value={query}
+              onChangeText={setQuery}
+              maxLength={160}
+              autoCorrect={false}
+              returnKeyType="search"
+              style={{ flex: 1, color: colors.ink, fontSize: 13.5, paddingVertical: 0 }}
+            />
+            {!!query && (
+              <Pressable hitSlop={8} onPress={() => setQuery('')}>
+                <Icon name="close-circle" size={15} color={colors.muted} />
+              </Pressable>
+            )}
+          </View>
+          <View
+            style={{
+              flexDirection: 'row',
+              backgroundColor: colors.background,
+              borderRadius: 10,
+              padding: 2,
+            }}
+          >
+            {(['book', 'chapter'] as const).map((item) => (
+              <Pressable
+                key={item}
+                onPress={() => setScope(item)}
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 8,
+                  backgroundColor: scope === item ? colors.surface : 'transparent',
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: scope === item ? colors.ink : colors.muted,
+                    fontWeight: scope === item ? '600' : '400',
+                  }}
+                >
+                  {t(item === 'book' ? 'readerNotesBook' : 'readerNotesChapter')}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
         </View>
         {scope === 'chapter' && !!chapterTitle && (
-          <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>
+          <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 12 }}>
             {chapterTitle}
           </Text>
         )}
-        <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}>
-          <TextInput
-            accessibilityLabel={t('readerNotesSearch')}
-            placeholder={t('readerNotesSearch')}
-            placeholderTextColor={colors.muted}
-            value={query}
-            onChangeText={setQuery}
-            maxLength={160}
-            autoCorrect={false}
-            returnKeyType="search"
-            style={[styles.input, { flex: 1, color: colors.ink, borderColor: colors.border }]}
-          />
-          {!!query && (
-            <IconButton
-              icon="close-circle-outline"
-              label={t('clearSearch')}
-              onPress={() => setQuery('')}
-            />
-          )}
-        </View>
         {(searching || !!query.trim()) && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             {searching && <ActivityIndicator size="small" color={colors.accent} />}

@@ -5,7 +5,7 @@ import { useApp } from '../context';
 import { useLibrary } from '../library-context';
 import { useLibraryController } from '../library-controller';
 import { useLibrarySyncStatus } from '../adapters/library-sync';
-import { Icon } from './ui';
+import { Icon, Sheet } from './ui';
 
 function AccountNotice() {
   const { colors, t } = useApp();
@@ -159,6 +159,112 @@ export function AccountCard({ manage }: { manage?: () => void }) {
       ) : null}
       <AccountNotice />
     </View>
+  );
+}
+
+export function ProfileAccountCard({ manage }: { manage: () => void }) {
+  const { colors, preferences, t } = useApp();
+  const zh = preferences.locale.startsWith('zh');
+  const account = useAccount();
+  const library = useLibrary();
+  const status = useLibrarySyncStatus(library);
+  const user = account.session?.user;
+  const [loginOpen, setLoginOpen] = useState(false);
+
+  useEffect(() => {
+    if (user && loginOpen) setLoginOpen(false);
+  }, [user, loginOpen]);
+
+  const syncIssue =
+    !!user &&
+    library.handle.kind === 'account' &&
+    (status.state === 'error' ||
+      status.countsState === 'error' ||
+      (status.countsState === 'ready' && status.blocked > 0));
+  const initial = (user?.name || user?.email || '').trim().slice(0, 1).toUpperCase();
+
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={user ? t('accountManage') : t('accountConnect')}
+        onPress={() => {
+          if (user) manage();
+          else setLoginOpen(true);
+        }}
+        style={({ pressed }) => ({
+          backgroundColor: colors.surface,
+          borderRadius: 16,
+          borderWidth: 0.5,
+          borderColor: colors.border,
+          paddingHorizontal: 16,
+          paddingVertical: 15,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 14,
+          opacity: pressed ? 0.72 : 1,
+        })}
+      >
+        <View
+          style={{
+            width: 46,
+            height: 46,
+            borderRadius: 23,
+            backgroundColor: user ? colors.accent : colors.soft,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          {user && initial ? (
+            <Text style={{ color: colors.background, fontSize: 18, fontWeight: '600' }}>
+              {initial}
+            </Text>
+          ) : (
+            <Icon name="person-outline" size={21} color={colors.muted} />
+          )}
+        </View>
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 16.5, fontWeight: '600' }}>
+            {user?.name || user?.email || t('accountConnect')}
+          </Text>
+          <Text
+            numberOfLines={1}
+            style={{ color: syncIssue ? colors.error : colors.muted, fontSize: 12.5 }}
+          >
+            {syncIssue
+              ? t('accountSyncError')
+              : user
+                ? user.name && user.email
+                  ? user.email
+                  : t('accountManage')
+                : zh
+                  ? '同步书架、笔记与 AI 伴读'
+                  : 'Sync books, notes, and AI companion'}
+          </Text>
+        </View>
+        <Icon name="chevron-forward" size={16} color={colors.muted} />
+      </Pressable>
+
+      <Sheet
+        visible={loginOpen && !user}
+        title={t('accountConnect')}
+        close={() => setLoginOpen(false)}
+      >
+        <View style={{ gap: 14 }}>
+          <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 22 }}>
+            {t('accountPurpose')}
+          </Text>
+          <SignInButton provider="apple" />
+          <SignInButton provider="google" />
+          {!accountAvailable() && (
+            <Text style={{ color: colors.muted, lineHeight: 21, fontSize: 13 }}>
+              {t('accountBuildRequired')}
+            </Text>
+          )}
+          <AccountNotice />
+        </View>
+      </Sheet>
+    </>
   );
 }
 

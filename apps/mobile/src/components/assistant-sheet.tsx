@@ -38,9 +38,9 @@ import { shareAssistantAnswer } from '../adapters/assistant-share';
 import { useApp } from '../context';
 import { useLibrary } from '../library-context';
 import type { LibraryLease } from '../adapters/library-scope';
-import { Button, Chip, Sheet, styles } from './ui';
+import { Button, Icon, Sheet } from './ui';
 import type { PassageSelection } from './passage';
-import { FormattedAnswer } from './formatted-answer';
+import { FormattedAnswer, type InlineCitation } from './formatted-answer';
 
 type Turn = {
   lease: LibraryLease;
@@ -51,54 +51,61 @@ type Turn = {
   persisted: boolean;
   saveError?: boolean;
 };
+
 const identityKey = (partition: AssistantHistoryPartition) =>
   JSON.stringify([partition.origin, partition.accountId]);
 const scopeKeys = { chapter: 'aiScopeChapter', read: 'aiScopeRead', book: 'aiScopeBook' } as const;
-function citedSources(turn: Turn) {
-  const allowed = new Map(
-    turn.sources.flatMap((source) => [
-      [source.id, source.id],
-      [`${source.chapter}.${source.id}`, source.id],
-      [`${source.chapter.slice(0, 200)}.${source.id}`, source.id],
-    ]),
-  );
-  const cited = new Set<string>();
-  // Link labels/reference definitions are Markdown, not reading-source citations.
-  const answer = turn.record.answer
-    .replace(/!?\[[^\]\r\n]*\]\s*(?:\([^\r\n)]*\)|\[[^\]\r\n]*\])/gu, '')
-    .replace(/^\s{0,3}\[[^\]\r\n]+\]:[^\r\n]*/gmu, '')
-    .replace(/\b(?:https?:\/\/|www\.)[^\s<>]+/giu, '');
-  for (const match of answer.matchAll(/\[([^\[\]\r\n]+)\]/gu)) {
-    if (answer[match.index - 1] === '!') continue;
-    const content = match[1].trim();
-    for (const token of allowed.has(content)
-      ? [content]
-      : content.split(/[,，;；]/u).map((part) => part.trim())) {
-      const id = allowed.get(token);
-      if (id) cited.add(id);
-    }
+
+function starterChips(hasExplicitSelection: boolean, zh: boolean) {
+  if (hasExplicitSelection) {
+    return zh
+      ? [
+          { label: '讲透这段', prompt: '用简洁直白的话讲清楚这段文字的核心意思和语境。' },
+          { label: '拆解长句', prompt: '帮我拆解这段文字的句子结构、关键词和表达细节。' },
+          { label: '联系前文', prompt: '这段文字和前文是什么关系？承接或回应了什么？' },
+        ]
+      : [
+          { label: 'Explain clearly', prompt: 'Explain the core meaning of this passage clearly in context.' },
+          { label: 'Break down phrasing', prompt: 'Break down the sentence structure and key nuances in this passage.' },
+          { label: 'Connect context', prompt: 'How does this passage connect to what came before?' },
+        ];
   }
-  return turn.sources.filter((source) => cited.has(source.id));
+  return zh
+    ? [
+        { label: '梳理本章', prompt: '简明梳理这一章的核心脉络和主要论点。' },
+        { label: '关键概念', prompt: '列出这一章出现的关键概念或人物及其作用。' },
+        { label: '核心论点', prompt: '作者在这一章最核心的观点和前提是什么？' },
+      ]
+    : [
+        { label: 'Chapter overview', prompt: 'Summarize the main thread and key points of this chapter.' },
+        { label: 'Key concepts', prompt: 'List the key concepts or figures in this chapter and their roles.' },
+        { label: 'Core argument', prompt: 'What is the author’s central claim and underlying premise here?' },
+      ];
 }
 
 export function AssistantSheet({
   book,
   position,
   focus,
+  hasExplicitSelection = false,
   visible,
   onShow,
   onDismiss,
   close,
+  onCollapseForCitation,
   open,
   save,
 }: {
   book: Book;
   position: Position;
   focus: PassageSelection;
+  hasExplicitSelection?: boolean;
   visible: boolean;
   onShow?: () => void;
   onDismiss?: () => void;
   close: () => void;
+  /** Called after jumping to a cited passage so the sheet folds into a compact pill instead of closing. */
+  onCollapseForCitation?: () => void;
   open: (
     chapter: number,
     paragraph: string,
@@ -108,6 +115,7 @@ export function AssistantSheet({
   save: (answer: string, focus: PassageSelection) => Promise<boolean>;
 }) {
   const { colors, preferences, t, openAccount } = useApp();
+  const zh = preferences.locale.startsWith('zh');
   const lease = useLibrary();
   const account = useAccount();
   const origin = apiOrigin;
@@ -116,7 +124,7 @@ export function AssistantSheet({
   const [question, setQuestion] = useState('');
   const [scope, setScope] = useState<ReadingScope>('chapter');
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [historyLoadedIdentity, setHistoryLoadedIdentity] = useState<{
     lease: LibraryLease;
     bookId: string;
@@ -131,6 +139,7 @@ export function AssistantSheet({
   const [error, setError] = useState('');
   const [openingCitation, setOpeningCitation] = useState<string | null>(null);
   const [citationError, setCitationError] = useState<string | null>(null);
+
   const citationOperation = useRef<AbortController | null>(null);
   const operation = useRef<AbortController | null>(null);
   const mounted = useRef(true);
@@ -142,15 +151,15 @@ export function AssistantSheet({
   const savingRef = useRef(false);
   const sharingRef = useRef(false);
   const scrollView = useRef<ScrollView | null>(null);
-  const turnOffsets = useRef(new Map<string, number>());
-  const pendingScroll = useRef<string | null>(null);
-  const browsingRevision = useRef(0);
+  const userScrolled = useRef(false);
   const isVisible = useRef(visible);
   isVisible.current = visible;
+
   const partition = assistantHistoryPartition(origin, capabilities?.aiContextKey);
   const identity = partition ? identityKey(partition) : null;
   const currentIdentity = useRef(identity);
   currentIdentity.current = identity;
+
   const focusEntry = useMemo(() => {
     for (const [chapterIndex, chapter] of book.chapters.entries()) {
       const paragraph = chapter.paragraphs.find((item) => item.id === focus.paragraph.id);
@@ -158,9 +167,7 @@ export function AssistantSheet({
     }
     return null;
   }, [book, focus.paragraph.id]);
-  // A page can contain two PDF chapters, and a scroll viewport can span chapters.
-  // Explicitly asking about a visible passage must use that passage's chapter.
-  // The read-only scope still keeps its existing progress boundary.
+
   const evidencePosition = useMemo(
     () =>
       focusEntry && scope !== 'read'
@@ -168,11 +175,13 @@ export function AssistantSheet({
         : position,
     [focusEntry, position, scope],
   );
+
   const entries = useMemo(
     () => (visible ? readingScopeParagraphs(book, evidencePosition, scope) : []),
     [book, evidencePosition, scope, visible],
   );
   const allowedIds = useMemo(() => new Set(entries.map((entry) => entry.paragraph.id)), [entries]);
+
   const selected = useMemo<PassageSelection | null>(() => {
     if (
       focusEntry &&
@@ -186,14 +195,15 @@ export function AssistantSheet({
           /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/.test(focus.language))
     )
       return focus;
-    // Never silently replace an invalid explicit selection with another passage.
     return null;
   }, [allowedIds, focusEntry, focus]);
+
   const selectionError = !selected
     ? 'aiSelectionUnavailable'
     : selected.end - selected.start > 4000
       ? 'aiSelectionTooLong'
       : null;
+
   const visibleTurns = turns.filter(
     (turn) =>
       turn.lease === lease &&
@@ -222,29 +232,18 @@ export function AssistantSheet({
       identityKey(turn.record.partition) === currentIdentity.current
     );
   }
-  function scrollToTurn(id: string) {
-    if (!ownsView()) return;
-    Keyboard.dismiss();
-    pendingScroll.current = id;
+  function scrollToEnd(animated = true) {
+    if (!ownsView() || !isVisible.current || userScrolled.current) return;
     requestAnimationFrame(() => {
-      if (!ownsView() || !isVisible.current || pendingScroll.current !== id) return;
-      const y = turnOffsets.current.get(id);
-      if (y === undefined || !scrollView.current) return;
-      pendingScroll.current = null;
-      scrollView.current.scrollTo({ y: Math.max(0, y - 12), animated: true });
+      scrollView.current?.scrollToEnd({ animated });
     });
   }
-  function beganBrowsing() {
-    browsingRevision.current++;
-    pendingScroll.current = null;
-  }
-
   function replaceTurn(id: string, change: (turn: Turn) => Turn) {
     if (ownsView())
       setTurns((old) => old.map((turn) => (turn.record.id === id ? change(turn) : turn)));
   }
+
   async function persist(turn: Turn) {
-    // A terminal answer may flush after its lease is revoked, always into its captured database.
     const writeKey = JSON.stringify([turn.lease.handle.key, turn.record.bookId, turn.record.id]);
     const existing = writes.current.get(writeKey);
     if (existing) return existing;
@@ -272,10 +271,11 @@ export function AssistantSheet({
       if (writes.current.get(writeKey) === task) writes.current.delete(writeKey);
     }
   }
+
   async function loadHistory(older = false) {
     const captured = assistantHistoryPartition(origin, capabilities?.aiContextKey);
     if (!ownsView() || !captured || (older && (!cursor || !historyLoadedHere))) return;
-    if (older) beganBrowsing();
+    if (older) userScrolled.current = true;
     const key = identityKey(captured);
     const ticket = ++historySequence.current;
     setHistoryLoading(true);
@@ -308,7 +308,6 @@ export function AssistantSheet({
         persisted: true,
       }));
       setTurns((old) => {
-        // Preserve in-flight or unsaved answers during a reload/Fast Refresh.
         const items = new Map(
           old
             .filter(
@@ -335,6 +334,10 @@ export function AssistantSheet({
       });
       setCursor(page.nextCursor);
       setHistoryLoadedIdentity({ lease, bookId: book.id, identity: key });
+      if (!older) {
+        userScrolled.current = false;
+        scrollToEnd(false);
+      }
     } catch {
       if (ownsView() && ticket === historySequence.current && currentIdentity.current === key)
         setHistoryError(true);
@@ -342,6 +345,7 @@ export function AssistantSheet({
       if (ownsView() && ticket === historySequence.current) setHistoryLoading(false);
     }
   }
+
   useEffect(() => {
     mounted.current = true;
     let revision = accountRevision();
@@ -369,13 +373,13 @@ export function AssistantSheet({
       unsubscribe();
     };
   }, []);
+
   useEffect(() => {
     const revoke = () => {
       historySequence.current++;
       connectionSequence.current++;
       operation.current?.abort();
       citationOperation.current?.abort();
-      pendingScroll.current = null;
     };
     lease.signal.addEventListener('abort', revoke, { once: true });
     if (!lease.isCurrent()) revoke();
@@ -384,70 +388,56 @@ export function AssistantSheet({
       revoke();
     };
   }, [lease, book.id]);
+
+  // Silently pre-warm connection capabilities when the reader opens so tapping AI is instant.
+  useEffect(() => {
+    if (!lease.isCurrent() || account.loading || account.busy || !origin) return;
+    let alive = true;
+    const controller = new AbortController();
+    setConnecting(true);
+    void checkConnection(origin, controller.signal)
+      .then((value) => {
+        if (alive && ownsView()) {
+          setCapabilities(value);
+          setError('');
+        }
+      })
+      .catch(() => {
+        if (alive && ownsView() && isVisible.current) setError(t('serverUnavailable'));
+      })
+      .finally(() => {
+        if (alive && ownsView()) setConnecting(false);
+      });
+    return () => {
+      alive = false;
+      controller.abort();
+    };
+  }, [lease, origin, account.revision, account.loading, account.busy]);
+
   useEffect(() => {
     if (!visible || !identity || !lease.isCurrent()) return;
-    void loadHistory();
+    if (!historyLoadedHere) void loadHistory();
+    else {
+      userScrolled.current = false;
+      scrollToEnd(false);
+    }
     return () => {
       historySequence.current++;
     };
   }, [lease, book.id, visible, identity]);
+
   useEffect(() => {
     operation.current?.abort();
     citationOperation.current?.abort();
     setError('');
   }, [origin, account.revision]);
-  useEffect(() => {
-    operation.current?.abort();
-    setError('');
-  }, [
-    book.id,
-    scope,
-    focus.paragraph.id,
-    focus.source,
-    focus.language,
-    focus.translationKey,
-    focus.text,
-    focus.start,
-    focus.end,
-  ]);
-  useEffect(() => {
-    citationOperation.current?.abort();
-    citationOperation.current = null;
-    setOpeningCitation(null);
-    setCitationError(null);
-    if (!visible || !lease.isCurrent()) {
-      operation.current?.abort();
-      pendingScroll.current = null;
-      turnOffsets.current.clear();
-      return;
-    }
-    if (account.loading || account.busy) return;
-    let alive = true;
-    const controller = new AbortController();
-    setCapabilities(null);
-    setConnecting(Boolean(origin));
-    if (origin)
-      void checkConnection(origin, controller.signal)
-        .then((value) => {
-          if (alive && ownsView()) setCapabilities(value);
-        })
-        .catch(() => {
-          if (alive && ownsView()) setError(t('serverUnavailable'));
-        })
-        .finally(() => {
-          if (alive && ownsView()) setConnecting(false);
-        });
-    return () => {
-      alive = false;
-      controller.abort();
-    };
-  }, [lease, visible, origin, account.revision, account.loading, account.busy]);
 
   const closeSheet = () => {
     operation.current?.abort();
     citationOperation.current?.abort();
     close();
   };
+
   async function readCitation(source: EvidenceSource, key: string) {
     if (!ownsView() || citationOperation.current) return;
     const controller = new AbortController();
@@ -461,7 +451,11 @@ export function AssistantSheet({
         { source: 'original', start: source.start, end: source.start + source.text.length },
         controller.signal,
       );
-      if (!opened && !controller.signal.aborted && ownsView()) setCitationError(key);
+      if (opened && !controller.signal.aborted && ownsView()) {
+        onCollapseForCitation?.();
+      } else if (!opened && !controller.signal.aborted && ownsView()) {
+        setCitationError(key);
+      }
     } catch {
       if (!controller.signal.aborted && ownsView()) setCitationError(key);
     } finally {
@@ -471,6 +465,7 @@ export function AssistantSheet({
       }
     }
   }
+
   async function connect() {
     if (!ownsView()) return;
     const ticket = ++connectionSequence.current;
@@ -489,6 +484,7 @@ export function AssistantSheet({
       if (ownsView() && ticket === connectionSequence.current) setConnecting(false);
     }
   }
+
   async function send(value = question) {
     const capturedPartition = assistantHistoryPartition(origin, capabilities?.aiContextKey);
     if (
@@ -505,20 +501,17 @@ export function AssistantSheet({
     )
       return;
     Keyboard.dismiss();
+    userScrolled.current = false;
     const controller = new AbortController();
     operation.current = controller;
     const revision = accountRevision();
     const key = identityKey(capturedPartition);
-    const browsingAtSend = browsingRevision.current;
     const owns = () =>
       ownsView() &&
       operation.current === controller &&
       revision === accountRevision() &&
       currentIdentity.current === key;
     setBusy(true);
-    // Translation selections belong to the exact local language/paragraph cache.
-    // Do not attach an old quote to a replacement translation or use original text
-    // as a stand-in when that cache disappeared while the selection was open.
     if (selected.source === 'translation') {
       try {
         const version = selected.translationKey
@@ -572,7 +565,6 @@ export function AssistantSheet({
       setError(t('aiFocusUnavailable'));
       return;
     }
-    setBusy(true);
     setError('');
     setQuestion('');
     setTurns((old) => [
@@ -584,6 +576,7 @@ export function AssistantSheet({
       ),
       turn,
     ]);
+    scrollToEnd(true);
     const timer = setTimeout(() => controller.abort(), 120000);
     try {
       const evidence = await readingEvidence(
@@ -643,9 +636,12 @@ export function AssistantSheet({
             ]),
         },
         controller.signal,
-        (answer) => {
-          turn = { ...turn, record: { ...turn.record, answer } };
-          if (owns()) replaceTurn(turn.record.id, () => turn);
+        (partialAnswer) => {
+          turn = { ...turn, record: { ...turn.record, answer: partialAnswer } };
+          if (owns()) {
+            replaceTurn(turn.record.id, () => turn);
+            scrollToEnd(false);
+          }
         },
       );
       turn = { ...turn, record: { ...turn.record, answer, status: 'complete' } };
@@ -660,12 +656,11 @@ export function AssistantSheet({
           setCapabilities(null);
           setConnecting(true);
           setError(t('aiConfigurationChanged'));
-          // A changed provider/model requires a fresh, explicit Send with a new history partition.
           try {
             const next = await checkConnection(origin, controller.signal);
             if (owns()) setCapabilities(next);
           } catch {
-            /* Keep the question and the visible configuration-change explanation. */
+            /* Keep the question and visible explanation. */
           } finally {
             if (owns()) setConnecting(false);
           }
@@ -687,24 +682,15 @@ export function AssistantSheet({
     } finally {
       clearTimeout(timer);
       turn = { ...turn, pending: false };
-      // The captured partition survives account switches and unmount. Persist once, never per token.
       replaceTurn(turn.record.id, () => turn);
       await persist(turn);
-      if (
-        owns() &&
-        !controller.signal.aborted &&
-        isVisible.current &&
-        turn.record.status === 'complete' &&
-        browsingRevision.current === browsingAtSend
-      ) {
-        scrollToTurn(turn.record.id);
-      }
       if (operation.current === controller) {
         operation.current = null;
         if (ownsView()) setBusy(false);
       }
     }
   }
+
   async function saveThought(turn: Turn) {
     if (!ownsTurn(turn) || savingRef.current) return;
     if (!turn.focus || turn.record.answer.length > 50000) {
@@ -732,6 +718,7 @@ export function AssistantSheet({
       if (ownsView()) setSaving(null);
     }
   }
+
   async function shareTurn(turn: Turn) {
     if (!ownsTurn(turn) || sharingRef.current) return;
     sharingRef.current = true;
@@ -761,6 +748,143 @@ export function AssistantSheet({
       if (ownsView()) setSharing(null);
     }
   }
+
+  const starters = starterChips(hasExplicitSelection, zh);
+  const canSend =
+    Boolean(question.trim()) &&
+    Boolean(capabilities?.nativeAI) &&
+    historyReady &&
+    !selectionError &&
+    !busy;
+
+  const scopeSelector = capabilities?.nativeAI ? (
+    <View
+      style={{
+        flexDirection: 'row',
+        backgroundColor: colors.background,
+        borderRadius: 16,
+        padding: 2,
+      }}
+    >
+      {(['chapter', 'read', 'book'] as const).map((item) => {
+        const active = scope === item;
+        return (
+          <Pressable
+            key={item}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+            onPress={() => {
+              if (!busy) setScope(item);
+            }}
+            style={{
+              paddingHorizontal: 9,
+              paddingVertical: 5,
+              borderRadius: 14,
+              backgroundColor: active ? colors.surface : 'transparent',
+            }}
+          >
+            <Text
+              style={{
+                fontSize: 11.5,
+                color: active ? colors.ink : colors.muted,
+                fontWeight: active ? '600' : '400',
+              }}
+            >
+              {t(scopeKeys[item])}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  ) : null;
+
+  const composer = capabilities?.nativeAI ? (
+    <View style={{ paddingHorizontal: 14, paddingTop: 8, paddingBottom: 10, gap: 8 }}>
+      {!question.trim() && !busy && !selectionError && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ gap: 8 }}
+        >
+          {starters.map((chip) => (
+            <Pressable
+              key={chip.label}
+              disabled={!historyReady}
+              onPress={() => void send(chip.prompt)}
+              style={({ pressed }) => ({
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 15,
+                backgroundColor: colors.background,
+                opacity: !historyReady ? 0.45 : pressed ? 0.65 : 1,
+              })}
+            >
+              <Text style={{ fontSize: 12.5, color: colors.ink }}>{chip.label}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+        <TextInput
+          accessibilityLabel={t('aiQuestion')}
+          value={question}
+          onChangeText={setQuestion}
+          multiline
+          maxLength={3000}
+          placeholder={t('aiQuestion')}
+          placeholderTextColor={colors.muted}
+          style={{
+            flex: 1,
+            minHeight: 40,
+            maxHeight: 110,
+            borderRadius: 20,
+            backgroundColor: colors.background,
+            color: colors.ink,
+            paddingHorizontal: 15,
+            paddingVertical: 10,
+            fontSize: 15,
+            lineHeight: 20,
+          }}
+        />
+        {busy ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('aiStop')}
+            onPress={() => operation.current?.abort()}
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 19,
+              backgroundColor: colors.soft,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Icon name="stop" size={16} color={colors.accent} />
+          </Pressable>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('aiSend')}
+            disabled={!canSend}
+            onPress={() => void send()}
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 19,
+              backgroundColor: canSend ? colors.accent : colors.border,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Icon name="arrow-up" size={18} color={canSend ? colors.background : colors.muted} />
+          </Pressable>
+        )}
+      </View>
+    </View>
+  ) : null;
+
   return (
     <Sheet
       visible={visible}
@@ -769,20 +893,31 @@ export function AssistantSheet({
       title={t('aiCompanion')}
       close={closeSheet}
       scrollRef={scrollView}
-      onScrollBeginDrag={beganBrowsing}
-      tall
+      onScrollBeginDrag={() => {
+        userScrolled.current = true;
+      }}
+      detents={['half', 'full']}
+      initialDetent="half"
+      backdrop="none"
+      headerRight={scopeSelector}
+      footer={composer}
     >
-      {!!visibleTurns.length && (
-        <Button
-          secondary
-          icon="arrow-down"
-          onPress={() => scrollToTurn(visibleTurns[visibleTurns.length - 1].record.id)}
+      {hasExplicitSelection && !!selected && (
+        <View
+          style={{
+            borderLeftWidth: 2,
+            borderColor: colors.accent,
+            paddingLeft: 10,
+            paddingVertical: 2,
+          }}
         >
-          {t('aiLatestAnswer')}
-        </Button>
+          <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 13, lineHeight: 20 }}>
+            {selected.text.slice(selected.start, selected.end)}
+          </Text>
+        </View>
       )}
       {!capabilities?.nativeAI && (
-        <>
+        <View style={{ gap: 14, paddingVertical: 8 }}>
           <Text style={{ color: colors.muted, lineHeight: 22 }}>
             {t(account.session ? 'nativeAiUnavailable' : 'nativeAiSetup')}
           </Text>
@@ -801,231 +936,144 @@ export function AssistantSheet({
               {t('accountConnect')}
             </Button>
           )}
-        </>
+        </View>
       )}
-      {capabilities?.nativeAI && (
-        <>
-          <Text style={{ color: colors.muted, fontSize: 12 }}>{capabilities.aiModel}</Text>
-          <View accessibilityLabel={t('aiScope')} style={[styles.row, { flexWrap: 'wrap' }]}>
-            {(['chapter', 'read', 'book'] as const).map((item) => (
-              <Chip
-                key={item}
-                active={scope === item}
-                onPress={() => {
-                  if (!busy) setScope(item);
-                }}
-              >
-                {t(scopeKeys[item])}
-              </Chip>
-            ))}
-          </View>
-          <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 19 }}>
-            {t('aiScopeHint', { count: entries.length })}
-          </Text>
-          {!!selected && (
-            <Text numberOfLines={4} style={{ color: colors.ink, lineHeight: 24, fontSize: 14 }}>
-              {selected.text.slice(selected.start, selected.end)}
-            </Text>
-          )}
-          {!!selectionError && (
-            <Text accessibilityRole="alert" style={{ color: colors.error, lineHeight: 22 }}>
-              {t(selectionError)}
-            </Text>
-          )}
-          {!visibleTurns.length && (
-            <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 19 }}>
-              {t('aiPrivacy')}
-            </Text>
-          )}
-          <TextInput
-            accessibilityLabel={t('aiQuestion')}
-            value={question}
-            onChangeText={setQuestion}
-            multiline
-            maxLength={3000}
-            placeholder={t('aiQuestion')}
-            placeholderTextColor={colors.muted}
-            style={[styles.input, { color: colors.ink, borderColor: colors.border, minHeight: 78 }]}
-          />
-          {busy ? (
-            <Button secondary onPress={() => operation.current?.abort()}>
-              {t('aiStop')}
-            </Button>
-          ) : (
-            <Button
-              disabled={!question.trim() || !historyReady || !!selectionError}
-              icon="arrow-up"
-              onPress={() => void send()}
-            >
-              {t('aiSend')}
-            </Button>
-          )}
-        </>
+      {!!selectionError && capabilities?.nativeAI && (
+        <Text accessibilityRole="alert" style={{ color: colors.error, lineHeight: 22 }}>
+          {t(selectionError)}
+        </Text>
       )}
       {!!error && (
-        <Text accessibilityRole="alert" style={{ color: colors.error, lineHeight: 23 }}>
+        <Text accessibilityRole="alert" style={{ color: colors.error, lineHeight: 22 }}>
           {error}
         </Text>
       )}
-      {((historyLoading && !!identity) || account.loading || account.busy) && (
-        <View style={styles.row}>
-          <ActivityIndicator color={colors.accent} />
-          <Text style={{ color: colors.muted }}>{t('aiHistoryLoading')}</Text>
+      {((historyLoading && !!identity && !visibleTurns.length) ||
+        account.loading ||
+        account.busy) && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <ActivityIndicator size="small" color={colors.accent} />
+          <Text style={{ color: colors.muted, fontSize: 13 }}>{t('aiHistoryLoading')}</Text>
         </View>
       )}
       {historyError && (
-        <>
+        <View style={{ gap: 10 }}>
           <Text accessibilityRole="alert" style={{ color: colors.error }}>
             {t('aiHistoryLoadError')}
           </Text>
           <Button secondary onPress={() => void loadHistory()}>
             {t('retry')}
           </Button>
-        </>
+        </View>
       )}
       {!!cursor && historyLoadedHere && (
-        <Button secondary busy={historyLoading} onPress={() => void loadHistory(true)}>
-          {t('aiHistoryOlder')}
-        </Button>
+        <Pressable
+          disabled={historyLoading}
+          onPress={() => void loadHistory(true)}
+          style={{ alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 14 }}
+        >
+          <Text style={{ color: colors.accent, fontSize: 13 }}>
+            {historyLoading ? t('loading') : t('aiHistoryOlder')}
+          </Text>
+        </Pressable>
       )}
       {visible &&
         visibleTurns.map((turn) => {
           const record = turn.record;
-          const citations = citedSources(turn);
+          const inlineCitations: InlineCitation[] = turn.sources.map((source, idx) => ({
+            id: source.id,
+            chapter: source.chapter,
+            label: `${idx + 1}`,
+            onPress: () => void readCitation(source, `${record.id}:${source.id}`),
+          }));
           return (
-            <View
-              key={record.id}
-              onLayout={(event) => {
-                turnOffsets.current.set(record.id, event.nativeEvent.layout.y);
-                if (pendingScroll.current === record.id) scrollToTurn(record.id);
-              }}
-              style={{ gap: 14, paddingTop: 16, borderTopWidth: 0.5, borderColor: colors.border }}
-            >
-              <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 19 }}>
-                {new Date(record.createdAt).toLocaleString(preferences.locale)} ·{' '}
-                {t(scopeKeys[record.scope])}
-                {record.model ? ` · ${record.model}` : ''}
-              </Text>
-              <Text style={{ color: colors.ink, fontWeight: '600', lineHeight: 24 }}>
-                {record.question}
-              </Text>
-              {record.answer ? (
-                <FormattedAnswer text={record.answer} />
-              ) : turn.pending ? (
-                <ActivityIndicator color={colors.accent} />
-              ) : null}
-              {!turn.pending && record.status !== 'complete' && (
-                <Text style={{ color: colors.muted, fontSize: 12 }}>
-                  {t(record.answer ? 'aiPartial' : 'aiNoAnswer')}
+            <View key={record.id} style={{ gap: 10 }}>
+              <View
+                style={{
+                  alignSelf: 'flex-end',
+                  maxWidth: '86%',
+                  backgroundColor: colors.soft,
+                  borderRadius: 16,
+                  borderBottomRightRadius: 4,
+                  paddingHorizontal: 14,
+                  paddingVertical: 10,
+                }}
+              >
+                <Text style={{ color: colors.ink, fontSize: 15, lineHeight: 22 }}>
+                  {record.question}
                 </Text>
-              )}
-              {!!record.sources.length && (
-                <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 19 }}>
-                  {record.context
-                    ? t(record.context.partial ? 'aiContextPartial' : 'aiContextComplete', {
-                        included: record.sources.length,
-                        total: record.context.totalParagraphs,
-                      })
-                    : t('aiContextSources', { included: record.sources.length })}
-                </Text>
-              )}
-              {citations.length > 0 && (
-                <Text style={{ color: colors.muted, fontSize: 12 }}>{t('aiSources')}</Text>
-              )}
-              {citations.map((source) => (
-                <Pressable
-                  accessibilityRole="button"
-                  key={source.id}
-                  disabled={openingCitation !== null}
-                  accessibilityState={{ disabled: openingCitation !== null }}
-                  onPress={() => void readCitation(source, `${record.id}:${source.id}`)}
-                  style={{ padding: 12, backgroundColor: colors.soft, borderRadius: 10 }}
-                >
-                  <Text style={{ color: colors.accent, fontSize: 13 }}>
-                    [{source.id}] {source.chapter}
+              </View>
+              <View style={{ gap: 8 }}>
+                {record.answer ? (
+                  <FormattedAnswer text={record.answer} citations={inlineCitations} />
+                ) : turn.pending ? (
+                  <ActivityIndicator size="small" color={colors.accent} style={{ alignSelf: 'flex-start' }} />
+                ) : null}
+                {openingCitation?.startsWith(`${record.id}:`) && (
+                  <ActivityIndicator size="small" color={colors.accent} style={{ alignSelf: 'flex-start' }} />
+                )}
+                {citationError?.startsWith(`${record.id}:`) && (
+                  <Text style={{ color: colors.error, fontSize: 12 }}>
+                    {t('aiCitationPositionError')}
                   </Text>
-                  <Text
-                    numberOfLines={2}
-                    style={{ color: colors.muted, fontSize: 12, lineHeight: 20 }}
-                  >
-                    {source.text}
+                )}
+                {!turn.pending && record.status !== 'complete' && (
+                  <Text style={{ color: colors.muted, fontSize: 12 }}>
+                    {t(record.answer ? 'aiPartial' : 'aiNoAnswer')}
                   </Text>
-                  {openingCitation === `${record.id}:${source.id}` && (
-                    <ActivityIndicator color={colors.accent} />
-                  )}
-                  {citationError === `${record.id}:${source.id}` && (
-                    <Text
-                      accessibilityRole="alert"
-                      accessibilityLiveRegion="polite"
-                      style={{ color: colors.error, fontSize: 12, lineHeight: 20, marginTop: 8 }}
+                )}
+                {turn.saveError && (
+                  <Pressable onPress={() => void persist(turn)}>
+                    <Text style={{ color: colors.error, fontSize: 12 }}>
+                      {t('aiHistorySaveError')} · {t('aiHistoryRetrySave')}
+                    </Text>
+                  </Pressable>
+                )}
+                {!turn.pending && record.status === 'complete' && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, paddingTop: 2 }}>
+                    {!!turn.focus && (
+                      <Pressable
+                        disabled={record.saved || saving === record.id}
+                        onPress={() => void saveThought(turn)}
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 }}
+                      >
+                        <Icon
+                          name={record.saved ? 'checkmark' : 'bookmark-outline'}
+                          size={14}
+                          color={record.saved ? colors.muted : colors.accent}
+                        />
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            color: record.saved ? colors.muted : colors.accent,
+                          }}
+                        >
+                          {t(record.saved ? 'saved' : 'aiSave')}
+                        </Text>
+                      </Pressable>
+                    )}
+                    <Pressable
+                      disabled={sharing === record.id}
+                      onPress={() => void shareTurn(turn)}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 }}
                     >
-                      {t('aiCitationPositionError')}
-                    </Text>
-                  )}
-                </Pressable>
-              ))}
-              {turn.saveError && (
-                <>
-                  <Text accessibilityRole="alert" style={{ color: colors.error, lineHeight: 22 }}>
-                    {t('aiHistorySaveError')}
-                  </Text>
-                  <Button secondary onPress={() => void persist(turn)}>
-                    {t('aiHistoryRetrySave')}
-                  </Button>
-                </>
-              )}
-              {!turn.pending && record.status === 'complete' && (
-                <>
-                  {!turn.focus && (
-                    <Text style={{ color: colors.muted, lineHeight: 22 }}>
-                      {t('aiFocusUnavailable')}
-                    </Text>
-                  )}
-                  {record.answer.length > 50000 && (
-                    <Text style={{ color: colors.muted, lineHeight: 22 }}>
-                      {t('aiThoughtTooLong')}
-                    </Text>
-                  )}
-                  <Button
-                    secondary
-                    disabled={
-                      record.saved ||
-                      saving !== null ||
-                      !turn.focus ||
-                      !turn.persisted ||
-                      record.answer.length > 50000
-                    }
-                    busy={saving === record.id}
-                    onPress={() => void saveThought(turn)}
-                  >
-                    {t(record.saved ? 'saved' : 'aiSave')}
-                  </Button>
-                </>
-              )}
-              {!turn.pending && !!record.answer && (
-                <Button
-                  secondary
-                  disabled={sharing !== null}
-                  busy={sharing === record.id}
-                  icon="share-outline"
-                  onPress={() => void shareTurn(turn)}
-                >
-                  {t('aiExport')}
-                </Button>
-              )}
-              {!turn.pending && record.status !== 'complete' && (
-                <Button secondary disabled={busy} onPress={() => setQuestion(record.question)}>
-                  {t('aiUseQuestion')}
-                </Button>
-              )}
-              {actionError?.id === record.id && (
-                <Text accessibilityRole="alert" style={{ color: colors.error, lineHeight: 22 }}>
-                  {actionError.text}
-                </Text>
-              )}
+                      <Icon name="share-outline" size={14} color={colors.muted} />
+                      <Text style={{ fontSize: 12, color: colors.muted }}>{t('export')}</Text>
+                    </Pressable>
+                  </View>
+                )}
+                {actionError?.id === record.id && (
+                  <Text style={{ color: colors.error, fontSize: 12 }}>{actionError.text}</Text>
+                )}
+              </View>
             </View>
           );
         })}
+      {capabilities?.nativeAI && !visibleTurns.length && !historyLoading && (
+        <Text style={{ color: colors.muted, fontSize: 12.5, lineHeight: 20 }}>
+          {t('aiPrivacy')}
+        </Text>
+      )}
     </Sheet>
   );
 }

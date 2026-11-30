@@ -28,34 +28,51 @@ export function Cover({ book, width = 64 }: { book: CoverBook; width?: number })
   }, [library, identity, book.id, book.cover, book.sample]);
   const cover = book.cover || (loadedCover?.identity === identity ? loadedCover.uri : undefined);
   const height = width * 1.45;
+  const cjk = /[\u3400-\u9fff]/.test(book.title);
+  const longestWord = cjk
+    ? 0
+    : book.title.split(/\s+/).reduce((max, word) => Math.max(max, word.length), 0);
+  const titleRatio = cjk
+    ? book.title.length > 26
+      ? 0.115
+      : book.title.length > 14
+        ? 0.135
+        : 0.155
+    : longestWord > 11 || book.title.length > 34
+      ? 0.105
+      : longestWord > 8 || book.title.length > 20
+        ? 0.12
+        : 0.14;
   return (
     <View
       accessible={false}
       style={{
         width,
         height,
-        borderRadius: 3,
+        borderRadius: 5,
         backgroundColor: colors.surface,
+        borderWidth: 0.5,
+        borderColor: colors.border,
         overflow: 'hidden',
       }}
     >
-      {cover && /^data:image\/(png|jpeg|webp);base64,/.test(cover) ? (
+      {cover && (/^data:image\/(png|jpeg|webp);base64,/.test(cover) || /^https?:\/\//.test(cover)) ? (
         <Image
           source={{ uri: cover }}
           style={{ width: '100%', height: '100%' }}
           resizeMode="cover"
         />
       ) : (
-        <View style={{ flex: 1, paddingHorizontal: width * 0.12, paddingVertical: height * 0.12 }}>
+        <View style={{ flex: 1, paddingHorizontal: width * 0.11, paddingVertical: height * 0.11 }}>
           <Text
             allowFontScaling={false}
-            numberOfLines={6}
+            numberOfLines={5}
+            lineBreakStrategyIOS="standard"
             style={{
               color: colors.ink,
-              fontFamily: /[\u3400-\u9fff]/.test(book.title) ? 'SongtiSC-Regular' : 'Georgia',
-              fontSize:
-                width * (book.title.length > 40 ? 0.115 : book.title.length > 22 ? 0.14 : 0.18),
-              lineHeight: width * (book.title.length > 22 ? 0.19 : 0.25),
+              fontFamily: cjk ? 'SongtiSC-Regular' : 'Georgia',
+              fontSize: Math.max(10, Math.round(width * titleRatio)),
+              lineHeight: Math.max(14, Math.round(width * titleRatio * 1.4)),
             }}
           >
             {book.title}
@@ -64,7 +81,11 @@ export function Cover({ book, width = 64 }: { book: CoverBook; width?: number })
             <Text
               allowFontScaling={false}
               numberOfLines={2}
-              style={{ color: colors.muted, fontSize: width * 0.07, marginTop: 'auto' }}
+              style={{
+                color: colors.muted,
+                fontSize: Math.max(9, Math.round(width * 0.085)),
+                marginTop: 'auto',
+              }}
             >
               {book.author}
             </Text>

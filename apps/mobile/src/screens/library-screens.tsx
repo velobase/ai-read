@@ -42,6 +42,8 @@ import {
   Empty,
   Icon,
   IconButton,
+  MenuRow,
+  SearchBar,
   SectionLabel,
   Sheet,
   styles,
@@ -255,11 +257,11 @@ export function LibraryScreen({
           />
         )}
         ListHeaderComponent={
-          <View style={{ gap: 16, paddingBottom: 24 }}>
+          <View style={{ gap: 16, paddingBottom: 20 }}>
             <View style={styles.spread}>
               <Text
                 accessibilityRole="header"
-                style={{ fontSize: 28, fontWeight: '700', color: colors.ink, flex: 1 }}
+                style={[styles.title, { color: colors.ink, flex: 1 }]}
               >
                 {selection ? t('selectedCount', { n: selectedIds.length }) : t('library')}
               </Text>
@@ -412,26 +414,27 @@ export function LibraryScreen({
             </Pressable>
           ))}
         </View>
-        <Button
-          secondary
-          disabled={blocked}
-          onPress={() => {
-            finishSelection();
-            panels.request('collections');
-          }}
-        >
-          {t('collectionsManage')}
-        </Button>
-        <Button
-          secondary
-          disabled={blocked || !filtered.length}
-          onPress={() => {
-            panels.request(null);
-            setSelection(true);
-          }}
-        >
-          {t('select')}
-        </Button>
+        <View style={{ paddingTop: 4 }}>
+          <MenuRow
+            icon="folder-outline"
+            label={t('collectionsManage')}
+            disabled={blocked}
+            onPress={() => {
+              finishSelection();
+              panels.request('collections');
+            }}
+          />
+          <MenuRow
+            icon="checkmark-circle-outline"
+            label={t('select')}
+            disabled={blocked || !filtered.length}
+            last
+            onPress={() => {
+              panels.request(null);
+              setSelection(true);
+            }}
+          />
+        </View>
       </Sheet>
       {selection && (
         <View
@@ -536,11 +539,13 @@ export function NotesScreen({
   route,
   onRouteChange,
   onChanged,
+  onBack,
 }: Omit<BookActions, 'more'> & {
   revision: number;
   route: NotesRoute;
   onRouteChange: (route: NotesRoute) => void;
   onChanged: () => Promise<void>;
+  onBack?: () => void;
 }) {
   const { colors, t, notify } = useApp();
   const library = useLibrary();
@@ -809,12 +814,15 @@ export function NotesScreen({
         ListHeaderComponent={
           <View style={{ gap: 16, paddingBottom: showBooks ? 4 : 0 }}>
             <View style={styles.spread}>
-              {bookId && (
+              {(bookId || onBack) && (
                 <IconButton
                   icon="chevron-back"
                   label={t('back')}
                   disabled={busy}
-                  onPress={() => setBookId(undefined)}
+                  onPress={() => {
+                    if (bookId) setBookId(undefined);
+                    else onBack?.();
+                  }}
                 />
               )}
               <Text
@@ -850,17 +858,13 @@ export function NotesScreen({
                 ))}
               </View>
             )}
-            <TextInput
+            <SearchBar
               value={query}
               editable={!busy}
               onChangeText={(query) => changeCriteria({ query })}
-              maxLength={160}
-              autoCorrect={false}
-              returnKeyType="search"
-              accessibilityLabel={t(bookId ? 'searchAllNotes' : 'searchLibraryNotes')}
+              label={t(bookId ? 'searchAllNotes' : 'searchLibraryNotes')}
               placeholder={t(bookId ? 'searchAllNotes' : 'searchLibraryNotes')}
-              placeholderTextColor={colors.muted}
-              style={[styles.input, { color: colors.ink, borderColor: colors.border }]}
+              surface="surface"
             />
             {pending && (
               <View style={styles.row}>
@@ -883,16 +887,15 @@ export function NotesScreen({
               accessibilityRole="button"
               onPress={() => setBookId(item.id)}
               style={{
-                paddingVertical: 20,
+                paddingVertical: 14,
                 borderBottomWidth: 0.5,
                 borderColor: colors.border,
                 flexDirection: 'row',
-                gap: 20,
+                gap: 16,
                 alignItems: 'center',
-                marginTop: 16,
               }}
             >
-              <View style={{ flex: 1, gap: 12 }}>
+              <View style={{ flex: 1, gap: 6 }}>
                 <Text style={{ fontSize: 17, fontWeight: '500', color: colors.ink }}>
                   {item.title}
                 </Text>
@@ -987,12 +990,20 @@ export function NotesScreen({
     </>
   );
 }
-export function SettingsContent({ importBook }: { importBook: () => void }) {
+export function SettingsContent({
+  importBook,
+  openNotes,
+  noteCount = 0,
+}: {
+  importBook: () => void;
+  openNotes: () => void;
+  noteCount?: number;
+}) {
   const { colors, preferences, patch, t, notify } = useApp();
   const library = useLibrary();
   const zh = preferences.locale === 'zh-CN';
   const [busy, setBusy] = useState(false);
-  const panels = useSheetPresentation<'language' | 'reading' | 'data' | 'diagnostics' | 'privacy'>({
+  const panels = useSheetPresentation<'language' | 'reading' | 'data' | 'about' | 'privacy'>({
     library,
     group: (sheet) => (sheet === 'privacy' ? 'privacy' : 'settings'),
   });
@@ -1014,30 +1025,59 @@ export function SettingsContent({ importBook }: { importBook: () => void }) {
         if (library.isCurrent()) setBusy(false);
       });
   };
-  const readingTitle = zh ? '阅读偏好' : 'Reading preferences';
-  const row = (label: string, action: () => void, value?: string) => (
-    <Pressable
-      accessibilityRole="button"
-      onPress={action}
-      style={[styles.spread, { minHeight: 54, borderBottomWidth: 0.5, borderColor: colors.border }]}
-    >
-      <Text style={{ color: colors.ink, fontSize: 16, flex: 1 }}>{label}</Text>
-      {!!value && <Text style={{ color: colors.muted, fontSize: 14 }}>{value}</Text>}
-      <Icon name="chevron-forward" size={16} color={colors.muted} />
-    </Pressable>
-  );
+  const readingTitle = zh ? '外观与阅读' : 'Appearance & reading';
+  const aboutTitle = zh ? '关于叶子阅读' : 'About LeafRead';
+  const cardStyle = {
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    borderWidth: 0.5,
+    borderColor: colors.border,
+    paddingHorizontal: 16,
+  } as const;
+
   return (
     <>
-      <View>
-        {row(t('language'), () => panels.request('language'), zh ? '简体中文' : 'English')}
-        {row(readingTitle, () => panels.request('reading'))}
-        {row(t('transfer'), () => panels.request('data'))}
-        {row(t('privacyPolicy'), () => panels.request('privacy'))}
-        {row(
-          t('helpSupport'),
-          () => void Linking.openURL(supportUrl).catch(() => notify(t('error'))),
-        )}
-        {row(t('diagnostics'), () => panels.request('diagnostics'))}
+      <View style={{ gap: 14 }}>
+        <View style={cardStyle}>
+          <MenuRow
+            icon="create-outline"
+            label={zh ? '我的笔记' : 'My notes'}
+            value={noteCount > 0 ? String(noteCount) : undefined}
+            onPress={openNotes}
+          />
+          <MenuRow
+            icon="globe-outline"
+            label={t('language')}
+            value={zh ? '简体中文' : 'English'}
+            onPress={() => panels.request('language')}
+          />
+          <MenuRow
+            icon="color-palette-outline"
+            label={readingTitle}
+            value={t(preferences.theme === 'night' ? 'night' : 'paper')}
+            onPress={() => panels.request('reading')}
+          />
+          <MenuRow
+            icon="swap-vertical-outline"
+            label={t('transfer')}
+            last
+            onPress={() => panels.request('data')}
+          />
+        </View>
+        <View style={cardStyle}>
+          <MenuRow
+            icon="help-circle-outline"
+            label={t('helpSupport')}
+            onPress={() => void Linking.openURL(supportUrl).catch(() => notify(t('error')))}
+          />
+          <MenuRow
+            icon="information-circle-outline"
+            label={aboutTitle}
+            value={t('version').replace(/^iOS\s+/i, '')}
+            last
+            onPress={() => panels.request('about')}
+          />
+        </View>
       </View>
       <Sheet
         visible={panels.sheet !== 'privacy' && panels.visible}
@@ -1046,8 +1086,8 @@ export function SettingsContent({ importBook }: { importBook: () => void }) {
             ? t('language')
             : panels.sheet === 'reading'
               ? readingTitle
-              : panels.sheet === 'diagnostics'
-                ? t('diagnostics')
+              : panels.sheet === 'about'
+                ? aboutTitle
                 : t('transfer')
         }
         close={() => {
@@ -1081,52 +1121,81 @@ export function SettingsContent({ importBook }: { importBook: () => void }) {
           </View>
         )}
         {panels.sheet === 'reading' && (
-          <>
-            <SectionLabel>{t('theme')}</SectionLabel>
-            <View style={styles.row}>
-              <Chip
-                active={preferences.theme === 'paper'}
-                onPress={() => patch({ theme: 'paper' })}
-              >
-                {t('paper')}
-              </Chip>
-              <Chip
-                active={preferences.theme === 'night'}
-                onPress={() => patch({ theme: 'night' })}
-              >
-                {t('night')}
-              </Chip>
+          <View style={{ gap: 14 }}>
+            <View style={styles.spread}>
+              <Text style={{ color: colors.muted, fontSize: 13.5 }}>{t('theme')}</Text>
+              <View style={styles.row}>
+                <Chip
+                  active={preferences.theme === 'paper'}
+                  onPress={() => patch({ theme: 'paper' })}
+                >
+                  {t('paper')}
+                </Chip>
+                <Chip
+                  active={preferences.theme === 'night'}
+                  onPress={() => patch({ theme: 'night' })}
+                >
+                  {t('night')}
+                </Chip>
+              </View>
             </View>
-            <ReadingNavigation />
-          </>
+            <View style={{ gap: 10 }}>
+              <Text style={{ color: colors.muted, fontSize: 13.5 }}>{t('navigation')}</Text>
+              <ReadingNavigation />
+            </View>
+          </View>
         )}
         {panels.sheet === 'data' && (
-          <>
-            <Button
-              secondary
-              onPress={() => {
-                afterDismiss.current = importBook;
-                panels.request(null);
-              }}
-            >
-              {t('import')}
-            </Button>
-            <Button secondary busy={busy} onPress={() => run(() => shareLibrary(library))}>
-              {t('export')}
-            </Button>
+          <View style={{ gap: 14 }}>
+            <View>
+              <MenuRow
+                icon="download-outline"
+                label={t('import')}
+                onPress={() => {
+                  afterDismiss.current = importBook;
+                  panels.request(null);
+                }}
+              />
+              <MenuRow
+                icon="share-outline"
+                label={t('export')}
+                disabled={busy}
+                last
+                onPress={() => run(() => shareLibrary(library))}
+              />
+            </View>
             <Text style={[styles.description, { color: colors.muted }]}>{t('exportHint')}</Text>
-          </>
+          </View>
         )}
-        {panels.sheet === 'diagnostics' && (
-          <>
-            <Text style={[styles.description, { color: colors.muted }]}>
-              {t('diagnosticsHint')}
-            </Text>
-            <Button secondary busy={busy} onPress={() => run(shareDiagnostics)}>
-              {t('diagnostics')}
-            </Button>
-            <Text style={{ color: colors.muted, fontSize: 12 }}>{t('version')}</Text>
-          </>
+        {panels.sheet === 'about' && (
+          <View style={{ gap: 16 }}>
+            <View style={{ gap: 4, paddingVertical: 4 }}>
+              <Text style={{ color: colors.ink, fontSize: 18, fontWeight: '600' }}>
+                {t('about')}
+              </Text>
+              <Text style={{ color: colors.muted, fontSize: 13 }}>{t('version')}</Text>
+            </View>
+            <View>
+              <MenuRow
+                icon="shield-checkmark-outline"
+                label={t('privacyPolicy')}
+                onPress={() => panels.request('privacy')}
+              />
+              <MenuRow
+                icon="help-circle-outline"
+                label={t('helpSupport')}
+                last
+                onPress={() => void Linking.openURL(supportUrl).catch(() => notify(t('error')))}
+              />
+            </View>
+            <Pressable
+              disabled={busy}
+              onPress={() => run(shareDiagnostics)}
+              style={{ alignSelf: 'flex-start', paddingVertical: 6 }}
+            >
+              <Text style={{ color: colors.muted, fontSize: 12.5 }}>{t('diagnostics')}</Text>
+            </Pressable>
+          </View>
         )}
       </Sheet>
       <PrivacySheet

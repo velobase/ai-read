@@ -10,8 +10,10 @@ import type { Book } from '../types';
 import type { TranslationProfile } from '../translation-edition';
 
 const LEASE_MS = 180000;
-const BATCH_CHARACTERS = 6000;
+const BATCH_CHARACTERS = 2200;
 const MAX_ATTEMPTS = 3;
+const WORKER_SLOTS = Math.max(2, Math.min(16, Number(process.env.TRANSLATION_WORKER_SLOTS || 6)));
+const PER_USER_SLOTS = 2;
 type Checkpoint = { paragraphId: string; part: number; total: number; text: string };
 
 function splitParagraph(text: string) {
@@ -63,14 +65,25 @@ export async function runTranslationBatch() {
   };
   const token = randomUUID();
   const candidate = await database.$transaction(async (tx) => {
-    // Two slots across all server replicas, not two new requests per replica.
+    // Bounded fair slots across all replicas; no single user can starve others.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('leafread.translation.worker.slots'))`;
-    const occupied = await tx.translationEdition.count({
+    const activeLeases = await tx.translationEdition.findMany({
       where: { leaseUntil: { gt: now }, leaseToken: { not: null } },
+      select: { userId: true },
     });
-    if (occupied >= 2) return null;
+    if (activeLeases.length >= WORKER_SLOTS) return null;
+    const perUser = new Map<string, number>();
+    for (const row of activeLeases) perUser.set(row.userId, (perUser.get(row.userId) || 0) + 1);
+    const saturatedUsers = [...perUser.entries()]
+      .filter(([, count]) => count >= PER_USER_SLOTS)
+      .map(([userId]) => userId);
     const job = await tx.translationEdition.findFirst({
-      where: { state: 'active', ...available, chapters: { some: due } },
+      where: {
+        state: 'active',
+        ...available,
+        ...(saturatedUsers.length ? { userId: { notIn: saturatedUsers } } : {}),
+        chapters: { some: due },
+      },
       orderBy: { updatedAt: 'asc' },
       select: { id: true },
     });

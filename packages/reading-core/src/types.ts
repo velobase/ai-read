@@ -1,4 +1,10 @@
-export type Paragraph = { id: string; text: string; kind: 'text' | 'heading' | 'quote' | 'code' };
+export type InlineSpan = { start: number; end: number; style: 'b' | 'i' | 'code' | 'sup' };
+export type Paragraph = {
+  id: string;
+  text: string;
+  kind: 'text' | 'heading' | 'quote' | 'code';
+  spans?: InlineSpan[];
+};
 export type Chapter = { id: string; title: string; paragraphs: Paragraph[]; sourcePage?: number };
 export type BookTocEntry = {
   title: string;

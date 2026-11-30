@@ -109,8 +109,11 @@ export const POST = observedRoute('api.ai', async (request: Request) => {
     const scope = body.scope
       ? `${scopes[body.scope as keyof typeof scopes]}${coverage}. Use only supplied passages and exact IDs.`
       : 'Only the supplied passages. Cite their exact IDs. Do not imply access to the full book.';
+    if (body.mode !== undefined && body.mode !== 'ask' && body.mode !== 'explain')
+      return Response.json({ error: 'invalid_reading_question' }, { status: 400 });
     const input = {
       action: 'ask',
+      ...(body.mode ? { mode: body.mode } : {}),
       question: body.question,
       title: body.title,
       language: body.language,

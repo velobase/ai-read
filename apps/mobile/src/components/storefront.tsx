@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   ScrollView,
   Text,
-  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -20,16 +18,20 @@ import { apiOrigin } from '../adapters/server-origin';
 import { useApp } from '../context';
 import { useLibrary } from '../library-context';
 import { Cover } from './book-card';
-import { Button, Chip, IconButton } from './ui';
+import { Button, Chip, SearchBar, Sheet, styles } from './ui';
 
 export function Storefront({
   downloaded,
   open,
   savedIds,
+  refreshKey = 0,
+  onLoaded,
 }: {
   downloaded: (book: Book) => Promise<void>;
   open: (id: string) => void;
   savedIds: string[];
+  refreshKey?: number;
+  onLoaded?: () => void;
 }) {
   const { colors, preferences } = useApp(),
     zh = preferences.locale === 'zh-CN';
@@ -70,9 +72,12 @@ export function Storefront({
               : 'Unable to connect. Downloaded books are still available offline.',
           );
         }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) onLoaded?.();
       });
     return () => controller.abort();
-  }, [attempt, zh]);
+  }, [attempt, refreshKey, zh]);
   useEffect(() => () => download.current?.abort(), [library]);
   async function getBook(entry: StoreBook) {
     if (busy || !library.isCurrent()) return;
@@ -130,26 +135,16 @@ export function Storefront({
       : 0,
   );
   return (
-    <View style={{ gap: 18 }}>
-      <Text
-        accessibilityRole="header"
-        style={{ fontSize: 28, fontWeight: '700', color: colors.ink }}
-      >
+    <View style={{ gap: 16 }}>
+      <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
         {zh ? '书城' : 'Bookstore'}
       </Text>
-      <TextInput
-        accessibilityLabel={zh ? '搜索书城' : 'Search bookstore'}
+      <SearchBar
+        label={zh ? '搜索书城' : 'Search bookstore'}
         placeholder={zh ? '搜索书名或作者' : 'Search title or author'}
-        placeholderTextColor={colors.muted}
         value={query}
         onChangeText={setQuery}
-        style={{
-          backgroundColor: colors.surface,
-          color: colors.ink,
-          borderRadius: 12,
-          padding: 14,
-          fontSize: 14,
-        }}
+        surface="surface"
       />
       {categories.length > 1 && (
         <ScrollView
@@ -228,59 +223,17 @@ export function Storefront({
           ))}
         </View>
       )}
-      <Modal
+      <Sheet
         visible={!!selected}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => {
+        tall
+        title={zh ? '书籍详情' : 'Book details'}
+        close={() => {
           download.current?.abort();
           setSelected(null);
         }}
-      >
-        <View style={{ flex: 1, backgroundColor: colors.background }}>
-          <View style={{ alignItems: 'flex-end', padding: 12 }}>
-            <IconButton
-              icon="close"
-              label={zh ? '关闭' : 'Close'}
-              onPress={() => {
-                download.current?.abort();
-                setSelected(null);
-              }}
-            />
-          </View>
-          {selected && (
-            <ScrollView contentContainerStyle={{ padding: 24, gap: 20, paddingBottom: 60 }}>
-              <View style={{ alignItems: 'center', gap: 16 }}>
-                <Cover
-                  book={{
-                    ...selected,
-                    cover: selected.cover ? `${apiOrigin}${selected.cover}` : undefined,
-                  }}
-                  width={145}
-                />
-                <Text
-                  accessibilityRole="header"
-                  style={{
-                    color: colors.ink,
-                    fontSize: 25,
-                    textAlign: 'center',
-                    fontWeight: '600',
-                  }}
-                >
-                  {selected.title}
-                </Text>
-                <Text style={{ color: colors.muted }}>{selected.author}</Text>
-              </View>
-              <Text style={{ color: colors.ink, lineHeight: 25 }}>{selected.description}</Text>
-              <Text style={{ color: colors.muted, fontSize: 12 }}>
-                {selected.chapterCount} {zh ? '个章节' : 'chapters'} ·{' '}
-                {(selected.byteLength / 1048576).toFixed(1)} MB · {selected.language}
-              </Text>
-              {downloadError && (
-                <Text accessibilityRole="alert" style={{ color: colors.error }}>
-                  {downloadError}
-                </Text>
-              )}
+        footer={
+          selected ? (
+            <View style={{ paddingHorizontal: 20, paddingVertical: 12 }}>
               <Button busy={busy} onPress={() => void getBook(selected)}>
                 {busy
                   ? `${zh ? '下载中' : 'Downloading'} ${Math.round(progress * 100)}%`
@@ -292,10 +245,42 @@ export function Storefront({
                       ? '下载并打开'
                       : 'Download & open'}
               </Button>
-            </ScrollView>
-          )}
-        </View>
-      </Modal>
+            </View>
+          ) : null
+        }
+      >
+        {selected && (
+          <View style={{ gap: 18 }}>
+            <View style={{ flexDirection: 'row', gap: 18, alignItems: 'center' }}>
+              <Cover
+                book={{
+                  ...selected,
+                  cover: selected.cover ? `${apiOrigin}${selected.cover}` : undefined,
+                }}
+                width={104}
+              />
+              <View style={{ flex: 1, gap: 8 }}>
+                <Text style={{ color: colors.ink, fontSize: 19, fontWeight: '600', lineHeight: 26 }}>
+                  {selected.title}
+                </Text>
+                <Text style={{ color: colors.muted, fontSize: 14 }}>{selected.author}</Text>
+                <Text style={{ color: colors.muted, fontSize: 12 }}>
+                  {selected.chapterCount} {zh ? '个章节' : 'chapters'} ·{' '}
+                  {(selected.byteLength / 1048576).toFixed(1)} MB · {selected.language}
+                </Text>
+              </View>
+            </View>
+            <Text style={{ color: colors.ink, fontSize: 15, lineHeight: 25 }}>
+              {selected.description}
+            </Text>
+            {!!downloadError && (
+              <Text accessibilityRole="alert" style={{ color: colors.error, fontSize: 13 }}>
+                {downloadError}
+              </Text>
+            )}
+          </View>
+        )}
+      </Sheet>
     </View>
   );
 }

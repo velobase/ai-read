@@ -1,7 +1,8 @@
 import { Storefront } from '../components/storefront';
-import { AccountCard, AccountSyncSummary } from '../components/account-card';
+import { ProfileAccountCard } from '../components/account-card';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { bookContents, isPdfBook, type Book } from '@bypage/reading-core';
 import { type ShelfBook } from '../adapters/database';
 import { useApp } from '../context';
@@ -10,24 +11,30 @@ import { BookSourceLanguage } from '../components/book-source-language';
 import { Button, Chip, IconButton, styles } from '../components/ui';
 import { SettingsContent } from './library-screens';
 
-export function HomeScreen({
+export function StorefrontScreen({
   books,
-  detail,
   open,
   downloaded,
 }: {
   books: ShelfBook[];
-  detail: (id: string) => void;
   open: (id: string) => void;
   downloaded: (book: Book) => Promise<void>;
 }) {
-  const { colors, t } = useApp();
-  const recent = books
-    .filter((book) => (book.lastOpened > 0 || book.hasPosition) && !book.finished)
-    .sort((a, b) => (b.lastOpened || b.importedAt) - (a.lastOpened || a.importedAt))
-    .slice(0, 4);
+  const { colors } = useApp();
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   return (
     <ScrollView
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          tintColor={colors.accent}
+          onRefresh={() => {
+            setRefreshing(true);
+            setRefreshKey((n) => n + 1);
+          }}
+        />
+      }
       contentContainerStyle={{
         paddingHorizontal: 22,
         paddingTop: 16,
@@ -35,37 +42,15 @@ export function HomeScreen({
         maxWidth: 900,
         width: '100%',
         alignSelf: 'center',
-        gap: 32,
       }}
     >
-      {recent.length > 0 && (
-        <View style={{ gap: 16 }}>
-          <Text accessibilityRole="header" style={[styles.subtitle, { color: colors.ink }]}>
-            {t('continue')}
-          </Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 20 }}
-          >
-            {recent.map((book) => (
-              <Pressable
-                key={book.id}
-                onPress={() => open(book.id)}
-                accessibilityRole="button"
-                accessibilityLabel={`${t('continue')}: ${book.title}`}
-                style={{ width: 105, gap: 8 }}
-              >
-                <Cover book={book} width={105} />
-                <Text numberOfLines={2} style={{ color: colors.ink, fontSize: 13 }}>
-                  {book.title}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        </View>
-      )}
-      <Storefront downloaded={downloaded} open={detail} savedIds={books.map((book) => book.id)} />
+      <Storefront
+        downloaded={downloaded}
+        open={open}
+        savedIds={books.map((book) => book.id)}
+        refreshKey={refreshKey}
+        onLoaded={() => setRefreshing(false)}
+      />
     </ScrollView>
   );
 }
@@ -118,6 +103,7 @@ export function BookDetailScreen({
   updateSourceLanguage?: (language: string) => Promise<void>;
 }) {
   const { colors, t, notify } = useApp();
+  const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState(false);
   const [contentsPage, setContentsPage] = useState({ bookId: book.id, limit: 12, pdfPages: false });
   const contentsLimit = contentsPage.bookId === book.id ? contentsPage.limit : 12;
@@ -243,7 +229,8 @@ export function BookDetailScreen({
       </ScrollView>
       <View
         style={{
-          padding: 14,
+          paddingTop: 12,
+          paddingBottom: Math.max(12, insets.bottom),
           paddingHorizontal: 20,
           backgroundColor: colors.surface,
           flexDirection: 'row',
@@ -283,16 +270,37 @@ export function BookDetailScreen({
     </View>
   );
 }
-export function ProfileScreen({ importBook }: { importBook: () => void }) {
+export function ProfileScreen({
+  importBook,
+  openNotes,
+  noteCount,
+}: {
+  importBook: () => void;
+  openNotes: () => void;
+  noteCount: number;
+}) {
   const { colors, t, openAccount } = useApp();
   return (
-    <ScrollView contentContainerStyle={[styles.page, { gap: 18 }]}>
+    <ScrollView
+      contentContainerStyle={{
+        paddingHorizontal: 22,
+        paddingTop: 16,
+        paddingBottom: 36,
+        maxWidth: 760,
+        width: '100%',
+        alignSelf: 'center',
+        gap: 18,
+      }}
+    >
       <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
         {t('profile')}
       </Text>
-      <AccountCard manage={openAccount} />
-      <AccountSyncSummary open={openAccount} />
-      <SettingsContent importBook={importBook} />
+      <ProfileAccountCard manage={openAccount} />
+      <SettingsContent
+        importBook={importBook}
+        openNotes={openNotes}
+        noteCount={noteCount}
+      />
     </ScrollView>
   );
 }

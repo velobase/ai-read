@@ -23,7 +23,7 @@ import type { ReadingTarget } from './library-screens';
 import { useApp } from '../context';
 import { useLibrary } from '../library-context';
 import { BookCard } from '../components/book-card';
-import { Button, Chip, Empty, Icon, IconButton, Sheet, styles } from '../components/ui';
+import { Button, Chip, Empty, SearchBar, Sheet, styles } from '../components/ui';
 
 export type { SearchRoute } from '../adapters/global-search';
 
@@ -195,38 +195,13 @@ export function SearchScreen({
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={{ gap: 16 }}>
-            <View
-              style={[
-                styles.row,
-                {
-                  backgroundColor: colors.surface,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  borderRadius: 15,
-                  paddingLeft: 14,
-                },
-              ]}
-            >
-              <Icon name="search-outline" color={colors.muted} />
-              <TextInput
-                accessibilityLabel={t('searchHint')}
-                value={route.query}
-                onChangeText={(query) => change({ query })}
-                maxLength={160}
-                autoCorrect={false}
-                returnKeyType="search"
-                placeholder={t('searchHint')}
-                placeholderTextColor={colors.muted}
-                style={{ flex: 1, color: colors.ink, fontSize: 15, minHeight: 52 }}
-              />
-              {!!route.query && (
-                <IconButton
-                  icon="close-circle"
-                  label={t('close')}
-                  onPress={() => change({ query: '' })}
-                />
-              )}
-            </View>
+            <SearchBar
+              label={t('searchHint')}
+              value={route.query}
+              onChangeText={(query) => change({ query })}
+              placeholder={t('searchHint')}
+              surface="surface"
+            />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               <Chip
                 active={route.source === 'original'}

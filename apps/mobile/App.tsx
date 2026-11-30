@@ -11,18 +11,23 @@ import {
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   AppState,
   BackHandler,
+  Easing,
+  PanResponder,
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { catalog, resolveSavedPassage, safeReadingQuote, type Book } from '@bypage/reading-core';
 import {
-  HomeScreen,
+  StorefrontScreen,
   ProfileScreen,
   BookDetailScreen,
   PageHeader,
@@ -61,7 +66,16 @@ import {
   type PreparedPdfImport,
 } from './src/adapters/files';
 import { measured } from './src/adapters/diagnostics';
-import { Button, Empty, Icon, Sheet, styles, type IconName } from './src/components/ui';
+import {
+  Button,
+  Empty,
+  Icon,
+  MenuRow,
+  OverlayProvider,
+  Sheet,
+  styles,
+  type IconName,
+} from './src/components/ui';
 import {
   LibraryScreen,
   NotesScreen,
@@ -91,7 +105,7 @@ import { deviceLibrary } from './src/adapters/library-scope';
 
 // Preferences belong to the device. Serialize across library-tree remounts too.
 let devicePreferenceWrites: Promise<void> = Promise.resolve();
-type ImportPanel = 'inbox' | 'pdf' | 'confirm' | 'recovered';
+type ImportPanel = 'pdf' | 'confirm' | 'recovered';
 const importPanelGroup = (panel: ImportPanel) => (panel === 'recovered' ? 'confirm' : panel);
 type ImportWork = {
   pdf: PreparedPdfImport | null;
@@ -135,7 +149,122 @@ class RecoveryBoundary extends Component<{ children: ReactNode }, { failed: bool
   }
 }
 
+/** Smooth right-to-left stack layer with interactive left-edge swipe back. */
+function SlideScreen({
+  visible,
+  edgeBack = true,
+  onBack,
+  onExited,
+  backgroundColor,
+  children,
+}: {
+  visible: boolean;
+  edgeBack?: boolean;
+  onBack: () => void;
+  onExited?: () => void;
+  backgroundColor: string;
+  children: ReactNode;
+}) {
+  const { width } = useWindowDimensions();
+  const [mounted, setMounted] = useState(visible);
+  const progress = useRef(new Animated.Value(visible ? 0 : width)).current;
+  const onBackRef = useRef(onBack);
+  onBackRef.current = onBack;
+  const onExitedRef = useRef(onExited);
+  onExitedRef.current = onExited;
+  const widthRef = useRef(width);
+  widthRef.current = width;
+  const edgeBackRef = useRef(edgeBack);
+  edgeBackRef.current = edgeBack;
+
+  useEffect(() => {
+    if (visible) {
+      setMounted(true);
+      progress.setValue(widthRef.current);
+      Animated.timing(progress, {
+        toValue: 0,
+        duration: 210,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+    } else if (mounted) {
+      Animated.timing(progress, {
+        toValue: widthRef.current,
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (finished) {
+          setMounted(false);
+          onExitedRef.current?.();
+        }
+      });
+    }
+  }, [visible, mounted, progress]);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (event, gesture) =>
+        edgeBackRef.current &&
+        event.nativeEvent.pageX - gesture.dx <= 44 &&
+        gesture.dx > 8 &&
+        gesture.dx > Math.abs(gesture.dy) * 1.35,
+      onPanResponderMove: (_, gesture) => {
+        if (gesture.dx > 0) progress.setValue(gesture.dx);
+      },
+      onPanResponderRelease: (_, gesture) => {
+        const w = widthRef.current;
+        if (gesture.dx > w * 0.28 || gesture.vx > 0.55) {
+          Animated.timing(progress, {
+            toValue: w,
+            duration: 160,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }).start(() => {
+            setMounted(false);
+            onBackRef.current();
+            onExitedRef.current?.();
+          });
+        } else {
+          Animated.spring(progress, {
+            toValue: 0,
+            tension: 240,
+            friction: 26,
+            useNativeDriver: true,
+          }).start();
+        }
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(progress, {
+          toValue: 0,
+          tension: 240,
+          friction: 26,
+          useNativeDriver: true,
+        }).start();
+      },
+    }),
+  ).current;
+
+  if (!mounted) return null;
+  return (
+    <Animated.View
+      {...panResponder.panHandlers}
+      style={[
+        StyleSheet.absoluteFill,
+        {
+          backgroundColor,
+          transform: [{ translateX: progress }],
+        },
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
 function Main() {
+  const insets = useSafeAreaInsets();
   const library = useLibrary();
   const libraryControl = useLibraryController();
   const [preferences, setPreferences] = useState<Preferences>({
@@ -145,8 +274,13 @@ function Main() {
   const preferenceState = useRef(preferences);
   const [books, setBooks] = useState<ShelfBook[]>([]);
   const [boot, setBoot] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [tab, setTab] = useState<'home' | 'library' | 'notes' | 'profile'>('home');
-  const [page, setPage] = useState<'search' | 'account' | null>(null);
+  const [tab, setTab] = useState<'library' | 'store' | 'profile'>('library');
+  const [visitedTabs, setVisitedTabs] = useState<Record<string, boolean>>({ library: true });
+  const selectTab = useCallback((next: 'library' | 'store' | 'profile') => {
+    setTab(next);
+    setVisitedTabs((prev) => (prev[next] ? prev : { ...prev, [next]: true }));
+  }, []);
+  const [page, setPage] = useState<'search' | 'account' | 'notes' | null>(null);
   const [detail, setDetail] = useState<Book | null>(null);
   const [notesRoute, setNotesRoute] = useState<NotesRoute>({
     query: '',
@@ -166,10 +300,14 @@ function Main() {
   });
   const [readerTools, setReaderTools] = useState(false);
   const [reader, setReader] = useState<OpenBook | null>(null);
+  const [readerVisible, setReaderVisible] = useState(false);
+  const [lastDetail, setLastDetail] = useState<Book | null>(null);
+  const [lastPage, setLastPage] = useState<'search' | 'account' | 'notes' | null>(null);
   const [revision, setRevision] = useState(0);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [opening, setOpening] = useState(false);
+  const openingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [pdfFile, setPdfFile] = useState<PreparedPdfImport | null>(null);
   const [pending, setPending] = useState<PendingImport | null>(null);
   const [recovered, setRecovered] = useState<RecoveryRestoreResult | null>(null);
@@ -180,8 +318,6 @@ function Main() {
   const collectionBusy = useRef(false);
   const selectedCollectionBooks = useMemo(() => (selected ? [selected.id] : []), [selected?.id]);
   const importPanel = useSheetPresentation<ImportPanel>({ library, group: importPanelGroup });
-  const inboxOpen = importPanel.sheet === 'inbox';
-  const [inboxError, setInboxError] = useState('');
   const importActive = useRef(false);
   const importWork = useRef<ImportWork | null>(null);
   const mainActive = useRef(false);
@@ -218,15 +354,6 @@ function Main() {
     setRecovered(null);
     setImportSaveError('');
   }, [importPanel.sheet, busy, pdfFile]);
-  const setInboxOpen = (visible: boolean) => {
-    if (!visible) {
-      importPanel.request(null);
-      return;
-    }
-    if (busy || importActive.current || importPanel.sheet !== null) return;
-    setInboxError('');
-    importPanel.request('inbox');
-  };
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const openSequence = useRef(0);
   const colors = palettes[preferences.theme];
@@ -255,16 +382,9 @@ function Main() {
           ? 'inboxUnsupported'
           : 'inboxReadError',
     );
-    setInboxError(message);
     notify(message);
   });
-  const previousInbox = useRef(new Set<string>());
-  useEffect(() => {
-    const added = inbox.items.some((item) => !previousInbox.current.has(item.id));
-    previousInbox.current = new Set(inbox.items.map((item) => item.id));
-    if (added && (reader || detail || page || pending || pdfFile || selected))
-      notify(t('inboxReceived'));
-  }, [inbox.items, reader, detail, page, pending, pdfFile, selected, notify, t]);
+  const handledIncoming = useRef(new Set<string>());
   const refreshSequence = useRef(0);
   const refresh = useCallback(async () => {
     library.assertCurrent();
@@ -340,7 +460,11 @@ function Main() {
     async (id: string, paragraph?: string, target?: ReadingTarget) => {
       if (!library.isCurrent()) return;
       const sequence = ++openSequence.current;
-      setOpening(true);
+      clearTimeout(openingTimer.current);
+      // Only show a subtle spinner if opening takes longer than 200ms.
+      openingTimer.current = setTimeout(() => {
+        if (library.isCurrent() && sequence === openSequence.current) setOpening(true);
+      }, 200);
       try {
         let addedToLibrary = false;
         const result = await measured('book.open', async () => {
@@ -355,13 +479,13 @@ function Main() {
             }
           }
           if (!book) throw new Error('missing_book');
-          const readingPreferences = await readBookReadingPreferences(
-            library.handle,
-            id,
-            preferences,
-          );
-          let position = await getPosition(library.handle, id);
-          const display = await getTranslationDisplay(library.handle, id);
+          const [readingPreferences, initialPosition, display, notes] = await Promise.all([
+            readBookReadingPreferences(library.handle, id, preferences),
+            getPosition(library.handle, id),
+            getTranslationDisplay(library.handle, id),
+            listNotes(library.handle, id, 100000),
+          ]);
+          let position = initialPosition;
           const translations = display.texts;
           let readingOverride: OpenBook['readingOverride'];
           let revealTranslation: OpenBook['revealTranslation'];
@@ -429,22 +553,23 @@ function Main() {
             translationKeys: display.keys,
             readingPreferences,
             revealTranslation,
-            notes: await listNotes(library.handle, id, 100000),
+            notes,
             readingOverride,
             notice,
           };
         });
-        // Refresh the shelf after importing a catalog book before opening its reader.
-        if (addedToLibrary) await refresh();
+        if (addedToLibrary) void refresh().catch(() => {});
         if (library.isCurrent() && sequence === openSequence.current) {
           setReaderTools(false);
           const { notice, ...value } = result;
           setReader(value);
+          setReaderVisible(true);
           if (notice) notify(t(notice));
         }
       } catch {
         if (library.isCurrent() && sequence === openSequence.current) notify(t('error'));
       } finally {
+        clearTimeout(openingTimer.current);
         if (library.isCurrent() && sequence === openSequence.current) setOpening(false);
       }
     },
@@ -452,16 +577,13 @@ function Main() {
   );
   const closeReader = useCallback(() => {
     if (!library.isCurrent()) return;
-    setReader(null);
+    setReaderVisible(false);
     void refresh().catch(() => notify(t('error')));
   }, [library, refresh, notify, t]);
+  useEffect(() => () => clearTimeout(openingTimer.current), []);
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (inboxOpen) {
-        if (!busy) setInboxOpen(false);
-        return true;
-      }
-      if (reader) {
+      if (readerVisible && reader) {
         closeReader();
         return true;
       }
@@ -473,87 +595,115 @@ function Main() {
         setPage(null);
         return true;
       }
-      if (tab !== 'home') {
-        setTab('home');
+      if (tab !== 'library') {
+        selectTab('library');
         return true;
       }
       return false;
     });
     return () => subscription.remove();
-  }, [reader, tab, detail, page, closeReader, inboxOpen, busy]);
-  const importBook = async (incoming?: PendingDocument) => {
+  }, [readerVisible, reader, tab, detail, page, closeReader, selectTab]);
+  const importBook = useCallback(
+    async (incoming?: PendingDocument) => {
+      if (
+        !mainActive.current ||
+        !library.isCurrent() ||
+        importBlocked.current ||
+        importActive.current ||
+        busy ||
+        pending ||
+        pdfFile ||
+        importPanel.sheet !== null
+      )
+        return;
+      const work: ImportWork = {
+        pdf: null,
+        delivered: false,
+        cancelled: false,
+        sourceId: incoming?.id || null,
+      };
+      importWork.current = work;
+      importActive.current = true;
+      setImportSaveError('');
+      setBusy(true);
+      let chosen: PreparedImport | null = null;
+      const current = () =>
+        mainActive.current &&
+        importWork.current === work &&
+        !work.cancelled &&
+        library.isCurrent() &&
+        !importBlocked.current;
+      try {
+        const labels = {
+          unknown: t('unknown'),
+          chapter: (n: number) => t('chapter', { n }),
+        };
+        chosen = incoming
+          ? await measured('document.preview', () => prepareImport(library, incoming, labels))
+          : await chooseImport(library, labels);
+        if (!current()) {
+          if (chosen?.kind === 'pdf') discardPdf(chosen.uri);
+          return;
+        }
+        if (incoming && chosen?.kind === 'book') {
+          // Files shared from another app import straight into the shelf without an intermediate inbox.
+          await confirmImport(library, chosen);
+          await inbox.dismiss(incoming.id).catch(() => {});
+          if (current()) {
+            await refresh().catch(() => {});
+            importWork.current = null;
+            importActive.current = false;
+            notify(t('importSuccess', { n: 1 }));
+          }
+          return;
+        }
+        if (chosen?.kind === 'pdf') {
+          work.pdf = chosen;
+          setPdfFile(chosen);
+          importPanel.request('pdf');
+        } else if (chosen) {
+          setPending(chosen);
+          importPanel.request('confirm');
+        }
+        if (!chosen) {
+          if (incoming) await inbox.dismiss(incoming.id).catch(() => {});
+          importWork.current = null;
+          importActive.current = false;
+        }
+      } catch {
+        if (chosen?.kind === 'pdf' && !work.delivered) discardPdf(chosen.uri);
+        if (incoming) await inbox.dismiss(incoming.id).catch(() => {});
+        if (current()) {
+          importWork.current = null;
+          importActive.current = false;
+          notify(t('importError'));
+        }
+      } finally {
+        if (mainActive.current && library.isCurrent()) setBusy(false);
+      }
+    },
+    [library, busy, pending, pdfFile, importPanel, inbox, refresh, notify, t],
+  );
+  // Automatically consume files opened from Files / other apps; never expose a "waiting to import" inbox.
+  useEffect(() => {
     if (
-      !mainActive.current ||
-      !library.isCurrent() ||
-      importBlocked.current ||
-      importActive.current ||
+      boot !== 'ready' ||
       busy ||
-      pending ||
-      pdfFile ||
-      (incoming
-        ? importPanel.sheet !== 'inbox' ||
-          importPanel.desiredSheet !== 'inbox' ||
-          !importPanel.visible
-        : importPanel.sheet !== null)
+      importActive.current ||
+      importPanel.sheet !== null ||
+      readerVisible ||
+      !inbox.items.length
     )
       return;
-    const work: ImportWork = {
-      pdf: null,
-      delivered: false,
-      cancelled: false,
-      sourceId: incoming?.id || null,
-    };
-    importWork.current = work;
-    importActive.current = true;
-    setImportSaveError('');
-    setInboxError('');
-    setBusy(true);
-    let chosen: PreparedImport | null = null;
-    const current = () =>
-      mainActive.current &&
-      importWork.current === work &&
-      !work.cancelled &&
-      library.isCurrent() &&
-      !importBlocked.current;
-    try {
-      const labels = {
-        unknown: t('unknown'),
-        chapter: (n: number) => t('chapter', { n }),
-      };
-      chosen = incoming
-        ? await measured('document.preview', () => prepareImport(library, incoming, labels))
-        : await chooseImport(library, labels);
-      if (!current()) {
-        if (chosen?.kind === 'pdf') discardPdf(chosen.uri);
-        return;
-      }
-      if (chosen?.kind === 'pdf') {
-        work.pdf = chosen;
-        setPdfFile(chosen);
-        importPanel.request('pdf');
-      } else if (chosen) {
-        setPending(chosen);
-        importPanel.request('confirm');
-      }
-      if (!chosen) {
-        importWork.current = null;
-        importActive.current = false;
-      }
-    } catch {
-      if (chosen?.kind === 'pdf' && !work.delivered) discardPdf(chosen.uri);
-      if (current()) {
-        importWork.current = null;
-        importActive.current = false;
-        if (incoming) setInboxError(t('importError'));
-        else notify(t('importError'));
-      }
-    } finally {
-      if (mainActive.current && library.isCurrent()) setBusy(false);
-    }
-  };
+    const next = inbox.items.find((item) => !handledIncoming.current.has(item.id));
+    if (!next) return;
+    handledIncoming.current.add(next.id);
+    void importBook(next);
+  }, [boot, busy, importPanel.sheet, readerVisible, inbox.items, importBook]);
   const cancelImport = () => {
-    // Retain the host and its payload until the matching native dismissal ACK.
+    const incoming = importWork.current?.sourceId;
     importPanel.request(null);
+    if (incoming) void inbox.dismiss(incoming).catch(() => {});
   };
   const currentImport = (work: ImportWork) =>
     mainActive.current &&
@@ -585,7 +735,7 @@ function Main() {
     cancelImport();
     setPage(null);
     setDetail(null);
-    setTab('library');
+    selectTab('library');
     notify(
       t(
         refreshed
@@ -629,32 +779,13 @@ function Main() {
       }
     }
   };
-  const removeIncoming = async (id: string) => {
-    if (
-      importActive.current ||
-      busy ||
-      importPanel.sheet !== 'inbox' ||
-      importPanel.desiredSheet !== 'inbox' ||
-      !importPanel.visible
-    )
-      return;
-    importActive.current = true;
-    setInboxError('');
-    setBusy(true);
-    try {
-      await inbox.dismiss(id);
-    } catch {
-      setInboxError(t('inboxReadError'));
-    } finally {
-      importActive.current = false;
-      setBusy(false);
-    }
-  };
   const openAccount = useCallback(() => {
     if (!library.isCurrent()) return;
+    setReaderVisible(false);
     setReader(null);
     setDetail(null);
     setPage('account');
+    setLastPage('account');
   }, [library]);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
@@ -677,11 +808,14 @@ function Main() {
     },
     more: showBookActions,
   };
+  const openPage = (next: 'search' | 'account' | 'notes') => {
+    setPage(next);
+    setLastPage(next);
+  };
   const showNotes = (id?: string) => {
     setNotesRoute({ bookId: id, query: '', page: 0, cursors: [null], view: 'books' });
     setDetail(null);
-    setPage(null);
-    setTab('notes');
+    openPage('notes');
   };
   const detailSequence = useRef(0);
   const showDetail = async (id: string) => {
@@ -689,204 +823,261 @@ function Main() {
     const sequence = ++detailSequence.current;
     try {
       const book = (await getBook(library.handle, id)) || catalog.find((b) => b.id === id);
-      if (library.isCurrent() && sequence === detailSequence.current && book) setDetail(book);
+      if (library.isCurrent() && sequence === detailSequence.current && book) {
+        setDetail(book);
+        setLastDetail(book);
+      }
     } catch {
       notify(t('error'));
     }
   };
-  const tabs: { key: typeof tab; icon: IconName }[] = [
-    { key: 'home', icon: 'book-outline' },
-    { key: 'library', icon: 'library-outline' },
-    { key: 'notes', icon: 'create-outline' },
-    { key: 'profile', icon: 'person-outline' },
+  const activeDetail = detail || lastDetail;
+  const activePage = page || lastPage;
+  const totalNotes = useMemo(
+    () => books.reduce((sum, item) => sum + (item.noteCount || 0), 0),
+    [books],
+  );
+  const tabs: { key: typeof tab; label: TextKey; icon: IconName; activeIcon: IconName }[] = [
+    { key: 'library', label: 'library', icon: 'library-outline', activeIcon: 'library' },
+    { key: 'store', label: 'bookstore', icon: 'compass-outline', activeIcon: 'compass' },
+    { key: 'profile', label: 'profile', icon: 'person-outline', activeIcon: 'person' },
   ];
   return (
     <AppContext.Provider value={context}>
-      <SafeAreaView
-        style={{ flex: 1, backgroundColor: colors.background }}
-        edges={['top', 'bottom']}
-      >
-        <StatusBar
-          hidden={!!reader && !readerTools}
-          style={preferences.theme === 'night' ? 'light' : 'dark'}
-        />
-        {boot === 'ready' && !reader && !detail && !page && inbox.items.length > 0 && (
-          <Pressable
-            accessibilityRole="button"
-            disabled={busy || importPanel.sheet !== null || !!pending || !!pdfFile}
-            onPress={() => setInboxOpen(true)}
-            style={{
-              marginHorizontal: 20,
-              marginVertical: 8,
-              padding: 14,
-              borderRadius: 14,
-              backgroundColor: colors.soft,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 12,
-            }}
-          >
-            <Icon name="download-outline" color={colors.accent} />
-            <Text style={{ color: colors.ink, flex: 1 }}>
-              {t('inboxCount', { n: inbox.items.length })}
-            </Text>
-            <Icon name="chevron-forward" color={colors.muted} size={17} />
-          </Pressable>
-        )}
-        {boot === 'loading' ? (
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18 }}>
-            <ActivityIndicator color={colors.accent} />
-            <Text style={{ color: colors.muted }}>{t('loading')}</Text>
-          </View>
-        ) : boot === 'error' ? (
-          <Empty title={t('storageError')}>
-            <Button onPress={() => void bootstrap()}>{t('retry')}</Button>
-          </Empty>
-        ) : reader ? (
-          <ReaderScreen
-            key={`${library.handle.key}:${library.epoch}:${reader.book.id}`}
-            value={reader}
-            close={closeReader}
-            onToolsChange={setReaderTools}
-          />
-        ) : detail ? (
-          <BookDetailScreen
-            book={detail}
-            onShelf={books.some((b) => b.id === detail.id)}
-            noteCount={books.find((b) => b.id === detail.id)?.noteCount || 0}
-            close={() => setDetail(null)}
-            open={(paragraph) => void open(detail.id, paragraph)}
-            updateSourceLanguage={async (language) => {
-              library.assertCurrent();
-              invalidateBookTranslationDisplay(library.handle, detail.id);
-              const updated = await setBookSourceLanguage(library.handle, detail.id, language);
-              library.assertCurrent();
-              setDetail((current) => (current?.id === updated.id ? updated : current));
-              await refresh();
-            }}
-            add={async () => {
-              library.assertCurrent();
-              await addBook(library.handle, detail);
-              await refresh();
-            }}
-            notes={() => showNotes(detail.id)}
-            more={
-              books.some((b) => b.id === detail.id)
-                ? () => showBookActions(books.find((b) => b.id === detail.id)!)
-                : undefined
-            }
-          />
-        ) : page ? (
+      <OverlayProvider>
+        <View style={{ flex: 1, backgroundColor: colors.background }}>
+          {/* Keep the status bar stable so toggling reader chrome never shifts safe-area layout. */}
+          <StatusBar style={preferences.theme === 'night' ? 'light' : 'dark'} />
           <View style={{ flex: 1 }}>
-            <PageHeader title={t(page)} back={() => setPage(null)} />
-            {page === 'search' ? (
-              <SearchScreen
-                {...actions}
-                route={searchRoute}
-                onRouteChange={setSearchRoute}
-                revision={revision}
-              />
+            {boot === 'loading' ? (
+              <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18 }}>
+                <ActivityIndicator color={colors.accent} />
+                <Text style={{ color: colors.muted }}>{t('loading')}</Text>
+              </View>
+            ) : boot === 'error' ? (
+              <Empty title={t('storageError')}>
+                <Button onPress={() => void bootstrap()}>{t('retry')}</Button>
+              </Empty>
             ) : (
-              <AccountScreen />
-            )}
-          </View>
-        ) : (
-          <>
-            <View style={{ flex: 1 }}>
-              {tab === 'home' && (
-                <HomeScreen
-                  downloaded={async (book) => {
-                    if (!library.isCurrent()) return;
-                    await addBook(library.handle, book);
-                    if (!library.isCurrent()) return;
-                    await refresh();
-                    if (library.isCurrent()) setDetail(book);
-                  }}
-                  books={books}
-                  detail={(id) => void showDetail(id)}
-                  open={(id) => void open(id)}
-                />
-              )}
-              {tab === 'library' && (
-                <LibraryScreen
-                  {...actions}
-                  route={libraryRoute}
-                  onRouteChange={setLibraryRoute}
-                  importBook={() => void importBook()}
-                  busy={busy}
-                  search={() => setPage('search')}
-                  refresh={refresh}
-                />
-              )}
-              {tab === 'notes' && (
-                <NotesScreen
-                  {...actions}
-                  revision={revision}
-                  route={notesRoute}
-                  onRouteChange={setNotesRoute}
-                  onChanged={refresh}
-                />
-              )}
-              {tab === 'profile' && <ProfileScreen importBook={() => void importBook()} />}
-            </View>
-            <View
-              style={{
-                flexDirection: 'row',
-                paddingTop: 8,
-                paddingBottom: 2,
-                borderTopWidth: 1,
-                borderColor: colors.border,
-              }}
-            >
-              {tabs.map((item) => (
-                <Pressable
-                  key={item.key}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: tab === item.key }}
-                  accessibilityLabel={t(item.key)}
-                  onPress={() => {
-                    setTab(item.key);
-                  }}
-                  style={{
-                    flex: 1,
-                    minHeight: 52,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 5,
-                  }}
-                >
-                  <Icon
-                    name={item.icon}
-                    size={23}
-                    color={tab === item.key ? colors.accent : colors.muted}
-                  />
-                  <Text
+              <>
+                <View style={{ flex: 1, paddingTop: insets.top }}>
+                  <View style={{ flex: 1 }}>
+                    {visitedTabs.library && (
+                      <View style={{ flex: 1, display: tab === 'library' ? 'flex' : 'none' }}>
+                        <LibraryScreen
+                          {...actions}
+                          route={libraryRoute}
+                          onRouteChange={setLibraryRoute}
+                          importBook={() => void importBook()}
+                          busy={busy}
+                          search={() => openPage('search')}
+                          refresh={refresh}
+                        />
+                      </View>
+                    )}
+                    {visitedTabs.store && (
+                      <View style={{ flex: 1, display: tab === 'store' ? 'flex' : 'none' }}>
+                        <StorefrontScreen
+                          downloaded={async (book) => {
+                            if (!library.isCurrent()) return;
+                            await addBook(library.handle, book);
+                            if (!library.isCurrent()) return;
+                            void refresh();
+                            void open(book.id);
+                          }}
+                          books={books}
+                          open={(id) => void open(id)}
+                        />
+                      </View>
+                    )}
+                    {visitedTabs.profile && (
+                      <View style={{ flex: 1, display: tab === 'profile' ? 'flex' : 'none' }}>
+                        <ProfileScreen
+                          importBook={() => void importBook()}
+                          openNotes={() => showNotes()}
+                          noteCount={totalNotes}
+                        />
+                      </View>
+                    )}
+                  </View>
+                  <View
                     style={{
-                      color: tab === item.key ? colors.accent : colors.muted,
-                      fontSize: 10,
-                      fontWeight: tab === item.key ? '600' : '400',
+                      flexDirection: 'row',
+                      paddingTop: 8,
+                      paddingBottom: Math.max(4, insets.bottom),
+                      borderTopWidth: StyleSheet.hairlineWidth,
+                      borderColor: colors.border,
+                      backgroundColor: colors.background,
                     }}
                   >
-                    {t(item.key)}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          </>
-        )}
-        {(opening || (busy && importActive.current && !pending && !pdfFile && !inboxOpen)) && (
-          <View
-            style={{
-              position: 'absolute',
-              inset: 0,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: `${colors.background}BB`,
-            }}
-          >
-            <ActivityIndicator size="large" color={colors.accent} />
+                    {tabs.map((item) => {
+                      const active = tab === item.key;
+                      return (
+                        <Pressable
+                          key={item.key}
+                          accessibilityRole="tab"
+                          accessibilityState={{ selected: active }}
+                          accessibilityLabel={t(item.label)}
+                          onPress={() => selectTab(item.key)}
+                          style={{
+                            flex: 1,
+                            minHeight: 50,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 4,
+                          }}
+                        >
+                          <Icon
+                            name={active ? item.activeIcon : item.icon}
+                            size={22}
+                            color={active ? colors.accent : colors.muted}
+                          />
+                          <Text
+                            style={{
+                              color: active ? colors.accent : colors.muted,
+                              fontSize: 10.5,
+                              fontWeight: active ? '600' : '400',
+                            }}
+                          >
+                            {t(item.label)}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+                <SlideScreen
+                  visible={!!page}
+                  onBack={() => setPage(null)}
+                  onExited={() => setLastPage(null)}
+                  backgroundColor={colors.background}
+                >
+                  {activePage && (
+                    <View
+                      style={{
+                        flex: 1,
+                        paddingTop: insets.top,
+                        paddingBottom: insets.bottom,
+                      }}
+                    >
+                      {activePage !== 'notes' && (
+                        <PageHeader title={t(activePage)} back={() => setPage(null)} />
+                      )}
+                      {activePage === 'search' ? (
+                        <SearchScreen
+                          {...actions}
+                          route={searchRoute}
+                          onRouteChange={setSearchRoute}
+                          revision={revision}
+                        />
+                      ) : activePage === 'notes' ? (
+                        <NotesScreen
+                          {...actions}
+                          revision={revision}
+                          route={notesRoute}
+                          onRouteChange={setNotesRoute}
+                          onChanged={refresh}
+                          onBack={() => setPage(null)}
+                        />
+                      ) : (
+                        <AccountScreen />
+                      )}
+                    </View>
+                  )}
+                </SlideScreen>
+                <SlideScreen
+                  visible={!!detail}
+                  onBack={() => setDetail(null)}
+                  onExited={() => setLastDetail(null)}
+                  backgroundColor={colors.background}
+                >
+                  {activeDetail && (
+                    <View
+                      style={{
+                        flex: 1,
+                        paddingTop: insets.top,
+                      }}
+                    >
+                      <BookDetailScreen
+                        book={activeDetail}
+                        onShelf={books.some((b) => b.id === activeDetail.id)}
+                        noteCount={books.find((b) => b.id === activeDetail.id)?.noteCount || 0}
+                        close={() => setDetail(null)}
+                        open={(paragraph) => void open(activeDetail.id, paragraph)}
+                        updateSourceLanguage={async (language) => {
+                          library.assertCurrent();
+                          invalidateBookTranslationDisplay(library.handle, activeDetail.id);
+                          const updated = await setBookSourceLanguage(
+                            library.handle,
+                            activeDetail.id,
+                            language,
+                          );
+                          library.assertCurrent();
+                          setDetail((current) => (current?.id === updated.id ? updated : current));
+                          setLastDetail((current) =>
+                            current?.id === updated.id ? updated : current,
+                          );
+                          await refresh();
+                        }}
+                        add={async () => {
+                          library.assertCurrent();
+                          await addBook(library.handle, activeDetail);
+                          await refresh();
+                        }}
+                        notes={() => showNotes(activeDetail.id)}
+                        more={
+                          books.some((b) => b.id === activeDetail.id)
+                            ? () => showBookActions(books.find((b) => b.id === activeDetail.id)!)
+                            : undefined
+                        }
+                      />
+                    </View>
+                  )}
+                </SlideScreen>
+                <SlideScreen
+                  visible={readerVisible && !!reader}
+                  edgeBack={false}
+                  onBack={closeReader}
+                  onExited={() => setReader(null)}
+                  backgroundColor={colors.background}
+                >
+                  {reader && (
+                    <ReaderScreen
+                      key={`${library.handle.key}:${library.epoch}:${reader.book.id}`}
+                      value={reader}
+                      close={closeReader}
+                      onToolsChange={setReaderTools}
+                    />
+                  )}
+                </SlideScreen>
+              </>
+            )}
           </View>
-        )}
+          {(opening || (busy && importActive.current && !pending && !pdfFile)) && (
+            <View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <View
+                style={{
+                  backgroundColor: colors.surface,
+                  borderRadius: 16,
+                  padding: 18,
+                  shadowColor: '#000',
+                  shadowOpacity: 0.1,
+                  shadowRadius: 12,
+                  elevation: 6,
+                }}
+              >
+                <ActivityIndicator size="small" color={colors.accent} />
+              </View>
+            </View>
+          )}
         {!!message && (
           <View
             pointerEvents="none"
@@ -1125,53 +1316,6 @@ function Main() {
           )}
         </Sheet>
         <Sheet
-          visible={inboxOpen && importPanel.visible}
-          onShow={inboxOpen ? importPanel.onShow : undefined}
-          onDismiss={inboxOpen ? importPanel.onDismiss : undefined}
-          title={t('inboxTitle')}
-          close={() => !busy && setInboxOpen(false)}
-        >
-          <Text style={[styles.description, { color: colors.muted }]}>
-            {preferences.locale === 'zh-CN'
-              ? '移除只删除待导入副本，原文件保留。'
-              : 'Removing a pending copy keeps the original file.'}
-          </Text>
-          {!!inboxError && (
-            <Text accessibilityLiveRegion="polite" style={{ color: colors.error }}>
-              {inboxError}
-            </Text>
-          )}
-          <View style={{ gap: 18 }}>
-            {inbox.items.map((item) => (
-              <View
-                key={item.id}
-                style={{
-                  gap: 10,
-                  borderBottomWidth: 1,
-                  borderColor: colors.border,
-                  paddingBottom: 16,
-                }}
-              >
-                <Text numberOfLines={2} style={{ color: colors.ink, fontSize: 16 }}>
-                  {item.name}
-                </Text>
-                <Text style={{ color: colors.muted, fontSize: 12 }}>
-                  {(item.size / (1024 * 1024)).toFixed(1)} MB
-                </Text>
-                <View style={{ flexDirection: 'row', gap: 12 }}>
-                  <Button disabled={busy} onPress={() => void importBook(item)}>
-                    {t('inboxPreview')}
-                  </Button>
-                  <Button secondary disabled={busy} onPress={() => void removeIncoming(item.id)}>
-                    {t('inboxRemove')}
-                  </Button>
-                </View>
-              </View>
-            ))}
-            {!inbox.items.length && <Text style={{ color: colors.muted }}>{t('inboxEmpty')}</Text>}
-          </View>
-        </Sheet>
-        <Sheet
           visible={!!selected}
           title={collectionMove ? t('collectionsMove') : selected?.title || t('more')}
           close={() => {
@@ -1189,35 +1333,34 @@ function Main() {
               }}
             />
           ) : (
-            <>
-              <Button
+            <View>
+              <MenuRow
+                icon="book-outline"
+                label={t('continue')}
                 onPress={() => {
                   const id = selected!.id;
                   setSelected(null);
                   void open(id);
                 }}
-              >
-                {t('continue')}
-              </Button>
-              <Button
-                secondary
+              />
+              <MenuRow
+                icon="information-circle-outline"
+                label={t('detail')}
                 onPress={() => {
                   const id = selected!.id;
                   setSelected(null);
                   void showDetail(id);
                 }}
-              >
-                {t('detail')}
-              </Button>
-              <Button
-                secondary
+              />
+              <MenuRow
+                icon="folder-outline"
+                label={t('collectionsMove')}
                 disabled={busy}
                 onPress={() => setCollectionMove(true)}
-              >
-                {t('collectionsMove')}
-              </Button>
-              <Button
-                secondary
+              />
+              <MenuRow
+                icon="checkmark-circle-outline"
+                label={t(selected?.finished ? 'markReading' : 'markFinished')}
                 disabled={busy}
                 onPress={() => {
                   if (!library.isCurrent() || !selected) return;
@@ -1232,12 +1375,11 @@ function Main() {
                       if (library.isCurrent()) setBusy(false);
                     });
                 }}
-              >
-                {t(selected?.finished ? 'markReading' : 'markFinished')}
-              </Button>
-              <Button
-                secondary
-                busy={busy}
+              />
+              <MenuRow
+                icon="share-outline"
+                label={t('export')}
+                disabled={busy}
                 onPress={() => {
                   if (!library.isCurrent() || !selected) return;
                   setBusy(true);
@@ -1247,12 +1389,12 @@ function Main() {
                       if (library.isCurrent()) setBusy(false);
                     });
                 }}
-              >
-                {t('export')}
-              </Button>
-              <Button
-                secondary
+              />
+              <MenuRow
+                icon="trash-outline"
+                label={t('removeBook')}
                 danger
+                last
                 disabled={busy}
                 onPress={() => {
                   if (!library.isCurrent() || !selected) return;
@@ -1279,13 +1421,12 @@ function Main() {
                     },
                   ]);
                 }}
-              >
-                {t('removeBook')}
-              </Button>
-            </>
+              />
+            </View>
           )}
         </Sheet>
-      </SafeAreaView>
+        </View>
+      </OverlayProvider>
     </AppContext.Provider>
   );
 }

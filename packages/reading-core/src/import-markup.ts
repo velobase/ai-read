@@ -1,4 +1,10 @@
-import type { Book, BookMediaDiagnostics, BookReferenceRange, Paragraph } from './types';
+import type {
+  Book,
+  BookMediaDiagnostics,
+  BookReferenceRange,
+  InlineSpan,
+  Paragraph,
+} from './types';
 
 export type MarkupImageReference = {
   source: string;
@@ -63,12 +69,6 @@ const containers = new Set([
   'header',
   'footer',
 ]);
-function safeText(node: MarkupNode): string {
-  if (node.nodeType === 3 || node.nodeType === 4) return node.textContent || '';
-  if (ignored.has(node.localName?.toLowerCase() || '')) return '';
-  if (node.localName?.toLowerCase() === 'br') return '\n';
-  return Array.from(node.childNodes).map(safeText).join('');
-}
 export function paragraphsFromMarkup(
   body: MarkupNode,
   chapterIndex: number,
@@ -154,6 +154,17 @@ export function paragraphsFromMarkup(
   };
   type Point = { id?: string; offset: number; end?: number; node?: MarkupNode };
   type RawLink = { href: string; start: number; end: number; node: MarkupNode; order: number };
+  type RawSpan = InlineSpan;
+  const inlineStyle = (tag: string): InlineSpan['style'] | null =>
+    tag === 'strong' || tag === 'b'
+      ? 'b'
+      : tag === 'em' || tag === 'i'
+        ? 'i'
+        : tag === 'code'
+          ? 'code'
+          : tag === 'sup'
+            ? 'sup'
+            : null;
   let linkOrder = 0;
   const targets = new Map<string, number>();
   const ids = (node: MarkupNode) =>
@@ -167,16 +178,19 @@ export function paragraphsFromMarkup(
   const remember = (id: string, index: number) => {
     if (!targets.has(id)) targets.set(id, index);
   };
-  const collect = (root: MarkupNode): { text: string; points: Point[]; links: RawLink[] } => {
-    if (!anchors && !references) return { text: safeText(root), points: [], links: [] };
+  const collect = (
+    root: MarkupNode,
+  ): { text: string; points: Point[]; links: RawLink[]; spans: RawSpan[] } => {
     const parts: string[] = [],
       points: Point[] = [],
-      links: RawLink[] = [];
+      links: RawLink[] = [],
+      spans: RawSpan[] = [];
     let offset = 0;
     const visit = (node: MarkupNode) => {
       const tag = node.localName?.toLowerCase() || '';
       if (ignored.has(tag)) return;
-      const nodePoints = ids(node).map((id): Point => ({ id, offset, node }));
+      const nodePoints =
+        anchors || references ? ids(node).map((id): Point => ({ id, offset, node })) : [];
       if (
         references &&
         !nodePoints.length &&
@@ -190,6 +204,8 @@ export function paragraphsFromMarkup(
         href && linkOrder <= 2000
           ? { href, start: offset, end: offset, node, order: linkOrder }
           : undefined;
+      const style = inlineStyle(tag);
+      const spanStart = offset;
       if (node.nodeType === 3 || node.nodeType === 4 || tag === 'br') {
         const value = tag === 'br' ? '\n' : node.textContent || '';
         parts.push(value);
@@ -200,11 +216,19 @@ export function paragraphsFromMarkup(
         link.end = offset;
         links.push(link);
       }
+      if (style && offset > spanStart && spans.length < 500)
+        spans.push({ start: spanStart, end: offset, style });
     };
     visit(root);
-    return { text: parts.join(''), points, links };
+    return { text: parts.join(''), points, links, spans };
   };
-  const add = (raw: string, tag: string, points: Point[] = [], links: RawLink[] = []) => {
+  const add = (
+    raw: string,
+    tag: string,
+    points: Point[] = [],
+    links: RawLink[] = [],
+    rawSpans: RawSpan[] = [],
+  ) => {
     const value = tag === 'pre' ? raw.trim() : raw.replace(/\s+/g, ' ').trim();
     const first = paragraphs.length;
     if (!value) {
@@ -212,10 +236,36 @@ export function paragraphsFromMarkup(
       return;
     }
     const pieces = value.match(/[\s\S]{1,2400}(?:\s|$)|[\s\S]{1,2400}/gu) || [];
-    for (const piece of pieces)
+    const normalizedOffsets = new Map<number, number>();
+    const normalized = (offset: number) => {
+      const known = normalizedOffsets.get(offset);
+      if (known !== undefined) return known;
+      const valueOffset = Math.min(
+        value.length,
+        (tag === 'pre'
+          ? raw.slice(0, offset)
+          : raw.slice(0, offset).replace(/\s+/g, ' ')
+        ).trimStart().length,
+      );
+      normalizedOffsets.set(offset, valueOffset);
+      return valueOffset;
+    };
+    let consumed = 0;
+    const segments = pieces.map((piece, index) => {
+      const id = `${chapterIndex + 1}.${first + index + 1}`;
+      const start = consumed + piece.length - piece.trimStart().length;
+      const trimmed = piece.trim();
+      consumed += piece.length;
+      const spans: InlineSpan[] = [];
+      for (const span of rawSpans) {
+        const from = Math.max(start, normalized(span.start));
+        const to = Math.min(start + trimmed.length, normalized(span.end));
+        if (to > from && !(from === start && to === start + trimmed.length && /^h[1-6]$/.test(tag) && span.style === 'b'))
+          spans.push({ start: from - start, end: to - start, style: span.style });
+      }
       paragraphs.push({
-        id: `${chapterIndex + 1}.${paragraphs.length + 1}`,
-        text: piece.trim(),
+        id,
+        text: trimmed,
         kind: /^h[1-6]$/.test(tag)
           ? 'heading'
           : tag === 'blockquote'
@@ -223,7 +273,10 @@ export function paragraphsFromMarkup(
             : tag === 'pre'
               ? 'code'
               : 'text',
+        ...(spans.length ? { spans } : {}),
       });
+      return { paragraphId: id, start, length: trimmed.length };
+    });
     for (const point of points) {
       const prefix = raw.slice(0, point.offset);
       let offset = (tag === 'pre' ? prefix : prefix.replace(/\s+/g, ' ')).trimStart().length;
@@ -233,30 +286,6 @@ export function paragraphsFromMarkup(
       if (point.id) remember(point.id, first + piece);
     }
     if (references) {
-      const normalizedOffsets = new Map<number, number>();
-      const normalized = (offset: number) => {
-        const known = normalizedOffsets.get(offset);
-        if (known !== undefined) return known;
-        const valueOffset = Math.min(
-          value.length,
-          (tag === 'pre'
-            ? raw.slice(0, offset)
-            : raw.slice(0, offset).replace(/\s+/g, ' ')
-          ).trimStart().length,
-        );
-        normalizedOffsets.set(offset, valueOffset);
-        return valueOffset;
-      };
-      let consumed = 0;
-      const segments = pieces.map((piece, index) => {
-        const segment = {
-          paragraphId: paragraphs[first + index].id,
-          start: consumed + piece.length - piece.trimStart().length,
-          length: piece.trim().length,
-        };
-        consumed += piece.length;
-        return segment;
-      });
       const ranges = (start: number, end: number) =>
         segments.flatMap((segment) => {
           const from = Math.max(segment.start, normalized(start));
@@ -306,13 +335,15 @@ export function paragraphsFromMarkup(
     let pending = '';
     let pendingPoints: Point[] = [];
     let pendingLinks: RawLink[] = [];
+    let pendingSpans: RawSpan[] = [];
     let pendingImages: RawImage[] = [];
     const flush = () => {
       recordImages(pendingImages, pending, start);
-      add(pending, 'p', pendingPoints, pendingLinks);
+      add(pending, 'p', pendingPoints, pendingLinks, pendingSpans);
       pending = '';
       pendingPoints = [];
       pendingLinks = [];
+      pendingSpans = [];
       pendingImages = [];
     };
     for (const child of Array.from(node.childNodes)) {
@@ -334,6 +365,7 @@ export function paragraphsFromMarkup(
           let cellIndex = 0;
           const points: Point[] = [];
           const links: RawLink[] = [];
+          const spans: RawSpan[] = [];
           for (const cell of Array.from(child.childNodes).filter((n) => n.nodeType === 1)) {
             const part = collect(cell);
             if (cellIndex++) row += ' | ';
@@ -351,10 +383,17 @@ export function paragraphsFromMarkup(
                 end: link.end + row.length,
               })),
             );
+            spans.push(
+              ...part.spans.map((span) => ({
+                ...span,
+                start: span.start + row.length,
+                end: span.end + row.length,
+              })),
+            );
             row += part.text;
           }
           recordImages(imagesIn(child), row, start);
-          add(row, tag, points, links);
+          add(row, tag, points, links, spans);
         } else {
           const part = collect(child);
           recordImages(
@@ -363,7 +402,7 @@ export function paragraphsFromMarkup(
             start,
             media && tag === 'p' ? leadingImages(child) : undefined,
           );
-          add(part.text, tag, part.points, part.links);
+          add(part.text, tag, part.points, part.links, part.spans);
         }
       } else if (containers.has(tag)) {
         flush();
@@ -383,6 +422,13 @@ export function paragraphsFromMarkup(
             ...link,
             start: link.start + pending.length,
             end: link.end + pending.length,
+          })),
+        );
+        pendingSpans.push(
+          ...part.spans.map((span) => ({
+            ...span,
+            start: span.start + pending.length,
+            end: span.end + pending.length,
           })),
         );
         pending += part.text;

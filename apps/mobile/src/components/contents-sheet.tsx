@@ -3,6 +3,7 @@ import {
   FlatList,
   Keyboard,
   Pressable,
+  StyleSheet,
   Text,
   TextInput,
   View,
@@ -16,7 +17,7 @@ import {
 import { useApp } from '../context';
 import { useLibrary } from '../library-context';
 import { useLibraryController } from '../library-controller';
-import { Button, Chip, Icon, IconButton, Sheet, styles } from './ui';
+import { Chip, Icon, IconButton, Sheet } from './ui';
 
 export type ContentsEntry = {
   key: string;
@@ -27,6 +28,7 @@ export type ContentsEntry = {
   paragraphId: string;
   sourcePage?: number;
 };
+
 type Props = {
   visible?: boolean;
   onShow?: () => void;
@@ -45,10 +47,13 @@ type Props = {
   search: () => void;
   navigate: (chapter: number, paragraph: string) => void;
 };
+
 type ContentsRow = ReturnType<typeof visibleContentsOutline<ContentsEntry>>['rows'][number];
 
 export function ContentsSheet(props: Props) {
   const { t } = useApp();
+  const [locateSignal, setLocateSignal] = useState(0);
+
   return (
     <Sheet
       visible={props.visible ?? true}
@@ -58,11 +63,31 @@ export function ContentsSheet(props: Props) {
       scrollable={false}
       title={t('chapters')}
       close={props.close}
+      headerRight={
+        <>
+          {!!props.activeKey && (
+            <IconButton
+              icon="locate-outline"
+              label={t('contentsLocate')}
+              onPress={() => {
+                Keyboard.dismiss();
+                props.setQuery('');
+                setLocateSignal((n) => n + 1);
+              }}
+            />
+          )}
+          <IconButton
+            icon="search-outline"
+            label={t('searchBook')}
+            onPress={props.search}
+          />
+        </>
+      }
     >
-      {/* A mode change resets list geometry, never the native modal host. */}
       <ContentsBody
         key={props.hasPdfContents && props.pdfPages ? 'pages' : 'chapters'}
         {...props}
+        locateSignal={locateSignal}
       />
     </Sheet>
   );
@@ -80,9 +105,9 @@ function ContentsBody({
   hasPdfContents,
   pdfPages,
   setPdfPages,
-  search,
   navigate,
-}: Props) {
+  locateSignal,
+}: Props & { locateSignal: number }) {
   const { colors, t } = useApp();
   const library = useLibrary();
   const { blocked } = useLibraryController();
@@ -99,11 +124,8 @@ function ContentsBody({
     [outline],
   );
   const hierarchical = !pdfPages && branchKeys.length > 0;
-  // Every row reserves the same height, including a collapsed ancestor's hint.
-  const rowHeight = Math.max(
-    hierarchical ? 92 : 86,
-    Math.ceil(((hasPdfContents && !pdfPages) || hierarchical ? 58 : 42) * fontScale + 28),
-  );
+  const allCollapsed = hierarchical && branchKeys.every((key) => collapsedKeys.has(key));
+  const rowHeight = Math.max(48, Math.ceil(48 * Math.min(fontScale, 1.35)));
   const rows = projection.rows;
   const activeIndex = rows.findIndex((row) => row.isActive);
   const visibleAncestorIndex = rows.findIndex((row) => row.collapsed && row.isActiveAncestor);
@@ -126,9 +148,7 @@ function ContentsBody({
   const pendingLocate = useRef(initialLocate && !searching);
   const contentHeight = useRef(0);
   const previousQuery = useRef(normalized);
-  const [locateRequest, setLocateRequest] = useState(0);
-  const locateSequence = useRef(0);
-  const handledLocate = useRef(0);
+  const handledLocate = useRef(locateSignal);
 
   useLayoutEffect(() => {
     mounted.current = true;
@@ -145,7 +165,7 @@ function ContentsBody({
   }
   function cancelLocate() {
     pendingLocate.current = false;
-    handledLocate.current = locateSequence.current;
+    handledLocate.current = locateSignal;
   }
   function expandCurrent(markOpened = false) {
     const next = new Set(currentCollapsed.current);
@@ -156,12 +176,11 @@ function ContentsBody({
   }
   function locate() {
     if (!isCurrent() || searching || activeIndex < 0 || !pendingLocate.current) return;
-    // Expanded rows must reach their new native extent before a deep jump;
-    // otherwise ScrollView clamps to the previous short search or branch.
     if (!list.current || contentHeight.current < rows.length * rowHeight - 1) return;
     pendingLocate.current = false;
     list.current.scrollToIndex({ index: activeIndex, viewPosition: 0.35, animated: false });
   }
+
   useEffect(() => {
     if (!isCurrent()) return;
     let expanding = false;
@@ -172,25 +191,17 @@ function ContentsBody({
     }
     if (previousQuery.current !== normalized) {
       previousQuery.current = normalized;
-      if (searching) {
-        pendingLocate.current = false;
-        list.current?.scrollToOffset({ offset: 0, animated: false });
-      } else {
-        // Clearing search restores the user's folded outline. Only a new,
-        // explicit Locate request below may expand the current path.
-        pendingLocate.current = false;
-      }
+      pendingLocate.current = false;
+      if (searching) list.current?.scrollToOffset({ offset: 0, animated: false });
     }
-    if (handledLocate.current !== locateRequest && locateRequest === locateSequence.current) {
-      handledLocate.current = locateRequest;
+    if (handledLocate.current !== locateSignal) {
+      handledLocate.current = locateSignal;
       pendingLocate.current = true;
       expanding = expandCurrent() || expanding;
     }
     if (!expanding) locate();
-    // Layout/content-size callbacks finish a pending jump. Ordinary collapses
-    // never rearm it; dragging cancels it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [normalized, locateRequest, projection, visible, blocked]);
+  }, [normalized, locateSignal, projection, visible, blocked]);
 
   const changeQuery = (value: string) => {
     if (isCurrent()) setQuery(value);
@@ -198,18 +209,68 @@ function ContentsBody({
 
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ paddingHorizontal: 22, paddingTop: 12, paddingBottom: 12, gap: 12 }}>
-        <Button
-          secondary
-          icon="search-outline"
-          onPress={() => {
-            if (isCurrent()) search();
-          }}
-        >
-          {t('searchBook')}
-        </Button>
+      <View
+        style={{
+          paddingHorizontal: 18,
+          paddingTop: 10,
+          paddingBottom: 8,
+          gap: 8,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.border,
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View
+            style={{
+              flex: 1,
+              height: 36,
+              borderRadius: 10,
+              backgroundColor: colors.background,
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingHorizontal: 10,
+              gap: 6,
+            }}
+          >
+            <Icon name="search-outline" size={15} color={colors.muted} />
+            <TextInput
+              accessibilityLabel={t('contentsSearch')}
+              value={query}
+              onChangeText={changeQuery}
+              placeholder={t('contentsSearch')}
+              placeholderTextColor={colors.muted}
+              editable={visible && !blocked}
+              style={{
+                flex: 1,
+                color: colors.ink,
+                fontSize: 13.5,
+                paddingVertical: 0,
+              }}
+            />
+            {!!query && (
+              <Pressable hitSlop={8} onPress={() => changeQuery('')}>
+                <Icon name="close-circle" size={15} color={colors.muted} />
+              </Pressable>
+            )}
+          </View>
+          {hierarchical && !searching && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                if (!isCurrent()) return;
+                cancelLocate();
+                updateCollapsed(allCollapsed ? new Set() : new Set(branchKeys));
+              }}
+              style={{ paddingHorizontal: 8, paddingVertical: 6 }}
+            >
+              <Text style={{ color: colors.muted, fontSize: 12.5 }}>
+                {t(allCollapsed ? 'contentsExpandAll' : 'contentsCollapseAll')}
+              </Text>
+            </Pressable>
+          )}
+        </View>
         {hasPdfContents && (
-          <View style={{ flexDirection: 'row', gap: 8 }}>
+          <View style={{ flexDirection: 'row', gap: 6 }}>
             {[false, true].map((pages) => (
               <Chip
                 key={String(pages)}
@@ -226,79 +287,11 @@ function ContentsBody({
             ))}
           </View>
         )}
-        <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}>
-          <TextInput
-            accessibilityLabel={t('contentsSearch')}
-            value={query}
-            onChangeText={changeQuery}
-            placeholder={t('contentsSearch')}
-            placeholderTextColor={colors.muted}
-            editable={visible && !blocked}
-            style={[styles.input, { flex: 1, color: colors.ink, borderColor: colors.border }]}
-          />
-          {!!query && (
-            <IconButton
-              icon="close-circle-outline"
-              label={t('clearSearch')}
-              onPress={() => changeQuery('')}
-            />
-          )}
-        </View>
-        {hierarchical && !searching && (
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Chip
-              active={false}
-              disabled={!branchKeys.some((key) => collapsedKeys.has(key))}
-              onPress={() => {
-                if (!isCurrent()) return;
-                cancelLocate();
-                updateCollapsed(new Set());
-              }}
-            >
-              {t('contentsExpandAll')}
-            </Chip>
-            <Chip
-              active={false}
-              disabled={branchKeys.every((key) => collapsedKeys.has(key))}
-              onPress={() => {
-                if (!isCurrent()) return;
-                cancelLocate();
-                updateCollapsed(new Set(branchKeys));
-              }}
-            >
-              {t('contentsCollapseAll')}
-            </Chip>
-          </View>
+        {searching && (
+          <Text style={{ color: colors.muted, fontSize: 12 }}>
+            {t('contentsSearchMatches', { n: projection.directMatchCount })}
+          </Text>
         )}
-        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !activeKey || blocked }}
-            disabled={!activeKey || blocked}
-            onPress={() => {
-              if (!isCurrent()) return;
-              Keyboard.dismiss();
-              setQuery('');
-              pendingLocate.current = true;
-              setLocateRequest(++locateSequence.current);
-            }}
-            style={{
-              minHeight: 36,
-              flexDirection: 'row',
-              gap: 8,
-              alignItems: 'center',
-              opacity: activeKey ? 1 : 0.4,
-            }}
-          >
-            <Icon name="locate-outline" color={colors.accent} size={18} />
-            <Text style={{ color: colors.accent, fontSize: 14 }}>{t('contentsLocate')}</Text>
-          </Pressable>
-          {searching && (
-            <Text style={{ flex: 1, textAlign: 'right', color: colors.muted, fontSize: 12 }}>
-              {t('contentsSearchMatches', { n: projection.directMatchCount })}
-            </Text>
-          )}
-        </View>
       </View>
       <FlatList
         ref={list}
@@ -309,8 +302,8 @@ function ContentsBody({
           rows.length ? Math.min(initialIndex.current, rows.length - 1) : undefined
         }
         getItemLayout={(_data, index) => ({ length: rowHeight, offset: rowHeight * index, index })}
-        initialNumToRender={12}
-        maxToRenderPerBatch={12}
+        initialNumToRender={16}
+        maxToRenderPerBatch={16}
         windowSize={7}
         keyboardShouldPersistTaps="handled"
         onLayout={locate}
@@ -320,117 +313,117 @@ function ContentsBody({
           locate();
         }}
         onScrollBeginDrag={cancelLocate}
-        contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: 22 }}
+        contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 20 }}
         ListEmptyComponent={
-          <Text style={{ paddingVertical: 24, color: colors.muted }}>{t('noResults')}</Text>
+          <Text style={{ paddingVertical: 28, textAlign: 'center', color: colors.muted }}>
+            {t('noResults')}
+          </Text>
         }
         renderItem={({ item: row }) => {
           const entry = row.entry;
           const containsCurrent =
             !searching && projection.activeHidden && row.collapsed && row.isActiveAncestor;
+          const indent = Math.min(row.depth, 4) * 14;
           return (
-            <View style={{ height: rowHeight, paddingVertical: 6 }}>
-              <View
-                style={{
-                  flex: 1,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  paddingLeft: Math.min(row.depth, 5) * 12,
-                  borderRadius: 12,
-                  backgroundColor: row.isActive ? colors.soft : 'transparent',
-                }}
-              >
-                {hierarchical &&
-                  !searching &&
-                  (row.hasChildren ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={t(
-                        row.collapsed ? 'contentsExpandBranch' : 'contentsCollapseBranch',
-                        { title: entry.title },
-                      )}
-                      accessibilityState={{ expanded: !row.collapsed, disabled: blocked }}
-                      disabled={blocked}
-                      onPress={() => {
-                        if (!isCurrent()) return;
-                        cancelLocate();
-                        const next = new Set(currentCollapsed.current);
-                        if (!next.delete(row.key)) next.add(row.key);
-                        updateCollapsed(next);
-                      }}
-                      style={{
-                        width: 40,
-                        alignSelf: 'stretch',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      <Icon
-                        name={row.collapsed ? 'chevron-forward' : 'chevron-down'}
-                        size={18}
-                        color={colors.muted}
-                      />
-                    </Pressable>
-                  ) : (
-                    <View style={{ width: 40 }} />
-                  ))}
+            <View
+              style={{
+                height: rowHeight,
+                flexDirection: 'row',
+                alignItems: 'center',
+                paddingLeft: indent,
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderColor: colors.border,
+              }}
+            >
+              {row.isActive && (
+                <View
+                  style={{
+                    width: 2.5,
+                    height: 18,
+                    borderRadius: 1.5,
+                    backgroundColor: colors.accent,
+                    marginRight: 8,
+                  }}
+                />
+              )}
+              {hierarchical && !searching && row.hasChildren && (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={
-                    entry.order +
-                    1 +
-                    '. ' +
-                    entry.title +
-                    (entry.sourcePage ? ', ' + t('pdfPage', { n: entry.sourcePage }) : '') +
-                    (containsCurrent ? ', ' + t('contentsContainsCurrent') : '')
-                  }
-                  accessibilityState={{ selected: row.isActive, disabled: blocked }}
+                  accessibilityLabel={t(
+                    row.collapsed ? 'contentsExpandBranch' : 'contentsCollapseBranch',
+                    { title: entry.title },
+                  )}
+                  accessibilityState={{ expanded: !row.collapsed, disabled: blocked }}
                   disabled={blocked}
                   onPress={() => {
-                    if (isCurrent()) navigate(entry.chapter, entry.paragraphId);
+                    if (!isCurrent()) return;
+                    cancelLocate();
+                    const next = new Set(currentCollapsed.current);
+                    if (!next.delete(row.key)) next.add(row.key);
+                    updateCollapsed(next);
                   }}
+                  hitSlop={6}
                   style={{
-                    flex: 1,
-                    alignSelf: 'stretch',
-                    flexDirection: 'row',
+                    width: 26,
+                    height: rowHeight,
                     alignItems: 'center',
-                    gap: 8,
-                    paddingVertical: 10,
-                    paddingRight: 10,
-                    paddingLeft: hierarchical && !searching ? 0 : 10,
+                    justifyContent: 'center',
+                    marginRight: 2,
                   }}
                 >
-                  <View style={{ flex: 1, gap: 3 }}>
-                    <Text
-                      numberOfLines={2}
-                      style={{
-                        color: row.isActive
-                          ? colors.accent
-                          : row.isContext
-                            ? colors.muted
-                            : colors.ink,
-                        fontWeight: row.depth === 0 ? '600' : '400',
-                        fontSize: 14,
-                        lineHeight: 21,
-                      }}
-                    >
-                      {entry.title}
-                    </Text>
-                    {containsCurrent ? (
-                      <Text numberOfLines={1} style={{ color: colors.accent, fontSize: 11 }}>
-                        {t('contentsContainsCurrent')}
-                      </Text>
-                    ) : (
-                      !!entry.sourcePage && (
-                        <Text style={{ color: colors.muted, fontSize: 11 }}>
-                          {t('pdfPage', { n: entry.sourcePage })}
-                        </Text>
-                      )
-                    )}
-                  </View>
-                  {row.isActive && <Icon name="bookmark" color={colors.accent} size={15} />}
+                  <Icon
+                    name={row.collapsed ? 'chevron-forward' : 'chevron-down'}
+                    size={14}
+                    color={colors.muted}
+                  />
                 </Pressable>
-              </View>
+              )}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  entry.order +
+                  1 +
+                  '. ' +
+                  entry.title +
+                  (entry.sourcePage ? ', ' + t('pdfPage', { n: entry.sourcePage }) : '') +
+                  (containsCurrent ? ', ' + t('contentsContainsCurrent') : '')
+                }
+                accessibilityState={{ selected: row.isActive, disabled: blocked }}
+                disabled={blocked}
+                onPress={() => {
+                  if (isCurrent()) navigate(entry.chapter, entry.paragraphId);
+                }}
+                style={({ pressed }) => ({
+                  flex: 1,
+                  height: rowHeight,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  opacity: pressed ? 0.55 : 1,
+                })}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    flex: 1,
+                    color: row.isActive
+                      ? colors.accent
+                      : row.isContext || row.depth > 0
+                        ? colors.muted
+                        : colors.ink,
+                    fontWeight: row.isActive ? '600' : row.depth === 0 ? '500' : '400',
+                    fontSize: row.depth === 0 ? 14.5 : 13.5,
+                  }}
+                >
+                  {entry.title}
+                </Text>
+                {(containsCurrent || !!entry.sourcePage) && (
+                  <Text style={{ color: containsCurrent ? colors.accent : colors.muted, fontSize: 11 }}>
+                    {containsCurrent ? '•' : `${entry.sourcePage}`}
+                  </Text>
+                )}
+              </Pressable>
             </View>
           );
         }}

@@ -128,39 +128,39 @@ export function BookmarksSheet({
       onDismiss={onDismiss}
       title={t('bookmarks')}
       close={close}
+      headerRight={
+        <IconButton
+          icon="add"
+          label={t('bookmarkAdd')}
+          disabled={loading || !!busy || saving}
+          onPress={() => void addCurrent()}
+        />
+      }
     >
-      <Button
-        icon="bookmark-outline"
-        busy={saving}
-        disabled={loading || !!busy}
-        onPress={() => void addCurrent()}
-      >
-        {t('bookmarkAdd')}
-      </Button>
       {status &&
         (!status.id || !bookmarks.some((bookmark) => bookmark.id === status.id)) &&
         feedback(status)}
       {bookmarks.length > 1 && (
-      <View style={{ flexDirection: 'row' }}>
-        <Chip
-          active={order === 'position'}
-          onPress={() => {
-            setOrder('position');
-            setLimit(60);
-          }}
-        >
-          {t('bookmarkSortPosition')}
-        </Chip>
-        <Chip
-          active={order === 'newest'}
-          onPress={() => {
-            setOrder('newest');
-            setLimit(60);
-          }}
-        >
-          {t('bookmarkSortNewest')}
-        </Chip>
-      </View>
+        <View style={{ flexDirection: 'row', gap: 6 }}>
+          <Chip
+            active={order === 'position'}
+            onPress={() => {
+              setOrder('position');
+              setLimit(60);
+            }}
+          >
+            {t('bookmarkSortPosition')}
+          </Chip>
+          <Chip
+            active={order === 'newest'}
+            onPress={() => {
+              setOrder('newest');
+              setLimit(60);
+            }}
+          >
+            {t('bookmarkSortNewest')}
+          </Chip>
+        </View>
       )}
       {loading ? (
         <ActivityIndicator color={colors.accent} />

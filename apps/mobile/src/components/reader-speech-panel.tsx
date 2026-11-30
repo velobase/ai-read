@@ -1,16 +1,15 @@
-import { Text, View } from 'react-native';
-import { bookSourceLanguages, safeReadingQuote } from '@bypage/reading-core';
+import { Pressable, Text, View } from 'react-native';
+import { safeReadingQuote } from '@bypage/reading-core';
 import { useApp } from '../context';
 import type { SpeechPlan, SpeechScope, SpeechSource } from '../adapters/speech-plan';
 import type { useReaderSpeech } from './use-reader-speech';
-import { Button, Chip, IconButton, SectionLabel, styles } from './ui';
+import { Button, Chip, IconButton } from './ui';
 
 export function ReaderSpeechPanel({
   speech,
   plan,
   scope,
   source,
-  targetLanguage,
   selectionAvailable = false,
   onScope,
   onSource,
@@ -33,16 +32,6 @@ export function ReaderSpeechPanel({
   const active = ['loading', 'speaking', 'paused'].includes(state.status);
   const current = state.current;
   const ready = plan.segments.filter((segment) => segment.chunks.length > 0).length;
-  const status =
-    state.status === 'loading'
-      ? 'speechLoading'
-      : state.status === 'speaking'
-        ? 'speechSpeaking'
-        : state.status === 'paused'
-          ? 'speechPaused'
-          : state.status === 'complete'
-            ? 'speechComplete'
-            : null;
   const preview = current && state.status !== 'idle' ? current : plan.segments[0];
   const previewStart = preview?.startOffset || 0;
   const previewEnd = preview?.endOffset || 0;
@@ -53,161 +42,126 @@ export function ReaderSpeechPanel({
           Math.max(0, Math.min(1, (current.textOffset - current.startOffset) / rangeLength)) * 100,
         )
       : 0;
+
   return (
-    <View style={{ gap: 15 }}>
-      {status && (
-        <View style={styles.spread}>
-          <Text accessibilityRole="header" style={{ color: colors.accent, fontWeight: '600' }}>
-            {t(status)}
+    <View style={{ gap: 16 }}>
+      {!!preview?.text && (
+        <Pressable
+          disabled={!current || state.status === 'idle'}
+          onPress={onShowPassage}
+          style={{
+            gap: 8,
+            backgroundColor: colors.background,
+            borderRadius: 12,
+            padding: 14,
+          }}
+        >
+          <Text numberOfLines={3} style={{ color: colors.ink, fontSize: 14.5, lineHeight: 22 }}>
+            {safeReadingQuote(
+              preview.text,
+              previewStart,
+              Math.min(400, previewEnd - previewStart),
+            )}
           </Text>
-          <Text style={{ color: colors.muted, fontSize: 12 }}>
-            {t('speechProgress', { current: state.ordinal, total: state.total })}
-          </Text>
-        </View>
-      )}
-      {(preview || plan.firstMissing) && (
-        <View style={{ gap: 9, backgroundColor: colors.soft, borderRadius: 12, padding: 14 }}>
-          <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>
-            {preview?.chapterTitle || plan.firstMissing?.chapterTitle}
-            {preview
-              ? ` · ${t(preview.source === 'translation' ? 'translation' : 'original')}`
-              : ''}
-          </Text>
-          {!!preview?.text && (
-            <Text numberOfLines={4} style={{ color: colors.ink, fontSize: 16, lineHeight: 25 }}>
-              {safeReadingQuote(
-                preview.text,
-                previewStart,
-                Math.min(600, previewEnd - previewStart),
-              )}
-            </Text>
-          )}
-          {current && state.status !== 'idle' && !!current.text && (
+          {current && state.status !== 'idle' && (
             <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-              <View style={{ height: 3, flex: 1, backgroundColor: colors.border }}>
+              <View style={{ height: 2.5, flex: 1, backgroundColor: colors.border, borderRadius: 2 }}>
                 <View
-                  style={{ height: 3, width: `${progress}%`, backgroundColor: colors.accent }}
+                  style={{
+                    height: 2.5,
+                    width: `${progress}%`,
+                    backgroundColor: colors.accent,
+                    borderRadius: 2,
+                  }}
                 />
               </View>
-              <Text style={{ fontSize: 11, color: colors.muted }}>{progress}%</Text>
+              <Text style={{ fontSize: 11, color: colors.muted }}>
+                {state.ordinal}/{state.total}
+              </Text>
             </View>
           )}
-        </View>
+        </Pressable>
       )}
+
       {state.reason === 'speech-error' && (
-        <Text accessibilityRole="alert" style={{ color: colors.error, lineHeight: 22 }}>
+        <Text accessibilityRole="alert" style={{ color: colors.error, fontSize: 13 }}>
           {t('speechError')}
         </Text>
       )}
       {state.reason === 'missing-translation' && (
-        <Text accessibilityRole="alert" style={{ color: colors.muted, lineHeight: 22 }}>
+        <Text accessibilityRole="alert" style={{ color: colors.muted, fontSize: 13 }}>
           {t('speechMissingStopped')}
         </Text>
       )}
-      {current && state.status !== 'idle' && (
-        <>
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 18,
-            }}
-          >
-            <IconButton
-              icon="play-skip-back"
-              label={t('speechPrevious')}
-              disabled={!state.canPrevious}
-              onPress={() => void speech.previous()}
-            />
-            {active && (
-              <View style={{ flex: 1 }}>
-                <Button
-                  icon={state.status === 'paused' ? 'play' : 'pause'}
-                  onPress={() =>
-                    void (state.status === 'paused' ? speech.resume() : speech.pause())
-                  }
-                >
-                  {t(state.status === 'paused' ? 'speechResume' : 'speechPause')}
-                </Button>
-              </View>
-            )}
-            <IconButton
-              icon="play-skip-forward"
-              label={t('speechNext')}
-              disabled={!state.canNext}
-              onPress={() => void speech.next()}
-            />
+
+      {!active && (
+        <View style={{ gap: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={{ color: colors.muted, fontSize: 13 }}>{t('speed')}</Text>
+            <View style={{ flexDirection: 'row', gap: 4 }}>
+              {[0.7, 0.9, 1.1, 1.3].map((speechRate) => (
+                <Chip
+                  key={speechRate}
+                  active={preferences.speechRate === speechRate}
+                  onPress={() => patch({ speechRate })}
+                >{`${speechRate}×`}</Chip>
+              ))}
+            </View>
           </View>
-          {!!current.text && (
-            <Button secondary icon="locate-outline" onPress={onShowPassage}>
-              {t('speechShowPassage')}
-            </Button>
-          )}
-        </>
-      )}
-      {active ? (
-        <Button secondary icon="stop" onPress={() => void speech.stop()}>
-          {t('stop')}
-        </Button>
-      ) : (
-        <>
-          <SectionLabel>{t('speechSource')}</SectionLabel>
-          <View style={styles.row}>
-            <Chip active={source === 'original'} onPress={() => onSource('original')}>
-              {t('original')}
-            </Chip>
-            <Chip active={source === 'translation'} onPress={() => onSource('translation')}>
-              {t('speechSavedTranslation')}
-            </Chip>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={{ color: colors.muted, fontSize: 13 }}>{t('speechSource')}</Text>
+            <View style={{ flexDirection: 'row', gap: 4 }}>
+              <Chip active={source === 'original'} onPress={() => onSource('original')}>
+                {t('original')}
+              </Chip>
+              <Chip active={source === 'translation'} onPress={() => onSource('translation')}>
+                {t('translation')}
+              </Chip>
+            </View>
           </View>
-          {source === 'translation' && (
-            <Text style={{ color: colors.muted, fontSize: 12 }}>
-              {t('translationLanguage')} ·{' '}
-              {bookSourceLanguages.find(([code]) => code === targetLanguage)?.[1] || targetLanguage}
-            </Text>
-          )}
-          <SectionLabel>{t('speechScope')}</SectionLabel>
-          <View style={[styles.row, { flexWrap: 'wrap' }]}>
-            {selectionAvailable && (
+          {selectionAvailable && (
+            <View style={{ flexDirection: 'row', gap: 6 }}>
               <Chip active={scope === 'selection'} onPress={() => onScope('selection')}>
                 {t('speechSelectedText')}
               </Chip>
-            )}
-            <Chip active={scope === 'paragraph'} onPress={() => onScope('paragraph')}>
-              {t('speechThisPassage')}
-            </Chip>
-            <Chip active={scope === 'chapter'} onPress={() => onScope('chapter')}>
-              {t('speechRestOfChapter')}
-            </Chip>
-          </View>
-          {plan.selectionUnavailable && (
-            <Text accessibilityRole="alert" style={{ color: colors.muted, lineHeight: 22 }}>
-              {t('speechSelectionUnavailable')}
-            </Text>
+              <Chip active={scope === 'chapter'} onPress={() => onScope('chapter')}>
+                {t('speechRestOfChapter')}
+              </Chip>
+            </View>
           )}
-          <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 20 }}>
-            {t('speechRangeCount', { ready, total: plan.totalParagraphs })}
-          </Text>
-          {!!plan.missingCount && (
-            <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 20 }}>
-              {t('speechMissingHint', { count: plan.missingCount })}
-            </Text>
-          )}
-          <SectionLabel>{t('speed')}</SectionLabel>
-          <View style={[styles.row, { flexWrap: 'wrap' }]}>
-            {[0.7, 0.9, 1.1, 1.3].map((speechRate) => (
-              <Chip
-                key={speechRate}
-                active={preferences.speechRate === speechRate}
-                onPress={() => patch({ speechRate })}
-              >{`${speechRate}×`}</Chip>
-            ))}
+        </View>
+      )}
+
+      {active ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <IconButton
+            icon="play-skip-back"
+            label={t('speechPrevious')}
+            disabled={!state.canPrevious}
+            onPress={() => void speech.previous()}
+          />
+          <View style={{ flex: 1 }}>
+            <Button
+              icon={state.status === 'paused' ? 'play' : 'pause'}
+              onPress={() =>
+                void (state.status === 'paused' ? speech.resume() : speech.pause())
+              }
+            >
+              {t(state.status === 'paused' ? 'speechResume' : 'speechPause')}
+            </Button>
           </View>
-          <Button icon="headset-outline" disabled={!ready} onPress={onStart}>
-            {t('speechStart')}
-          </Button>
-        </>
+          <IconButton
+            icon="play-skip-forward"
+            label={t('speechNext')}
+            disabled={!state.canNext}
+            onPress={() => void speech.next()}
+          />
+          <IconButton icon="stop" label={t('stop')} onPress={() => void speech.stop()} />
+        </View>
+      ) : (
+        <Button icon="headset-outline" disabled={!ready} onPress={onStart}>
+          {t('speechStart')}
+        </Button>
       )}
     </View>
   );

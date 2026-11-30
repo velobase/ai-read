@@ -4,6 +4,7 @@ import { authEnabled } from '@/lib/server/auth-config';
 import {
   readTranslationChapter,
   ensureTranslation,
+  translateVisibleParagraphs,
   translationManifest,
   TranslationRequestError,
 } from '@/lib/server/translation-jobs';
@@ -79,6 +80,9 @@ export const POST = observedRoute('api.translations.write', async (request: Requ
     const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     if (!input || typeof input !== 'object' || !input.book)
       throw new TranslationRequestError('translation_request_invalid', '缺少书籍。');
+    if (input.action === 'visible') {
+      return Response.json(await translateVisibleParagraphs(userId, input));
+    }
     return Response.json(await ensureTranslation(userId, input));
   } catch (error) {
     if (error instanceof MobileAuthError) return mobileAuthFailure(error);

@@ -10,6 +10,7 @@ export type ReadingQuestion = {
   context?: { totalParagraphs: number; partial: boolean };
   /** Public provider/model identity; never a credential or session identifier. */
   aiContextKey?: string;
+  mode?: 'ask' | 'explain';
   sources: ReadingSource[];
   history: { role: 'user' | 'assistant'; content: string }[];
 };

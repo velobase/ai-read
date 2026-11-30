@@ -128,6 +128,12 @@ export async function handleAI(request: Request, server: ServerAIConfig): Promis
     let instruction;
     if (action === 'terms') {
       instruction = `Produce up to 12 short search terms related to the question, in the book language (${str(body.bookLanguage, 80)}), plus the original question language. Return comma-separated terms only. Use the selected passage and recent discussion to resolve follow-up questions. Do not answer the question.`;
+    } else if (body.mode === 'explain') {
+      instruction = `Explain the reader's selected word or short phrase in ${language}, grounded in the surrounding readingPassage. Keep it brief, plain and directly useful (no greetings, no filler):
+1. If it is a foreign word or idiom, start with its base form, part of speech, and concise pronunciation/IPA on one short line. Skip this line for a full sentence.
+2. Give its exact meaning in this specific sentence.
+3. Only if helpful, add one concise sentence of context, nuance, or sentence structure.
+Never invent quotes or citations.`;
     } else {
       instruction = `Answer in ${language}, keeping important original-language terms where useful. Ground book-specific claims in the supplied passages and cite them using the literal passage id enclosed in square brackets (for example, [${sources[0]?.id || '1.1'}]). Copy the id exactly; do not prepend chapter titles, renumber ids or invent citations. Resolve references like "here" or "this" using selectedPassage when present, otherwise the reader's current readingPassage. The reading position is context, not a restriction on explicit questions about the whole chapter or other supplied sources. Distinguish the author's explicit statements from your interpretation and outside background knowledge. If evidence is missing, say so. The supplied passages may be only an excerpt; do not imply you have read omitted text. Respect the declared scope; do not reveal later plot using prior knowledge when scope is restricted. Focus on clear explanations, arguments, context, and connections. Be concise but useful.`;
     }
