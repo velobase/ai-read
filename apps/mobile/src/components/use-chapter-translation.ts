@@ -73,7 +73,12 @@ export function useChapterTranslation(
   const [load, setLoad] = useState({ scope, loading: true, error: false });
   const [work, setWork] = useState<Work>({
     scope,
-    status: sameLanguage || !active ? 'idle' : 'loading',
+    status:
+      sameLanguage || !active
+        ? 'idle'
+        : !account.loading && !account.session
+          ? 'signin'
+          : 'loading',
     progress: null,
     failed: false,
   });

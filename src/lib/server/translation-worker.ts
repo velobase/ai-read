@@ -220,26 +220,46 @@ export async function runTranslationBatch() {
         checkpoint = checkpoint.filter((part) => part.paragraphId !== paragraph.id);
       }
     }
-    const completed = original.paragraphs.filter(
-      (paragraph) =>
-        Object.hasOwn(paragraphs, paragraph.id) &&
-        typeof paragraphs[paragraph.id] === 'string' &&
-        (!paragraph.text.trim() || paragraphs[paragraph.id].trim()),
-    ).length;
-    const ready = completed === original.paragraphs.length;
+    let completed = 0;
     await database.$transaction(async (tx) => {
-      // Taking the edition row lock fences publication against a replacement worker.
+      // Taking the edition row lock fences publication against concurrent visible-lane writes and replacement workers.
       const owned = await tx.translationEdition.updateMany({
         where: { id: edition.id, leaseToken: token, leaseUntil: { gt: new Date() } },
         data: { leaseUntil: new Date(Date.now() + LEASE_MS) },
       });
       if (!owned.count)
         throw new Error('Translation worker lease expired before checkpoint publication');
+      const fresh = await tx.translationChapter.findUniqueOrThrow({
+        where: { editionId_chapterIndex: { editionId: edition.id, chapterIndex: chapterIndex! } },
+      });
+      // Never overwrite an already-published paragraph (e.g. from translateVisibleParagraphs);
+      // published paragraph text within an edition is immutable.
+      const merged = Object.assign(Object.create(null), fresh.paragraphs || {}) as Record<
+        string,
+        string
+      >;
+      for (const paragraph of original.paragraphs) {
+        const candidate = paragraphs[paragraph.id];
+        if (typeof candidate !== 'string') continue;
+        if (!paragraph.text.trim()) {
+          if (merged[paragraph.id] === undefined) merged[paragraph.id] = candidate;
+        } else if (!merged[paragraph.id]?.trim() && candidate.trim()) {
+          merged[paragraph.id] = candidate;
+        }
+      }
+      const remainingCheckpoint = checkpoint.filter((part) => !merged[part.paragraphId]?.trim());
+      completed = original.paragraphs.filter(
+        (paragraph) =>
+          Object.hasOwn(merged, paragraph.id) &&
+          typeof merged[paragraph.id] === 'string' &&
+          (!paragraph.text.trim() || merged[paragraph.id].trim()),
+      ).length;
+      const ready = completed === original.paragraphs.length;
       await tx.translationChapter.update({
         where: { editionId_chapterIndex: { editionId: edition.id, chapterIndex: chapterIndex! } },
         data: {
-          paragraphs: paragraphs as Prisma.InputJsonValue,
-          checkpoint,
+          paragraphs: merged as Prisma.InputJsonValue,
+          checkpoint: remainingCheckpoint,
           completedChunks: completed,
           totalChunks: original.paragraphs.length,
           state: ready ? 'ready' : 'queued',

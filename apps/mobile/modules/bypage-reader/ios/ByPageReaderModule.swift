@@ -367,7 +367,9 @@ private enum NativeChapterPaginator {
     }
 
     var blocks: [RawBlock] = []
-    if chapter.showTitle && style.readingMode != "translation" && !chapter.title.isEmpty {
+    let chapterHasAnyTranslation = chapter.paragraphs.contains { !($0.translation ?? "").isEmpty }
+    let fallbackOriginalWhenUntranslated = style.readingMode == "translation" && style.pendingLabel.isEmpty
+    if chapter.showTitle && (style.readingMode != "translation" || (fallbackOriginalWhenUntranslated && !chapterHasAnyTranslation)) && !chapter.title.isEmpty {
       let titleSize = max(25, baseSize + 7)
       let titleLH = ceil(titleSize * 1.32)
       let attr = makeAttributed(
@@ -432,7 +434,8 @@ private enum NativeChapterPaginator {
       let hasTranslation = !(p.translation ?? "").isEmpty
       let hasInline = style.readingMode == "original" && !(p.inlineTranslation ?? "").isEmpty
 
-      if style.readingMode != "translation" {
+      let fallbackOriginal = fallbackOriginalWhenUntranslated && !hasTranslation
+      if style.readingMode != "translation" || fallbackOriginal {
         let size = p.kind == "heading" ? baseSize + 3 : baseSize
         let lh = ceil(size * lineMult)
         let attr = makeAttributed(

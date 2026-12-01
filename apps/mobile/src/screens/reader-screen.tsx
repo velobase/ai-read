@@ -2108,7 +2108,12 @@ export function ReaderScreen({
               alignSelf: 'center',
             }}
             ListHeaderComponent={
-              !continuous && (pdf || (readingMode !== 'translation' && !chapterStartsWithTitle)) ? (
+              !continuous &&
+              (pdf ||
+                ((readingMode !== 'translation' ||
+                  (translationNeedsSignIn &&
+                    !chapter.paragraphs.some((p) => Boolean(translations[p.id])))) &&
+                  !chapterStartsWithTitle)) ? (
                 <Pressable
                   onPress={() => setToolsVisible((v) => !v)}
                   style={{ paddingTop: pdf ? 8 : 24, paddingBottom: pdf ? 14 : 26, gap: 14 }}
@@ -2118,7 +2123,11 @@ export function ReaderScreen({
                       {sourcePageLabel || chapter.title}
                     </Text>
                   )}
-                  {readingMode !== 'translation' && !pdf && !chapterStartsWithTitle && (
+                  {(readingMode !== 'translation' ||
+                    (translationNeedsSignIn &&
+                      !chapter.paragraphs.some((p) => Boolean(translations[p.id])))) &&
+                    !pdf &&
+                    !chapterStartsWithTitle && (
                     <Text
                       accessibilityRole="header"
                       style={{
@@ -2142,7 +2151,8 @@ export function ReaderScreen({
                 entry?.first &&
                 item.kind === 'heading' &&
                 item.text.trim() === itemChapter.title.trim();
-              const showOriginal = readingMode !== 'translation';
+              const showOriginal =
+                readingMode !== 'translation' || (!translation && translationNeedsSignIn);
               const paragraphText = (source: 'original' | 'translation', text: string) => (
                 <Pressable
                   key={source}
@@ -2258,7 +2268,9 @@ export function ReaderScreen({
                         : itemChapter.title}
                     </Text>
                   )}
-                  {readingMode !== 'translation' &&
+                  {(readingMode !== 'translation' ||
+                    (translationNeedsSignIn &&
+                      !itemChapter.paragraphs.some((p) => Boolean(translations[p.id])))) &&
                     continuous &&
                     !pdf &&
                     entry?.first &&

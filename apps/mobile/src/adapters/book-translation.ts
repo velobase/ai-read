@@ -202,11 +202,22 @@ export function bookTranslationSession(
       )
         throw new Error('translation_source_changed');
       await ensureBookTranslationMigration(tx, book);
+      // Preserve any already-stored immutable version for this edition so overlapping
+      // fast-lane and background chapter syncs never conflict or stall downloads.
+      const storedKeys = new Set(
+        (
+          await tx.getAllAsync<{ key: string }>(
+            'SELECT key FROM translation_versions WHERE book_id = ? AND language = ?',
+            [book.id, language],
+          )
+        ).map((item) => item.key),
+      );
+      const freshVersions = versions.filter((item) => !storedKeys.has(item.key));
       // Additive imports preserve every existing exact paragraph selection.
       await importTranslationVersions(
         tx,
         book,
-        versions,
+        freshVersions,
         versions.map(({ bookId, language, paragraphId, key }) => ({
           bookId,
           language,
