@@ -32,9 +32,9 @@ type Work = {
 };
 
 /**
- * Sightline-first translation hook:
- * 1) Immediately translates missing visible paragraphs on the current page.
- * 2) Runs the durable server whole-book job in the background on the same table.
+ * Single-writer durable translation hook:
+ * The server worker owns chapter translation (fast first-screen batch + sliding [N, N+1] window).
+ * No concurrent fast-lane double-write competes with the worker.
  */
 export function useChapterTranslation(
   book: Book,
@@ -43,7 +43,6 @@ export function useChapterTranslation(
   options: {
     language?: string;
     initialKeys?: SavedTranslations;
-    visibleParagraphs?: string[];
     active?: boolean;
   } = {},
 ) {
@@ -52,8 +51,6 @@ export function useChapterTranslation(
   const account = useAccount();
   const language = options.language || preferences.language;
   const active = options.active !== false;
-  const visibleIds = options.visibleParagraphs || [];
-  const visibleSignature = visibleIds.join(',');
   const sameLanguage = sameReadingLanguage(effectiveBookLanguage(book), language);
   const scope = JSON.stringify([
     lease.handle.key,
@@ -84,7 +81,6 @@ export function useChapterTranslation(
   });
   const retryRequest = useRef<(() => void) | null>(null);
   const updatePriority = useRef<(() => void) | null>(null);
-  const visibleInFlight = useRef(new Set<string>());
   const saved =
     cachedBookTranslations(lease.handle, book.id) ||
     (initialOwner.current.lease === lease && initialOwner.current.bookId === book.id
@@ -121,60 +117,8 @@ export function useChapterTranslation(
     void refresh();
   }, [refresh]);
 
-  // Fast lane: immediately translate missing visible paragraphs on the active screen.
-  useEffect(() => {
-    if (!active || sameLanguage || account.loading || account.busy || !account.session) return;
-    const chapter = book.chapters[position.chapter];
-    if (!chapter) return;
-    const existing = savedRef.current[language] || emptyTranslations;
-    const chapterIds = new Set(chapter.paragraphs.map((p) => p.id));
-    const candidates = (visibleIds.length ? visibleIds : [position.paragraph])
-      .filter((id) => {
-        if (!id || !chapterIds.has(id) || existing[id]?.trim()) return false;
-        const p = chapter.paragraphs.find((item) => item.id === id);
-        return Boolean(p?.text.trim()) && !visibleInFlight.current.has(`${scope}:${id}`);
-      })
-      .slice(0, 4);
-    if (!candidates.length) return;
-
-    const controller = new AbortController();
-    const owns = () => !controller.signal.aborted && lease.isCurrent() && current.current.scope === scope;
-    const session = bookTranslationSession(lease, book, apiOrigin, language, {
-      signal: controller.signal,
-      isCurrent: owns,
-    });
-    for (const id of candidates) visibleInFlight.current.add(`${scope}:${id}`);
-    void session
-      .translateVisible(position.chapter, candidates)
-      .then(async () => {
-        if (owns()) await refresh();
-      })
-      .catch(() => {
-        // The background durable job will retry and report any persistent error.
-      })
-      .finally(() => {
-        for (const id of candidates) visibleInFlight.current.delete(`${scope}:${id}`);
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [
-    active,
-    sameLanguage,
-    account.loading,
-    account.busy,
-    account.session,
-    book,
-    position.chapter,
-    position.paragraph,
-    visibleSignature,
-    language,
-    scope,
-    lease,
-    refresh,
-  ]);
-
-  // Background durable job: ensures the chapter and subsequent chapters continue populating.
+  // Single-writer background synchronization: activates [chapter, chapter + 1] on the server
+  // and pulls newly completed paragraphs (800ms cadence until first screen arrives, then 2000ms).
   useEffect(() => {
     if (!active || sameLanguage) {
       setWork({ scope, status: 'idle', progress: null, failed: false });
@@ -204,7 +148,7 @@ export function useChapterTranslation(
           scope,
           status,
           progress: edition?.progress || null,
-          failed: edition?.state === 'error',
+          failed: status === 'error',
         });
     }
     function schedule(delay: number) {
@@ -227,13 +171,32 @@ export function useChapterTranslation(
         }
         if (!owns()) return;
         lastChapter = chapter;
-        publish(
-          edition?.state === 'ready' ? 'idle' : edition?.state === 'error' ? 'error' : 'loading',
-        );
+        const activeChapter = edition?.chapters.find((c) => c.index === chapter);
+        const chapterStatus: Status =
+          activeChapter?.state === 'ready'
+            ? 'idle'
+            : activeChapter?.state === 'error'
+              ? 'error'
+              : edition?.state === 'ready'
+                ? 'idle'
+                : edition?.state === 'error'
+                  ? 'error'
+                  : 'loading';
+        publish(chapterStatus);
         if (edition) await session.download(edition, current.current.chapter);
         if (!owns()) return;
         await refresh();
-        delay = edition?.state === 'ready' ? null : 2000;
+        const awaitingFirstScreen =
+          activeChapter &&
+          activeChapter.state !== 'ready' &&
+          activeChapter.state !== 'error' &&
+          activeChapter.completedChunks === 0;
+        delay =
+          edition?.state === 'ready' && chapterStatus === 'idle'
+            ? null
+            : awaitingFirstScreen
+              ? 800
+              : 2000;
       } catch (error) {
         if (!owns()) return;
         console.error(

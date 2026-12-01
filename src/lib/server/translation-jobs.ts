@@ -176,6 +176,77 @@ export async function translationManifest(
   };
 }
 
+/**
+ * For published public bookstore editions ONLY (verified via CatalogEdition), hydrate
+ * already-completed chapters from another matching edition with identical source & prompt.
+ * Private user-imported books are never shared across accounts.
+ */
+async function hydrateSharedCatalogWindow(
+  tx: Prisma.TransactionClient,
+  params: {
+    editionId: string;
+    bookId: string;
+    targetLanguage: string;
+    sourceHash: string;
+    translationPrompt: string;
+    chapterIndices: number[];
+    chapterHashes: string[];
+  },
+) {
+  const isPublicCatalog = await tx.catalogEdition.findFirst({
+    where: { id: params.bookId, state: 'ready' },
+    select: { id: true },
+  });
+  if (!isPublicCatalog) return;
+
+  const existing = await tx.translationChapter.findMany({
+    where: { editionId: params.editionId, chapterIndex: { in: params.chapterIndices } },
+    select: { chapterIndex: true, state: true },
+  });
+  const needed = existing.filter((c) => c.state !== 'ready').map((c) => c.chapterIndex);
+  if (!needed.length) return;
+
+  const donors = await tx.translationChapter.findMany({
+    where: {
+      editionId: { not: params.editionId },
+      chapterIndex: { in: needed },
+      state: 'ready',
+      edition: {
+        bookId: params.bookId,
+        targetLanguage: params.targetLanguage,
+        sourceHash: params.sourceHash,
+      },
+    },
+    orderBy: { updatedAt: 'desc' },
+    include: { edition: { select: { profile: true } } },
+  });
+
+  const bestByChapter = new Map<number, (typeof donors)[number]>();
+  for (const donor of donors) {
+    if (bestByChapter.has(donor.chapterIndex)) continue;
+    if (donor.sourceHash !== params.chapterHashes[donor.chapterIndex]) continue;
+    const donorProfile = donor.edition.profile as Record<string, unknown> | null;
+    if (donorProfile?.translationPrompt !== params.translationPrompt) continue;
+    bestByChapter.set(donor.chapterIndex, donor);
+  }
+
+  for (const [chapterIndex, donor] of bestByChapter) {
+    await tx.translationChapter.update({
+      where: { editionId_chapterIndex: { editionId: params.editionId, chapterIndex } },
+      data: {
+        paragraphs: (donor.paragraphs || {}) as Prisma.InputJsonValue,
+        checkpoint: [],
+        completedChunks: donor.completedChunks,
+        totalChunks: donor.totalChunks,
+        state: 'ready',
+        attempts: 0,
+        retryAt: null,
+        error: null,
+      },
+    });
+  }
+}
+
 /** A client may enqueue or reprioritize work; its connection never owns that work. */
 export async function ensureTranslation(
   userId: string,
@@ -212,6 +283,9 @@ export async function ensureTranslation(
     translationPrompt: config.translationPrompt,
     progressUnit: 'paragraph',
   };
+  // Sliding window: only translate the active chapter and prefetch the next chapter.
+  const windowIndices = [input.chapter];
+  if (input.chapter + 1 < source.chapters.length) windowIndices.push(input.chapter + 1);
   await database.$transaction(
     async (tx) => {
       // Serializes creation across replicas without replacing or deleting saved editions.
@@ -242,10 +316,10 @@ export async function ensureTranslation(
               create: source.chapters.map((chapter, index) => ({
                 chapterIndex: index,
                 sourceHash: identity.chapters[index],
-                state: 'queued',
+                state: windowIndices.includes(index) ? 'queued' : 'missing',
                 totalChunks: chapter.paragraphs.length,
                 paragraphs: {},
-                priority: index === input.chapter ? 1 : 0,
+                priority: index === input.chapter ? 2 : index === input.chapter + 1 ? 1 : 0,
               })),
             },
           },
@@ -265,29 +339,64 @@ export async function ensureTranslation(
           });
         }
       }
+      // Reuse already-translated chapters for public bookstore books before queuing LLM work.
+      await hydrateSharedCatalogWindow(tx, {
+        editionId: edition.id,
+        bookId: source.id,
+        targetLanguage: language,
+        sourceHash: identity.hash,
+        translationPrompt:
+          ((edition.profile as Record<string, unknown> | null)?.translationPrompt as string) ||
+          profile.translationPrompt,
+        chapterIndices: windowIndices,
+        chapterHashes: identity.chapters,
+      });
       if (input.action === 'retry') {
         await tx.translationChapter.updateMany({
-          where: { editionId: edition.id, state: 'error' },
+          where: {
+            editionId: edition.id,
+            chapterIndex: { in: windowIndices },
+            state: 'error',
+          },
           data: { state: 'queued', attempts: 0, retryAt: null, error: null },
         });
-        if (edition.state === 'error')
-          await tx.translationEdition.update({
-            where: { id: edition.id },
-            data: { state: 'active', error: null },
-          });
       }
-      // Priority affects the next claim only; it never touches a running request/lease.
-      await tx.translationChapter.updateMany({
-        where: { editionId: edition.id, state: { in: ['queued', 'missing'] } },
-        data: { priority: 0 },
-      });
+      // Activate only the sliding window [chapter, chapter + 1]; keep unread chapters 'missing'.
       await tx.translationChapter.updateMany({
         where: {
           editionId: edition.id,
-          chapterIndex: input.chapter,
-          state: { in: ['queued', 'missing'] },
+          chapterIndex: { in: windowIndices },
+          state: 'missing',
         },
-        data: { priority: 1 },
+        data: { state: 'queued', attempts: 0, retryAt: null, error: null },
+      });
+      // Priority affects the next claim only; it never touches a running request/lease.
+      await tx.translationChapter.updateMany({
+        where: { editionId: edition.id, state: 'queued' },
+        data: { priority: 0 },
+      });
+      await tx.translationChapter.updateMany({
+        where: { editionId: edition.id, chapterIndex: input.chapter, state: 'queued' },
+        data: { priority: 2 },
+      });
+      if (input.chapter + 1 < source.chapters.length) {
+        await tx.translationChapter.updateMany({
+          where: { editionId: edition.id, chapterIndex: input.chapter + 1, state: 'queued' },
+          data: { priority: 1 },
+        });
+      }
+      const states = await tx.translationChapter.findMany({
+        where: { editionId: edition.id },
+        select: { state: true },
+      });
+      const hasQueued = states.some((c) => c.state === 'queued' || c.state === 'running');
+      const hasError = states.some((c) => c.state === 'error');
+      await tx.translationEdition.update({
+        where: { id: edition.id },
+        data: {
+          state: hasQueued ? 'active' : hasError ? 'error' : 'ready',
+          error: !hasQueued && hasError ? '部分内容翻译失败，请重试。' : null,
+        },
       });
       await tx.translationSelection.upsert({
         where: {
@@ -332,7 +441,13 @@ export async function normalizeSavedTranslation(
       data: {
         totalChunks: original.paragraphs.length,
         completedChunks: completed,
-        state: ready ? 'ready' : chapter.state === 'error' ? 'error' : 'queued',
+        state: ready
+          ? 'ready'
+          : chapter.state === 'error'
+            ? 'error'
+            : chapter.state === 'missing'
+              ? 'missing'
+              : 'queued',
       },
     });
   }

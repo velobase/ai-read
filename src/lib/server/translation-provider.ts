@@ -52,7 +52,7 @@ export async function translateBatch(
     context.language,
     context.sourceLanguage,
   );
-  const payload = {
+  const basePayload = {
     model: config.model,
     stream: false,
     messages: [
@@ -72,6 +72,8 @@ export async function translateBatch(
       },
     ],
   };
+  // Disable thinking tokens for batch translation: avoids ~80% wasted reasoning latency/cost.
+  const payload = { ...basePayload, reasoning: { effort: 'none' } };
   console.info(
     JSON.stringify({
       event: 'translation.batch.start',
@@ -86,15 +88,21 @@ export async function translateBatch(
   payloadLog('translation.batch.request', requestId, JSON.stringify(payload));
   try {
     // This timeout belongs to the worker. No browser/request signal can reach it.
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.apiKey}` },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(90000),
-      redirect: 'error',
-      cache: 'no-store',
-    });
-    const raw = await response.text();
+    const post = (body: unknown) =>
+      fetch(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.apiKey}` },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(90000),
+        redirect: 'error',
+        cache: 'no-store',
+      });
+    let response = await post(payload);
+    let raw = await response.text();
+    if (response.status === 400 && /reasoning/i.test(raw)) {
+      response = await post(basePayload);
+      raw = await response.text();
+    }
     const upstreamRequestId = response.headers.get('x-request-id');
     payloadLog('translation.batch.response', requestId, raw);
     console.info(

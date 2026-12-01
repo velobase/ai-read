@@ -47,7 +47,6 @@ type Props = {
   inlineTranslations: Record<string, string>;
   readingMode: 'original' | 'bilingual' | 'translation';
   readingLanguage?: string;
-  showPendingTranslation?: boolean;
   anchor: Position;
   anchorCommandId: number;
   startAtEnd?: boolean;
@@ -121,7 +120,6 @@ export function PaginatedChapter(props: Props) {
     inlineTranslations,
     readingMode,
     readingLanguage,
-    showPendingTranslation = true,
     anchor,
     anchorCommandId,
     startAtEnd = false,
@@ -263,7 +261,7 @@ export function PaginatedChapter(props: Props) {
           highlight: colors.highlight,
           rtl: book.pageDirection === 'rtl',
           readingMode,
-          pendingLabel: showPendingTranslation ? t('translationPending') : '',
+          pendingLabel: '',
         },
       }),
     [
@@ -273,7 +271,6 @@ export function PaginatedChapter(props: Props) {
       translationKeys,
       inlineTranslations,
       readingMode,
-      showPendingTranslation,
       prefs.fontSize,
       prefs.lineHeight,
       prefs.serif,

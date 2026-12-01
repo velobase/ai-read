@@ -10,7 +10,10 @@ import type { Book } from '../types';
 import type { TranslationProfile } from '../translation-edition';
 
 const LEASE_MS = 180000;
+const FIRST_BATCH_CHARACTERS = 850;
+const FIRST_BATCH_MAX_PARTS = 8;
 const BATCH_CHARACTERS = 2200;
+const BATCH_MAX_PARTS = 24;
 const MAX_ATTEMPTS = 3;
 const WORKER_SLOTS = Math.max(2, Math.min(16, Number(process.env.TRANSLATION_WORKER_SLOTS || 6)));
 const PER_USER_SLOTS = 2;
@@ -60,7 +63,7 @@ export async function runTranslationBatch() {
   const now = new Date();
   const available = { OR: [{ leaseUntil: null }, { leaseUntil: { lt: now } }] };
   const due = {
-    state: { in: ['queued', 'running', 'missing'] },
+    state: { in: ['queued', 'running'] },
     OR: [{ retryAt: null }, { retryAt: { lte: now } }],
   };
   const token = randomUUID();
@@ -140,6 +143,10 @@ export async function runTranslationBatch() {
     let checkpoint = readCheckpoint(chapter.checkpoint);
     const batch: TranslationPart[] = [];
     let characters = 0;
+    // Fresh chapter: ship the first screen (~8 paragraphs / 850 chars) fast, then step up batch size.
+    const isFirstScreen = chapter.completedChunks === 0 && checkpoint.length === 0;
+    const charCap = isFirstScreen ? FIRST_BATCH_CHARACTERS : BATCH_CHARACTERS;
+    const partCap = isFirstScreen ? FIRST_BATCH_MAX_PARTS : BATCH_MAX_PARTS;
     for (let paragraphIndex = 0; paragraphIndex < original.paragraphs.length; paragraphIndex++) {
       const paragraph = original.paragraphs[paragraphIndex];
       if (typeof paragraphs[paragraph.id] === 'string' && paragraphs[paragraph.id].trim()) continue;
@@ -160,7 +167,7 @@ export async function runTranslationBatch() {
           continue;
         if (
           batch.length &&
-          (characters + pieces[part].length > BATCH_CHARACTERS || batch.length >= 24)
+          (characters + pieces[part].length > charCap || batch.length >= partCap)
         )
           break;
         batch.push({
@@ -172,7 +179,7 @@ export async function runTranslationBatch() {
         });
         characters += pieces[part].length;
       }
-      if (characters >= BATCH_CHARACTERS || batch.length >= 24 || pieces.length > 1) break;
+      if (characters >= charCap || batch.length >= partCap || pieces.length > 1) break;
     }
     if (batch.length) {
       const stillOwned = await database.translationEdition.updateMany({
@@ -272,18 +279,13 @@ export async function runTranslationBatch() {
         where: { editionId: edition.id, state: { not: 'ready' } },
         select: { state: true },
       });
+      const hasActive = unfinished.some((item) => item.state === 'queued' || item.state === 'running');
+      const hasError = unfinished.some((item) => item.state === 'error');
       await tx.translationEdition.update({
         where: { id: edition.id },
         data: {
-          state: !unfinished.length
-            ? 'ready'
-            : unfinished.every((item) => item.state === 'error')
-              ? 'error'
-              : 'active',
-          error:
-            unfinished.length && unfinished.every((item) => item.state === 'error')
-              ? '部分内容翻译失败，请重试。'
-              : null,
+          state: hasActive ? 'active' : hasError ? 'error' : 'ready',
+          error: !hasActive && hasError ? '部分内容翻译失败，请重试。' : null,
           leaseToken: null,
           leaseUntil: null,
         },
@@ -329,13 +331,13 @@ export async function runTranslationBatch() {
         where: { editionId: candidate.id, state: { not: 'ready' } },
         select: { state: true },
       });
-      const failed =
-        remaining.length > 0 && remaining.every((chapter) => chapter.state === 'error');
+      const hasActive = remaining.some((c) => c.state === 'queued' || c.state === 'running');
+      const hasError = remaining.some((c) => c.state === 'error');
       await tx.translationEdition.update({
         where: { id: candidate.id },
         data: {
-          state: failed ? 'error' : 'active',
-          error: failed ? '部分内容翻译失败，请重试。' : null,
+          state: hasActive ? 'active' : hasError ? 'error' : 'ready',
+          error: !hasActive && hasError ? '部分内容翻译失败，请重试。' : null,
           leaseToken: null,
           leaseUntil: null,
         },

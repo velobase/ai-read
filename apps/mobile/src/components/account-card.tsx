@@ -162,6 +162,42 @@ export function AccountCard({ manage }: { manage?: () => void }) {
   );
 }
 
+export function SignInSheet({
+  visible,
+  close,
+  reason,
+}: {
+  visible: boolean;
+  close: () => void;
+  reason?: string;
+}) {
+  const { colors, t } = useApp();
+  const account = useAccount();
+  const user = account.session?.user;
+
+  useEffect(() => {
+    if (user && visible) close();
+  }, [user, visible, close]);
+
+  return (
+    <Sheet visible={visible && !user} title={t('accountConnect')} close={close}>
+      <View style={{ gap: 14 }}>
+        <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 22 }}>
+          {reason || t('accountPurpose')}
+        </Text>
+        <SignInButton provider="apple" />
+        <SignInButton provider="google" />
+        {!accountAvailable() && (
+          <Text style={{ color: colors.muted, lineHeight: 21, fontSize: 13 }}>
+            {t('accountBuildRequired')}
+          </Text>
+        )}
+        <AccountNotice />
+      </View>
+    </Sheet>
+  );
+}
+
 export function ProfileAccountCard({ manage }: { manage: () => void }) {
   const { colors, preferences, t } = useApp();
   const zh = preferences.locale.startsWith('zh');
@@ -245,25 +281,7 @@ export function ProfileAccountCard({ manage }: { manage: () => void }) {
         <Icon name="chevron-forward" size={16} color={colors.muted} />
       </Pressable>
 
-      <Sheet
-        visible={loginOpen && !user}
-        title={t('accountConnect')}
-        close={() => setLoginOpen(false)}
-      >
-        <View style={{ gap: 14 }}>
-          <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 22 }}>
-            {t('accountPurpose')}
-          </Text>
-          <SignInButton provider="apple" />
-          <SignInButton provider="google" />
-          {!accountAvailable() && (
-            <Text style={{ color: colors.muted, lineHeight: 21, fontSize: 13 }}>
-              {t('accountBuildRequired')}
-            </Text>
-          )}
-          <AccountNotice />
-        </View>
-      </Sheet>
+      <SignInSheet visible={loginOpen} close={() => setLoginOpen(false)} />
     </>
   );
 }

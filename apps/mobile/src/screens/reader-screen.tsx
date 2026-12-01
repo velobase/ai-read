@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Animated,
   AppState,
@@ -18,6 +19,7 @@ import {
   bookContents,
   effectiveBookLanguage,
   isPdfBook,
+  sameReadingLanguage,
   resolvePdfTextEvidence,
   resolveSavedPassage,
   resolveQuotedRange,
@@ -32,6 +34,8 @@ import {
   type BookReferenceLink,
 } from '@bypage/reading-core';
 import { AppContext, useApp, type Preferences } from '../context';
+import { useAccount } from '../adapters/account';
+import { SignInSheet } from '../components/account-card';
 import {
   saveBookReadingPreferences,
   type BookReadingPreferences,
@@ -167,7 +171,12 @@ export function ReaderScreen({
   const { book } = value;
   const sourceLanguage = effectiveBookLanguage(book);
   const app = useApp();
+  const account = useAccount();
   const { colors, preferences: globalPreferences, patch: patchGlobal, t, notify } = app;
+  const [signInOpen, setSignInOpen] = useState(false);
+  const [signInReason, setSignInReason] = useState<string | undefined>(undefined);
+  const pendingPostLoginMode = useRef<Partial<BookReadingPreferences> | null>(null);
+  const pendingPostLoginParagraph = useRef<string | null>(null);
   const [bookPreferences, setBookPreferences] = useState(value.readingPreferences);
   const bookPreferencesRef = useRef(bookPreferences);
   const prefs = { ...globalPreferences, ...bookPreferences };
@@ -481,7 +490,6 @@ export function ReaderScreen({
   const translation = useChapterTranslation(book, value.translations, current, {
     language: readingLanguage,
     initialKeys: value.translationKeys,
-    visibleParagraphs,
     active: activeReadingMode !== 'original',
   });
   const [displayedTranslation, setDisplayedTranslation] = useState({
@@ -515,10 +523,24 @@ export function ReaderScreen({
     revealedTranslation?.language === readingLanguage &&
     paragraphIndex.get(revealedTranslation.paragraph)?.chapter === chapterIndex &&
     !!translations[revealedTranslation.paragraph];
-  const readingMode = referenceOriginal
+  const hasSavedTranslationForLanguage = useMemo(
+    () => Object.values(translation.saved[readingLanguage] || emptyTranslations).some((v) => Boolean(v?.trim())),
+    [translation.saved, readingLanguage],
+  );
+  const guestWithoutTranslations =
+    !account.loading && !account.session && !translation.sameLanguage && !hasSavedTranslationForLanguage;
+  const desiredReadingMode = referenceOriginal
     ? 'original'
     : readingOverride?.mode ||
       (translation.sameLanguage ? (revealSavedTranslation ? 'bilingual' : 'original') : prefs.mode);
+  // Honest state machine: unauthenticated readers without cached translations read in Original mode
+  // rather than pretending to be in Bilingual/Translation mode with blank pages or placeholders.
+  const readingMode =
+    guestWithoutTranslations && desiredReadingMode !== 'original' ? 'original' : desiredReadingMode;
+  const chapterHasTranslation = useMemo(
+    () => chapter.paragraphs.some((p) => Boolean(translations[p.id]?.trim())),
+    [chapter, translations],
+  );
   const speechPlan = useMemo(
     () =>
       buildSpeechPlan({
@@ -1600,6 +1622,17 @@ export function ReaderScreen({
       clearInlineOverlays();
       return;
     }
+    if (!account.session) {
+      pendingPostLoginParagraph.current = paragraphId;
+      clearInlineOverlays();
+      setSignInReason(
+        prefs.locale.startsWith('zh')
+          ? '登录后即可即时翻译段落，并开启双语与纯译文阅读。'
+          : 'Sign in to translate passages and enable bilingual or translation-only reading.',
+      );
+      setSignInOpen(true);
+      return;
+    }
     if (translatingParagraph === paragraphId) return;
     setTranslatingParagraph(paragraphId);
     try {
@@ -1774,9 +1807,24 @@ export function ReaderScreen({
     if (!isReaderCurrent()) return;
     const next = {
       language: readingLanguage,
-      mode: readingOverride?.mode || prefs.mode,
+      mode: readingMode,
       ...change,
     };
+    const nextSameLanguage = sameReadingLanguage(sourceLanguage, next.language);
+    const nextHasLocal = Object.values(translation.saved[next.language] || emptyTranslations).some(
+      (v) => Boolean(v?.trim()),
+    );
+    if (!account.session && next.mode !== 'original' && !nextSameLanguage && !nextHasLocal) {
+      pendingPostLoginMode.current = next;
+      setSheet(null);
+      setSignInReason(
+        prefs.locale.startsWith('zh')
+          ? '登录后即可开启双语与纯译文阅读，译文会自动云端同步。'
+          : 'Sign in to unlock bilingual and translation-only reading with cloud sync.',
+      );
+      setSignInOpen(true);
+      return;
+    }
     const position = { ...latest.current };
     rebaseTranslatedPosition(
       position,
@@ -1796,6 +1844,19 @@ export function ReaderScreen({
     setLayoutRevision((value) => value + 1);
     patch(next);
   };
+  useEffect(() => {
+    if (!account.session) return;
+    const pendingMode = pendingPostLoginMode.current;
+    if (pendingMode) {
+      pendingPostLoginMode.current = null;
+      changeReadingLanguage(pendingMode);
+    }
+    const pendingPara = pendingPostLoginParagraph.current;
+    if (pendingPara) {
+      pendingPostLoginParagraph.current = null;
+      void toggleInlineParagraphTranslation(pendingPara);
+    }
+  }, [account.session]);
   const finishReading = async (dismiss = false) => {
     if (!isReaderCurrent()) return;
     try {
@@ -1884,24 +1945,29 @@ export function ReaderScreen({
     ? notes.find((item) => item.id === highlightHit.noteId) || null
     : null;
   const zh = prefs.locale.startsWith('zh');
-  const translationNeedsSignIn = !translation.loadError && translation.status === 'signin';
+  const translationNeedsSignIn =
+    !account.loading && !account.session && !translation.sameLanguage && !hasSavedTranslationForLanguage;
+  const showPureTranslationState =
+    readingMode === 'translation' && !translation.sameLanguage && !chapterHasTranslation;
   const translationBadge = translationNeedsSignIn
     ? zh
       ? '登录后开启译文'
       : 'Sign in for translation'
-    : translation.loadError || translation.status === 'error'
-      ? zh
-        ? '译文异常 · 重试'
-        : 'Translation error · Retry'
-      : translation.status === 'offline'
+    : readingMode === 'original' || showPureTranslationState
+      ? ''
+      : translation.loadError || translation.status === 'error'
         ? zh
-          ? '离线'
-          : 'Offline'
-        : translation.status === 'loading'
+          ? '译文异常 · 重试'
+          : 'Translation error · Retry'
+        : translation.status === 'offline'
           ? zh
-            ? '正在补齐译文…'
-            : 'Translating…'
-          : '';
+            ? '离线'
+            : 'Offline'
+          : translation.status === 'loading'
+            ? zh
+              ? '正在译本页…'
+              : 'Translating…'
+            : '';
   return (
     <AppContext.Provider value={{ ...app, preferences: prefs, patch }}>
       <OverlayProvider>
@@ -1991,7 +2057,6 @@ export function ReaderScreen({
                 inlineTranslations={inlineTranslations}
                 readingMode={readingMode}
                 readingLanguage={readingLanguage}
-                showPendingTranslation={!translationNeedsSignIn}
                 anchor={latest.current}
                 anchorCommandId={jumpRevision}
                 startAtEnd={jumpToEnd}
@@ -2108,12 +2173,7 @@ export function ReaderScreen({
               alignSelf: 'center',
             }}
             ListHeaderComponent={
-              !continuous &&
-              (pdf ||
-                ((readingMode !== 'translation' ||
-                  (translationNeedsSignIn &&
-                    !chapter.paragraphs.some((p) => Boolean(translations[p.id])))) &&
-                  !chapterStartsWithTitle)) ? (
+              !continuous && (pdf || (readingMode !== 'translation' && !chapterStartsWithTitle)) ? (
                 <Pressable
                   onPress={() => setToolsVisible((v) => !v)}
                   style={{ paddingTop: pdf ? 8 : 24, paddingBottom: pdf ? 14 : 26, gap: 14 }}
@@ -2123,11 +2183,7 @@ export function ReaderScreen({
                       {sourcePageLabel || chapter.title}
                     </Text>
                   )}
-                  {(readingMode !== 'translation' ||
-                    (translationNeedsSignIn &&
-                      !chapter.paragraphs.some((p) => Boolean(translations[p.id])))) &&
-                    !pdf &&
-                    !chapterStartsWithTitle && (
+                  {readingMode !== 'translation' && !pdf && !chapterStartsWithTitle && (
                     <Text
                       accessibilityRole="header"
                       style={{
@@ -2151,8 +2207,7 @@ export function ReaderScreen({
                 entry?.first &&
                 item.kind === 'heading' &&
                 item.text.trim() === itemChapter.title.trim();
-              const showOriginal =
-                readingMode !== 'translation' || (!translation && translationNeedsSignIn);
+              const showOriginal = readingMode !== 'translation';
               const paragraphText = (source: 'original' | 'translation', text: string) => (
                 <Pressable
                   key={source}
@@ -2268,9 +2323,7 @@ export function ReaderScreen({
                         : itemChapter.title}
                     </Text>
                   )}
-                  {(readingMode !== 'translation' ||
-                    (translationNeedsSignIn &&
-                      !itemChapter.paragraphs.some((p) => Boolean(translations[p.id])))) &&
+                  {readingMode !== 'translation' &&
                     continuous &&
                     !pdf &&
                     entry?.first &&
@@ -2299,21 +2352,6 @@ export function ReaderScreen({
                   {readingMode !== 'original' &&
                     translation &&
                     paragraphText('translation', translation)}
-                  {readingMode !== 'original' &&
-                    !translationNeedsSignIn &&
-                    !!item.text.trim() &&
-                    !translation && (
-                    <Text
-                      style={{
-                        color: colors.muted,
-                        fontSize: 13,
-                        lineHeight: 24,
-                        paddingVertical: 12,
-                      }}
-                    >
-                      {t('translationPending')}
-                    </Text>
-                  )}
                   {imagesByParagraph.get(item.id)?.after.map((image) => (
                     <BookImage key={image.placement.id} image={image} open={openImage} />
                   ))}
@@ -2395,6 +2433,112 @@ export function ReaderScreen({
             }
           />
         )}
+            {showPureTranslationState && (
+              <Pressable
+                onPress={() => setToolsVisible((v) => !v)}
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  right: 0,
+                  bottom: 0,
+                  left: 0,
+                  backgroundColor: colors.background,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  paddingHorizontal: 32,
+                  zIndex: 2,
+                }}
+              >
+                <View style={{ alignItems: 'center', gap: 14, maxWidth: 280 }}>
+                  {translation.loadError || translation.status === 'error' ? (
+                    <>
+                      <Icon name="alert-circle-outline" size={28} color={colors.muted} />
+                      <Text
+                        style={{
+                          color: colors.ink,
+                          fontSize: 15,
+                          fontWeight: '600',
+                          textAlign: 'center',
+                        }}
+                      >
+                        {zh ? '本章译文暂时无法加载' : 'Translation unavailable'}
+                      </Text>
+                      <Text
+                        style={{
+                          color: colors.muted,
+                          fontSize: 13,
+                          lineHeight: 20,
+                          textAlign: 'center',
+                        }}
+                      >
+                        {zh
+                          ? '请稍后重试，或先切换为原文继续阅读。'
+                          : 'Retry in a moment, or switch to the original text to keep reading.'}
+                      </Text>
+                      <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+                        <Button onPress={() => translation.retry()}>
+                          {zh ? '重试' : 'Retry'}
+                        </Button>
+                        <Button secondary onPress={() => changeReadingLanguage({ mode: 'original' })}>
+                          {zh ? '先看原文' : 'Read original'}
+                        </Button>
+                      </View>
+                    </>
+                  ) : translation.status === 'offline' ? (
+                    <>
+                      <Icon name="cloud-offline-outline" size={28} color={colors.muted} />
+                      <Text
+                        style={{
+                          color: colors.ink,
+                          fontSize: 15,
+                          fontWeight: '600',
+                          textAlign: 'center',
+                        }}
+                      >
+                        {zh ? '离线状态，暂无本章译文' : 'Offline — no saved translation'}
+                      </Text>
+                      <Text
+                        style={{
+                          color: colors.muted,
+                          fontSize: 13,
+                          lineHeight: 20,
+                          textAlign: 'center',
+                        }}
+                      >
+                        {zh
+                          ? '联网后会自动继续翻译，当前可先看原文。'
+                          : 'Translation resumes when you reconnect. You can read the original now.'}
+                      </Text>
+                      <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+                        <Button onPress={() => changeReadingLanguage({ mode: 'original' })}>
+                          {zh ? '先看原文' : 'Read original'}
+                        </Button>
+                        <Button secondary onPress={() => translation.retry()}>
+                          {zh ? '重试' : 'Retry'}
+                        </Button>
+                      </View>
+                    </>
+                  ) : (
+                    <>
+                      <ActivityIndicator color={colors.accent} />
+                      <Text
+                        style={{
+                          color: colors.ink,
+                          fontSize: 15,
+                          fontWeight: '500',
+                          textAlign: 'center',
+                        }}
+                      >
+                        {zh ? '正在翻译当前页…' : 'Translating this page…'}
+                      </Text>
+                      <Button secondary onPress={() => changeReadingLanguage({ mode: 'original' })}>
+                        {zh ? '先看原文' : 'Read original'}
+                      </Button>
+                    </>
+                  )}
+                </View>
+              </Pressable>
+            )}
             {inlineSelection && (
               <SelectionFloatingBar
                 rect={inlineSelection.rect}
@@ -2585,8 +2729,18 @@ export function ReaderScreen({
                 <Pressable
                   disabled={!translation.canRetry && !translationNeedsSignIn}
                   onPress={() => {
-                    if (translationNeedsSignIn) app.openAccount();
-                    else if (translation.canRetry) translation.retry();
+                    if (translationNeedsSignIn) {
+                      pendingPostLoginMode.current = {
+                        language: readingLanguage,
+                        mode: prefs.mode === 'original' ? 'bilingual' : prefs.mode,
+                      };
+                      setSignInReason(
+                        zh
+                          ? '登录后即可开启双语与纯译文阅读，译文会自动云端同步。'
+                          : 'Sign in to unlock bilingual and translation-only reading with cloud sync.',
+                      );
+                      setSignInOpen(true);
+                    } else if (translation.canRetry) translation.retry();
                   }}
                   style={{ paddingHorizontal: 8, paddingVertical: 4 }}
                 >
@@ -3250,6 +3404,17 @@ export function ReaderScreen({
             {t('save')}
           </Button>
         </Sheet>
+        <SignInSheet
+          visible={signInOpen}
+          reason={signInReason}
+          close={() => {
+            setSignInOpen(false);
+            if (!account.session) {
+              pendingPostLoginMode.current = null;
+              pendingPostLoginParagraph.current = null;
+            }
+          }}
+        />
       </View>
       </OverlayProvider>
     </AppContext.Provider>
