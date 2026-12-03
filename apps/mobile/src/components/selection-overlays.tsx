@@ -26,7 +26,6 @@ export function SelectionFloatingBar({
   onExplain,
   onHighlight,
   onNote,
-  onAsk,
   onTranslate,
 }: {
   rect: SelectionRect;
@@ -36,13 +35,12 @@ export function SelectionFloatingBar({
   onExplain: () => void;
   onHighlight: () => void;
   onNote: () => void;
-  onAsk: () => void;
   onTranslate: () => void;
 }) {
   const { colors, preferences } = useApp();
   const zh = preferences.locale.startsWith('zh');
   const { width } = useWindowDimensions();
-  const barWidth = Math.min(width - 24, showTranslate ? 336 : 272);
+  const barWidth = Math.min(width - 24, showTranslate ? 284 : 216);
   const centerX = rect.x + rect.width / 2;
   const left = Math.max(12, Math.min(width - barWidth - 12, centerX - barWidth / 2));
   const preferAbove = rect.y > 88;
@@ -52,7 +50,6 @@ export function SelectionFloatingBar({
     { key: 'explain', label: zh ? '释义' : 'Define', onPress: onExplain },
     { key: 'highlight', label: zh ? '划线' : 'Mark', onPress: onHighlight },
     { key: 'note', label: zh ? '笔记' : 'Note', onPress: onNote },
-    { key: 'ask', label: zh ? '问 AI' : 'Ask AI', onPress: onAsk },
     ...(showTranslate
       ? [
           {
@@ -142,21 +139,19 @@ export function HighlightFloatingBar({
   note,
   rect,
   onEdit,
-  onAsk,
   onDelete,
   onClose,
 }: {
   note: Note;
   rect: SelectionRect;
   onEdit: () => void;
-  onAsk: () => void;
   onDelete: () => void;
   onClose: () => void;
 }) {
   const { colors, preferences } = useApp();
   const zh = preferences.locale.startsWith('zh');
   const { width } = useWindowDimensions();
-  const cardWidth = Math.min(width - 28, 300);
+  const cardWidth = Math.min(width - 28, 240);
   const centerX = rect.x + rect.width / 2;
   const left = Math.max(14, Math.min(width - cardWidth - 14, centerX - cardWidth / 2));
   const preferAbove = rect.y > (note.text ? 130 : 76);
@@ -197,11 +192,6 @@ export function HighlightFloatingBar({
               {note.text.trim() ? (zh ? '编辑笔记' : 'Edit note') : zh ? '写想法' : 'Add note'}
             </Text>
           </Pressable>
-          <Pressable onPress={onAsk} style={{ paddingVertical: 4, paddingHorizontal: 6 }}>
-            <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '600' }}>
-              {zh ? '问 AI' : 'Ask AI'}
-            </Text>
-          </Pressable>
           <Pressable onPress={onDelete} style={{ paddingVertical: 4, paddingHorizontal: 6 }}>
             <Text style={{ color: colors.error, fontSize: 13 }}>
               {zh ? '删除' : 'Remove'}
@@ -221,7 +211,7 @@ export function ExplainSheet({
   visible,
   close,
   onSaveNote,
-  onContinueAsk,
+  onSignIn,
 }: {
   book: Book;
   chapterTitle: string;
@@ -229,7 +219,7 @@ export function ExplainSheet({
   visible: boolean;
   close: () => void;
   onSaveNote: (explanation: string, selection: PassageSelection) => Promise<boolean>;
-  onContinueAsk: (selection: PassageSelection) => void;
+  onSignIn?: () => void;
 }) {
   const { colors, preferences, t, openAccount } = useApp();
   const zh = preferences.locale.startsWith('zh');
@@ -336,23 +326,6 @@ export function ExplainSheet({
             {saved ? (zh ? '已存为笔记' : 'Saved') : zh ? '存为笔记' : 'Save note'}
           </Text>
         </Pressable>
-        <Pressable
-          onPress={() => onContinueAsk(selection)}
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 5,
-            paddingHorizontal: 14,
-            paddingVertical: 8,
-            borderRadius: 16,
-            backgroundColor: colors.soft,
-          }}
-        >
-          <Icon name="sparkles-outline" size={15} color={colors.accent} />
-          <Text style={{ color: colors.accent, fontSize: 13.5, fontWeight: '600' }}>
-            {zh ? '继续问 AI' : 'Continue in AI'}
-          </Text>
-        </Pressable>
       </View>
     ) : null;
 
@@ -373,7 +346,8 @@ export function ExplainSheet({
             icon="person-outline"
             onPress={() => {
               close();
-              openAccount();
+              if (onSignIn) onSignIn();
+              else openAccount();
             }}
           >
             {t('accountConnect')}

@@ -63,7 +63,6 @@ import {
 } from '../components/paginated-chapter';
 import { BookSearchSheet } from '../components/book-search-sheet';
 import { BookmarksSheet, type BookmarkFeedback } from '../components/bookmarks-sheet';
-import { AssistantSheet } from '../components/assistant-sheet';
 import { PdfOriginalSheet } from '../components/pdf-original-sheet';
 import { ReadingNavigation } from '../components/reading-navigation';
 import { useReaderLayoutChange } from '../components/use-reader-layout-change';
@@ -105,7 +104,6 @@ type ReaderSheet =
   | 'contents'
   | 'search'
   | 'bookTools'
-  | 'assistant'
   | 'explain'
   | 'appearance'
   | 'note'
@@ -297,7 +295,6 @@ export function ReaderScreen({
   const [clearSelectionNonce, setClearSelectionNonce] = useState(0);
   const [inlineTranslations, setInlineTranslations] = useState<Record<string, string>>({});
   const [translatingParagraph, setTranslatingParagraph] = useState<string | null>(null);
-  const [assistantFolded, setAssistantFolded] = useState(false);
   const clearInlineOverlays = useCallback(() => {
     setInlineSelection(null);
     setHighlightHit(null);
@@ -2567,12 +2564,6 @@ export function ReaderScreen({
                   clearInlineOverlays();
                   setSheet('note');
                 }}
-                onAsk={() => {
-                  setSelected(inlineSelection.selection);
-                  setAssistantFolded(false);
-                  clearInlineOverlays();
-                  setSheet('assistant');
-                }}
                 onTranslate={() =>
                   void toggleInlineParagraphTranslation(inlineSelection.selection.paragraph.id)
                 }
@@ -2587,85 +2578,10 @@ export function ReaderScreen({
                   setEditingNote(hitNote);
                   setHighlightHit(null);
                 }}
-                onAsk={() => {
-                  const entry = paragraphIndex.get(hitNote.paragraphId);
-                  if (entry) {
-                    const source = hitNote.anchor?.source || 'original';
-                    const text =
-                      source === 'translation'
-                        ? translations[hitNote.paragraphId] || entry.paragraph.text
-                        : entry.paragraph.text;
-                    const start = hitNote.anchor?.start ?? 0;
-                    const end = hitNote.anchor?.end ?? text.length;
-                    setSelected({
-                      paragraph: entry.paragraph,
-                      source,
-                      text,
-                      start: Math.max(0, Math.min(start, text.length)),
-                      end: Math.max(0, Math.min(end, text.length)),
-                      language: readingLanguage,
-                      ...(source === 'translation'
-                        ? { translationKey: translationKeys[hitNote.paragraphId] }
-                        : {}),
-                    });
-                  }
-                  setHighlightHit(null);
-                  setAssistantFolded(false);
-                  setSheet('assistant');
-                }}
                 onDelete={() => void deleteNoteById(hitNote)}
               />
             )}
           </View>
-        {assistantFolded && sheet !== 'assistant' && !toolsVisible && (
-          <View
-            pointerEvents="box-none"
-            style={{
-              position: 'absolute',
-              bottom: Math.max(12, insets.bottom) + 36,
-              left: 0,
-              right: 0,
-              alignItems: 'center',
-              zIndex: 8,
-            }}
-          >
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setAssistantFolded(false);
-                setSheet('assistant');
-              }}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 7,
-                paddingHorizontal: 16,
-                paddingVertical: 9,
-                borderRadius: 20,
-                backgroundColor: colors.surface,
-                borderWidth: 0.5,
-                borderColor: colors.border,
-                shadowColor: '#000000',
-                shadowOffset: { width: 0, height: 3 },
-                shadowOpacity: 0.12,
-                shadowRadius: 10,
-                elevation: 8,
-              }}
-            >
-              <Icon name="sparkles-outline" size={15} color={colors.accent} />
-              <Text style={{ color: colors.ink, fontSize: 13, fontWeight: '500' }}>
-                {zh ? '回到 AI 对话' : 'Return to AI'}
-              </Text>
-              <Pressable
-                hitSlop={10}
-                onPress={() => setAssistantFolded(false)}
-                style={{ marginLeft: 4 }}
-              >
-                <Icon name="close" size={14} color={colors.muted} />
-              </Pressable>
-            </Pressable>
-          </View>
-        )}
         {sheet === 'image' && selectedImage && (
           <BookImageViewer
             key={selectedImage.placement.id}
@@ -2842,7 +2758,7 @@ export function ReaderScreen({
           >
             {[
               { sheet: 'contents', icon: 'list-outline', label: 'chapters' },
-              { sheet: 'assistant', icon: 'sparkles-outline', label: 'aiCompanion' },
+              { sheet: 'progress', icon: 'compass-outline', label: 'aiCompanion' },
               { sheet: 'language', icon: 'language-outline', label: 'readingLanguage' },
               { sheet: 'appearance', icon: 'text-outline', label: 'typesetting' },
             ].map((item) => (
@@ -2851,10 +2767,6 @@ export function ReaderScreen({
                 accessibilityRole="button"
                 onPress={() => {
                   setToolsVisible(false);
-                  if (item.sheet === 'assistant') {
-                    setSelected(null);
-                    setAssistantFolded(false);
-                  }
                   setSheet(item.sheet as typeof sheet);
                 }}
                 style={({ pressed }) => ({
@@ -2893,29 +2805,14 @@ export function ReaderScreen({
             setSheet(null);
           }}
           onSaveNote={(explanation, passage) => addNote(explanation, passage, false)}
-          onContinueAsk={(passage) => {
-            setSelected(passage);
-            setAssistantFolded(false);
-            clearInlineOverlays();
-            setSheet('assistant');
+          onSignIn={() => {
+            setSignInReason(
+              zh
+                ? '登录后即可使用语境查词与双语译文。'
+                : 'Sign in for contextual word lookup and bilingual reading.',
+            );
+            setSignInOpen(true);
           }}
-        />
-        <AssistantSheet
-          book={book}
-          position={current}
-          focus={currentFocus}
-          hasExplicitSelection={!!selected}
-          {...sheetProps('assistant')}
-          close={() => {
-            setAssistantFolded(false);
-            setSheet(null);
-          }}
-          onCollapseForCitation={() => {
-            setAssistantFolded(true);
-            setSheet(null);
-          }}
-          open={openCitation}
-          save={(answer, focus) => addNote(answer, focus, false)}
         />
         <NoteEditorSheet
           note={editingNote}
@@ -3076,12 +2973,6 @@ export function ReaderScreen({
                 onPress={() => openReferenceChoices(availableReferences)}
               />
             )}
-            <MenuRow
-              icon="compass-outline"
-              label={t('readingProgress')}
-              value={`${percent}%`}
-              onPress={() => setSheet('progress')}
-            />
             <MenuRow
               icon="checkmark-circle-outline"
               label={t('markFinished')}

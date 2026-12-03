@@ -274,8 +274,8 @@ export function ProfileAccountCard({ manage }: { manage: () => void }) {
                   ? user.email
                   : t('accountManage')
                 : zh
-                  ? '同步书架、笔记与 AI 伴读'
-                  : 'Sync books, notes, and AI companion'}
+                  ? '同步书架、笔记与双语译文'
+                  : 'Sync books, notes, and translations'}
           </Text>
         </View>
         <Icon name="chevron-forward" size={16} color={colors.muted} />

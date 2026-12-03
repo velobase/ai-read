@@ -2614,15 +2614,6 @@ export default function Reader({
         </div>
         <Button
           variant="ghost"
-          size="icon"
-          className="shrink-0 rounded-full text-muted-foreground md:hidden"
-          onClick={() => openCompanion('chat')}
-          aria-label={t('打开 AI 伴读')}
-        >
-          <Sparkles size={20} strokeWidth={1.5} />
-        </Button>
-        <Button
-          variant="ghost"
           size="icon-lg"
           className="shrink-0 rounded-full text-muted-foreground"
           onClick={() => openTool('more')}
@@ -2904,21 +2895,6 @@ export default function Reader({
                                 >
                                   <PencilLine size={15} />
                                 </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  className="rounded-full"
-                                  aria-label={t('解释段落 {value0}', { value0: paragraph.id })}
-                                  title={t('围绕这一段提问')}
-                                  disabled={Boolean(busy)}
-                                  onClick={() => {
-                                    const passage = { paragraph, text: paragraph.text };
-                                    setSelected(passage);
-                                    openCompanion('chat');
-                                  }}
-                                >
-                                  <Sparkles size={15} />
-                                </Button>
                               </div>
                             )}
                           </section>
@@ -2987,16 +2963,6 @@ export default function Reader({
           }}
         >
           <List size={21} strokeWidth={1.6} />
-        </Button>
-        <Button
-          variant="plain"
-          size="plain"
-          className="reader-tool"
-          aria-label={t('打开 AI 伴读')}
-          title={t('AI 伴读')}
-          onClick={() => openCompanion('chat')}
-        >
-          <Sparkles size={21} strokeWidth={1.6} />
         </Button>
         <Button
           variant="plain"
@@ -3284,15 +3250,6 @@ export default function Reader({
           >
             <PencilLine size={17} />
             {t('写想法')}
-          </Button>
-          <Button
-            variant="plain"
-            size="plain"
-            className="selection-action"
-            onClick={() => openCompanion('chat')}
-          >
-            <Sparkles size={17} />
-            {t('问 AI')}
           </Button>
         </div>
       )}
@@ -3819,18 +3776,17 @@ export default function Reader({
       <ReadingPanel
         open={companionOpen}
         onOpenChange={setCompanionOpen}
-        title={panel === 'chat' ? t('AI 伴读') : t('笔记')}
+        title={t('笔记')}
       >
         <Tabs
-          value={panel}
-          onValueChange={(value) => setPanel(value as 'chat' | 'notes')}
+          value="notes"
+          onValueChange={() => setPanel('notes')}
           className="min-h-0 flex-1 gap-0"
         >
           <TabsList
             variant="line"
             className="mx-7 mb-2 h-10 shrink-0 justify-start gap-6 rounded-none border-b"
           >
-            <TabsTrigger value="chat">{t('AI 伴读')}</TabsTrigger>
             <TabsTrigger value="notes">
               {t('笔记')}
               {notes.length > 0 && (
