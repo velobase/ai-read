@@ -413,6 +413,7 @@ export function FictionReader({
                   <Pressable
                     key={index}
                     disabled={!canAct}
+                    ph-label="fiction_choice"
                     onPress={() => choose(index)}
                     accessibilityRole="button"
                     style={({ pressed }) => [
@@ -458,6 +459,7 @@ export function FictionReader({
                 accessibilityLabel={zh ? '发送' : 'Send'}
                 disabled={!canSubmit}
                 style={s.send}
+                ph-label="fiction_continue"
                 onPress={() => choose()}
               >
                 <Icon

@@ -5,7 +5,6 @@ import {
   type ClientEventName,
   type ClientProperties,
 } from '@/api-client/telemetry';
-import { updateReplay } from './replay';
 
 const preferenceKey = 'ai-read-analytics-consent';
 const maxEvents = 160;
@@ -14,10 +13,7 @@ let events: ClientEvent[] = [];
 let vitals: Partial<Record<NonNullable<ClientProperties['metric']>, ClientEvent>> = {};
 let pending: ClientEvent[] = [];
 let enabled = false;
-// undefined while the runtime configuration loads, null when collection is unavailable.
-let token: string | null | undefined;
-let replay = false;
-let homeMounted = false;
+let configured = false;
 let initialized = false;
 let sessionId = '';
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
@@ -45,7 +41,7 @@ export function privacySignal() {
 }
 
 export function analyticsStatus() {
-  return { enabled, replay, configured: Boolean(token), blocked: privacySignal(), lastDelivery };
+  return { enabled, configured, blocked: privacySignal(), lastDelivery };
 }
 
 function discardQueuedAnalytics() {
@@ -60,44 +56,15 @@ function discardQueuedAnalytics() {
   lastDelivery = 'none';
 }
 
-function syncReplay() {
-  updateReplay(enabled && replay && !privacySignal() ? token : null, homeMounted);
-}
-
-export function setReplayHomeMounted(mounted: boolean) {
-  homeMounted = mounted;
-  syncReplay();
-}
-
-function restoreConsent() {
-  let value: string | null = null;
-  try {
-    value = localStorage.getItem(preferenceKey);
-  } catch {
-    /* off */
-  }
-  enabled = (value === 'yes' || value === 'replay') && !privacySignal();
-  replay = enabled && value === 'replay';
+export function setAnalyticsConsent(value: boolean) {
+  enabled = value && !privacySignal();
   discardQueuedAnalytics();
   sessionId = enabled ? crypto.randomUUID() : '';
-  syncReplay();
-  changed();
-}
-
-export function setAnalyticsConsent(value: boolean, record = false) {
-  const previous = enabled;
-  enabled = value && !privacySignal();
-  replay = enabled && record;
-  if (previous !== enabled) {
-    discardQueuedAnalytics();
-    sessionId = enabled ? crypto.randomUUID() : '';
-  }
   try {
-    localStorage.setItem(preferenceKey, replay ? 'replay' : enabled ? 'yes' : 'no');
+    localStorage.setItem(preferenceKey, enabled ? 'yes' : 'no');
   } catch {
     /* memory only */
   }
-  syncReplay();
   changed();
 }
 
@@ -112,10 +79,10 @@ export function recordClientEvent(name: ClientEventName, properties: ClientPrope
   if (name === 'web_vital' && event.properties.metric)
     vitals = { ...vitals, [event.properties.metric]: event };
   changed();
-  if (!enabled || token === null || privacySignal()) return;
+  if (!enabled || !configured || privacySignal()) return;
   pending.push(event);
   if (pending.length > 40) pending.shift();
-  if (token && !flushTimer) flushTimer = setTimeout(() => void flushTelemetry(), 5000);
+  if (!flushTimer) flushTimer = setTimeout(() => void flushTelemetry(), 5000);
 }
 
 export function measureClient(name: ClientEventName, properties: ClientProperties = {}) {
@@ -132,7 +99,7 @@ export function measureClient(name: ClientEventName, properties: ClientPropertie
 async function flushTelemetry() {
   if (flushTimer) clearTimeout(flushTimer);
   flushTimer = undefined;
-  if (!enabled || !token || privacySignal() || !pending.length || deliveryController) return;
+  if (!enabled || !configured || privacySignal() || !pending.length || deliveryController) return;
   const batch = pending.splice(0, 20);
   const body = JSON.stringify({ sessionId, events: batch });
   const generation = deliveryGeneration;
@@ -162,7 +129,7 @@ async function flushTelemetry() {
       lastDelivery = delivered ? 'sent' : 'failed';
       changed();
       // Never retry failed analytics or overlap exports with a queued batch.
-      if (pending.length && enabled && token && !privacySignal() && !flushTimer)
+      if (pending.length && enabled && configured && !privacySignal() && !flushTimer)
         flushTimer = setTimeout(() => void flushTelemetry(), 5000);
     }
   }
@@ -171,32 +138,19 @@ async function flushTelemetry() {
 export function initializeClientObservability() {
   if (initialized || typeof window === 'undefined') return;
   initialized = true;
-  restoreConsent();
-  void fetch('/api/telemetry', {
-    cache: 'no-store',
-    credentials: 'omit',
-    signal: AbortSignal.timeout(5000),
-  })
+  try {
+    enabled = localStorage.getItem(preferenceKey) === 'yes' && !privacySignal();
+  } catch {
+    /* off */
+  }
+  if (enabled) sessionId = crypto.randomUUID();
+  void fetch('/api/telemetry', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
     .then((response) => (response.ok ? response.json() : null))
     .then((data) => {
-      token =
-        data?.enabled && typeof data.token === 'string' && data.token.startsWith('phc_')
-          ? data.token
-          : null;
-    })
-    .catch((error) => {
-      token = null;
-      console.error('Could not load analytics configuration', error);
-    })
-    .finally(() => {
-      if (token) {
-        syncReplay();
-        if (pending.length) flushTimer = setTimeout(() => void flushTelemetry(), 5000);
-      } else {
-        discardQueuedAnalytics();
-      }
+      configured = data?.enabled === true;
       changed();
-    });
+    })
+    .catch(() => {});
   window.addEventListener('error', () =>
     recordClientEvent('client_error', { outcome: 'error', errorKind: 'runtime' }),
   );
@@ -204,10 +158,19 @@ export function initializeClientObservability() {
     recordClientEvent('client_error', { outcome: 'error', errorKind: 'runtime' }),
   );
   window.addEventListener('storage', (event) => {
-    if (event.key === preferenceKey || event.key === null) restoreConsent();
+    if (event.key === preferenceKey || event.key === null) {
+      // Read the persisted preference; a cleared storage area revokes consent as well.
+      try {
+        enabled = localStorage.getItem(preferenceKey) === 'yes' && !privacySignal();
+      } catch {
+        enabled = false;
+      }
+      discardQueuedAnalytics();
+      sessionId = enabled ? crypto.randomUUID() : '';
+      changed();
+    }
   });
   document.addEventListener('visibilitychange', () => {
-    if (privacySignal() && enabled) restoreConsent();
     if (document.visibilityState === 'hidden') void flushTelemetry();
   });
 }

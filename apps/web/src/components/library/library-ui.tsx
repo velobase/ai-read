@@ -34,11 +34,9 @@ const navigation = [
 export function LibraryShell({
   children,
   hideNavigation = false,
-  replayHome = false,
 }: {
   children: ReactNode;
   hideNavigation?: boolean;
-  replayHome?: boolean;
 }) {
   const { t, text: localize, locale } = useI18n();
   const navLabel = (name: string) =>
@@ -62,7 +60,7 @@ export function LibraryShell({
     }
   }, [ready, pathname]);
   return (
-    <div className="library-app" data-replay-home={replayHome || undefined}>
+    <div className="library-app">
       <header className="library-desktop-header">
         <Link href="/" className="flex items-center gap-2.5 font-semibold text-xl">
           {t('ByPage · 逐页')}

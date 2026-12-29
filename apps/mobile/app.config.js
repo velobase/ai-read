@@ -25,6 +25,11 @@ if (apiOrigin !== officialOrigin) {
   }
 }
 
+// Only the internal TestFlight build supplies this public project token.
+const testFlightPostHogKey = process.env.BYPAGE_TF_POSTHOG_KEY?.trim();
+if (testFlightPostHogKey && !/^phc_[a-zA-Z0-9_-]+$/.test(testFlightPostHogKey))
+  throw new Error('Expected a public PostHog project token');
+
 module.exports = {
   name: 'LeafRead',
   slug,
@@ -132,5 +137,6 @@ module.exports = {
     apiOrigin: new URL(apiOrigin).origin,
     environment,
     eas: { projectId },
+    ...(testFlightPostHogKey ? { testFlightPostHogKey } : {}),
   },
 };

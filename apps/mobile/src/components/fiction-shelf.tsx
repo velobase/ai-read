@@ -87,6 +87,7 @@ export function FictionShelf({
               !!saves.length && (
                 <Pressable
                   accessibilityRole="button"
+                  ph-label="fiction_saves"
                   onPress={() => setHistory(true)}
                   style={({ pressed }) => [s.action, { opacity: pressed ? 0.5 : 1 }]}
                 >
@@ -128,6 +129,7 @@ export function FictionShelf({
               accessibilityRole="button"
               disabled={busy}
               accessibilityLabel={story.title}
+              ph-label="fiction_open"
               onPress={() => enter(story)}
               style={({ pressed }) => [
                 s.hero,
@@ -197,6 +199,7 @@ export function FictionShelf({
           <Pressable
             accessibilityRole="button"
             disabled={busy}
+            ph-label="fiction_resume"
             onPress={() => enter(recentStory, recent)}
             style={({ pressed }) => [
               s.row,
@@ -240,6 +243,7 @@ export function FictionShelf({
               key={story.id}
               disabled={busy}
               accessibilityLabel={story.title}
+              ph-label="fiction_open"
               onPress={() => enter(story)}
               style={({ pressed }) => [
                 s.row,
@@ -290,6 +294,7 @@ export function FictionShelf({
             <Pressable
               key={save.id}
               accessibilityRole="button"
+              ph-label="fiction_load_save"
               onPress={() => enter(story, save)}
               style={[s.row, { gap: 14, paddingVertical: 12 }]}
             >

@@ -81,6 +81,5 @@ export const AppContext = createContext<{
   t: (key: TextKey, values?: Record<string, string | number>) => string;
   notify: (text: string) => void;
   openAccount: () => void;
-  analytics: ReturnType<typeof import('./adapters/analytics').useAnalytics>;
 }>(null!);
 export const useApp = () => useContext(AppContext);

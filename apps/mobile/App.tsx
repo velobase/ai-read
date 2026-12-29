@@ -100,7 +100,8 @@ import { useLibrary } from './src/library-context';
 import { useLibraryController } from './src/library-controller';
 import { RecoveryCountsView, RecoveryResultView } from './src/components/recovery-details';
 import type { RecoveryRestoreResult } from './src/adapters/library-recovery-restore';
-import { useAnalytics } from './src/adapters/analytics';
+import { PostHogProvider } from 'posthog-react-native';
+import { analytics, trackScreen } from './src/adapters/analytics';
 import { LibraryHost } from './src/library-host';
 import { useLibrarySync } from './src/components/use-library-sync';
 import { deviceLibrary } from './src/adapters/library-scope';
@@ -800,26 +801,9 @@ function Main() {
     });
     return () => subscription.remove();
   }, []);
-  const analytics = useAnalytics(
-    boot === 'ready' &&
-      !page &&
-      !lastPage &&
-      !detail &&
-      !lastDetail &&
-      !reader &&
-      !busy &&
-      !opening &&
-      !importPanel.sheet &&
-      !pending &&
-      !selected &&
-      !collectionMove &&
-      !(tab === 'fiction' && fictionReading)
-      ? tab
-      : null,
-  );
   const context = useMemo(
-    () => ({ preferences, patch, colors, t, notify, openAccount, analytics }),
-    [preferences, patch, colors, t, notify, openAccount, analytics],
+    () => ({ preferences, patch, colors, t, notify, openAccount }),
+    [preferences, patch, colors, t, notify, openAccount],
   );
   const showBookActions = (book: ShelfBook) => {
     setCollectionMove(false);
@@ -855,6 +839,16 @@ function Main() {
       notify(t('error'));
     }
   };
+  const screen = readerVisible
+    ? 'reader'
+    : detail
+      ? 'book_detail'
+      : page || (tab === 'fiction' && fictionReading ? 'fiction_reader' : tab);
+  // This app switches screens with state instead of a navigation library.
+  useEffect(() => {
+    if (boot === 'ready') trackScreen(screen);
+  }, [boot, screen]);
+
   const activeDetail = detail || lastDetail;
   const activePage = page || lastPage;
   const totalNotes = useMemo(
@@ -933,19 +927,6 @@ function Main() {
                       </View>
                     )}
                   </View>
-                  {analytics.replay && (
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => analytics.change(false)}
-                      style={{ backgroundColor: colors.soft, alignItems: 'center', padding: 6 }}
-                    >
-                      <Text style={{ color: colors.accent, fontSize: 12 }}>
-                        {preferences.locale === 'zh-CN'
-                          ? '● 界面录制已开启 · 点此关闭'
-                          : '● Masked recording enabled · Tap to turn off'}
-                      </Text>
-                    </Pressable>
-                  )}
                   <View
                     style={{
                       display: tab === 'fiction' && fictionReading ? 'none' : 'flex',
@@ -965,6 +946,7 @@ function Main() {
                           accessibilityRole="tab"
                           accessibilityState={{ selected: active }}
                           accessibilityLabel={t(item.label)}
+                          ph-label={`tab_${item.key}`}
                           onPress={() => selectTab(item.key)}
                           style={{
                             flex: 1,
@@ -1478,11 +1460,24 @@ function Main() {
   );
 }
 export default function App() {
-  return (
+  const content = (
     <SafeAreaProvider>
       <RecoveryBoundary>
         <LibraryHost>{(lease) => <Main key={`${lease.handle.key}:${lease.epoch}`} />}</LibraryHost>
       </RecoveryBoundary>
     </SafeAreaProvider>
+  );
+  if (!analytics) return content;
+  return (
+    <PostHogProvider
+      client={analytics}
+      autocapture={{
+        captureScreens: false,
+        captureTouches: true,
+        propsToCapture: ['testID', 'accessibilityRole', 'ph-label'],
+      }}
+    >
+      {content}
+    </PostHogProvider>
   );
 }
