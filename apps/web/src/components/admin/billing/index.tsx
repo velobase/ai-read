@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { CheckCheck, LoaderCircle, RefreshCw, RotateCcw, Send } from 'lucide-react';
-import type { AdminConfig, BillingConfig } from '@/api-client/billing';
+import { billingEnabled, type AdminConfig, type BillingConfig } from '@/api-client/billing';
 import { useAdminLanguage } from '../admin-language';
 import {
   ensureNumbers,
@@ -12,7 +12,7 @@ import {
   useAdminRequest,
   safeDraft,
 } from './admin-api';
-import { Badge, platforms, providers } from './controls';
+import { platforms, providers } from './controls';
 import { Catalog, Matrix } from './catalog';
 import { Settings, Actions, Models } from './pricing';
 import { Campaigns, Rewards, Walls } from './growth';
@@ -281,7 +281,18 @@ function Workspace() {
                 <span className="admin-subtle">
                   {t('线上', 'Live')} v{live.version}
                 </span>
-                <Badge enabled={live.config.enabled} />
+                {platforms.map(([key, name]) => {
+                  const active = billingEnabled(live.config, key);
+                  return (
+                    <span
+                      className="admin-badge"
+                      key={key}
+                      data-tone={active ? 'success' : 'muted'}
+                    >
+                      {name} · {active ? t('已启用', 'Active') : t('已停用', 'Off')}
+                    </span>
+                  );
+                })}
               </>
             )}
           </div>

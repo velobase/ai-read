@@ -127,8 +127,10 @@ export type Wall = {
   endsAt: string;
   variants: Variant[];
 };
+export type PlatformBilling = Record<Platform, boolean>;
 export type BillingConfig = {
   enabled: boolean;
+  platforms: PlatformBilling;
   currency: string;
   firstPurchaseSeconds: number;
   firstPurchaseActions: string[];
@@ -273,3 +275,12 @@ export type PurchaseEvent = {
   paymentId?: string;
   checkoutKey?: string;
 };
+
+export function billingEnabled(
+  config: Pick<BillingConfig, 'enabled' | 'platforms'>,
+  platform?: Platform,
+): boolean {
+  const p = config.platforms;
+  if (!p) return Boolean(config.enabled);
+  return platform ? Boolean(p[platform]) : Boolean(p.ios || p.android || p.web);
+}

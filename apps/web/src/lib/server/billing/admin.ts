@@ -1,7 +1,7 @@
 import 'server-only';
 import { z } from 'zod';
 import type { AdminConfig, AdminWallet, BillingHistory, BillingConfig } from '@/api-client/billing';
-import { BillingError, validateConfig } from './config';
+import { BillingError, normalizeConfig, validateConfig } from './config';
 import {
   balance,
   debit,
@@ -42,18 +42,18 @@ async function state(tx: Tx, candidate?: BillingConfig): Promise<AdminConfig> {
  count(DISTINCT wallet) FILTER(WHERE kind='view')::int views,count(DISTINCT wallet) FILTER(WHERE kind='select')::int selections,
  count(DISTINCT wallet) FILTER(WHERE kind='purchase')::int purchases FROM billing_exposure WHERE version=${version} GROUP BY wall,variant ORDER BY wall,variant`;
   return {
-    config: candidate || config,
+    config: candidate ? normalizeConfig(candidate) : config,
     version,
     payments: { web, ios, android },
     experiments,
-    history: records.map((r) => ({ ...r, at: r.at.toISOString() })),
+    history: records.map((r) => ({ ...r, config: normalizeConfig(r.config), at: r.at.toISOString() })),
   };
 }
 
 // Removing a payment identifier would strand deferred purchases and renewal callbacks.
 // Preserve identifiers added since the requested version, but take them off sale.
 function restoreConfig(target: BillingConfig, current: BillingConfig) {
-  const config = structuredClone(target);
+  const config = structuredClone(normalizeConfig(target));
   for (const newer of current.products) {
     if (!newer.mappings.length) continue;
     let product = config.products.find((p) => p.sku === newer.sku);

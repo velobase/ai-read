@@ -56,6 +56,11 @@ const copy = z.strictObject({
   'zh-TW': plainText.optional(),
 });
 const platform = z.enum(['web', 'ios', 'android']);
+const platformSwitches = z.strictObject({
+  ios: z.boolean(),
+  android: z.boolean(),
+  web: z.boolean(),
+});
 const trigger = z.enum(['store', 'manual', 'low', 'membership', 'insufficient']);
 const limit = z
   .strictObject({ firstPurchase: z.boolean(), times: n, days })
@@ -107,6 +112,7 @@ const product = z.strictObject({
 });
 const schema = z.strictObject({
   enabled: z.boolean(),
+  platforms: platformSwitches.optional(),
   currency,
   firstPurchaseSeconds: n.max(MAX_SECONDS),
   firstPurchaseActions: z.array(id),
@@ -223,6 +229,21 @@ function ranges(x: { minBuild: number; maxBuild: number }) {
 function identity(p: BillingProduct) {
   return [p.kind, p.period].join('/');
 }
+export function normalizeConfig(raw: BillingConfig): BillingConfig {
+  const fallback = Boolean(raw.enabled);
+  const platforms = raw.platforms
+    ? {
+        ios: Boolean(raw.platforms.ios),
+        android: Boolean(raw.platforms.android),
+        web: Boolean(raw.platforms.web),
+      }
+    : { ios: fallback, android: fallback, web: fallback };
+  return {
+    ...raw,
+    platforms,
+    enabled: platforms.ios || platforms.android || platforms.web,
+  };
+}
 export function validateConfig(raw: unknown, previous: BillingConfig): BillingConfig {
   const parsed = schema.safeParse(raw);
   if (!parsed.success)
@@ -233,7 +254,7 @@ export function validateConfig(raw: unknown, previous: BillingConfig): BillingCo
       '',
       parsed.error.issues.map((i) => i.path.join('.') + ' ' + i.message),
     );
-  const c = parsed.data;
+  const c = normalizeConfig(parsed.data as BillingConfig);
   for (const list of [c.tasks, c.actions, c.campaigns, c.walls])
     unique(
       'ID',
@@ -428,6 +449,7 @@ const seededActions: BillingAction[] = [
 }));
 export const initialConfig: BillingConfig = {
   enabled: false,
+  platforms: { ios: false, android: false, web: false },
   currency: 'USD',
   firstPurchaseSeconds: 600,
   firstPurchaseActions: ['fiction.turn'],

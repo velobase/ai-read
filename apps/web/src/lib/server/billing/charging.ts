@@ -1,6 +1,11 @@
 import 'server-only';
 import { createHash, randomUUID } from 'node:crypto';
-import type { BillingAction, ModelPrice } from '@/api-client/billing';
+import {
+  billingEnabled,
+  type BillingAction,
+  type ModelPrice,
+  type Platform,
+} from '@/api-client/billing';
 import { database } from '@/prisma/database';
 import { logException } from '@/logger';
 import { BillingError } from './config';
@@ -66,11 +71,17 @@ export function guestHash(request: Request) {
     throw new BillingError('login_required', '请先登录', 401);
   return 'guest:' + digest(value);
 }
+export function requestPlatform(request: Request, cookieSession = false): Platform {
+  if (cookieSession) return 'web';
+  const client = request.headers.get('x-bypage-client');
+  return client === 'ios' || client === 'android' ? client : 'web';
+}
 type Unit = { characters?: number; images?: number; seconds?: number; usage?: Usage };
 type RequestCharge = Unit & {
   user: string;
   action: string;
   key: string;
+  platform?: Platform;
   model?: string;
   guestIp?: string;
   replayable?: boolean;
@@ -133,10 +144,10 @@ async function rateLimit(tx: Tx, key: string, max: number) {
   )
     throw new BillingError('guest_limit', '体验次数已用完，请登录', 403);
 }
-export async function guestCanGenerate(id: string) {
+export async function guestCanGenerate(id: string, platform?: Platform) {
   if (!process.env.DATABASE_URL) return false;
   const { config } = await getConfig();
-  if (!config.enabled) return false;
+  if (!billingEnabled(config, platform)) return false;
   if (config.actions.some((a) => a.id === 'fiction.turn' && a.guest)) return true;
   const [paid] = await database.$queryRaw<
     unknown[]
@@ -147,7 +158,8 @@ export async function reserve(input: RequestCharge): Promise<Charge | undefined>
   const { user, action, key } = input;
   if (!user || !process.env.DATABASE_URL) return;
   const { config: c, version } = await getConfig();
-  if (!c.enabled) return;
+  const active = billingEnabled(c, input.platform);
+  if (!active) return;
   const rule = c.actions.find((r) => r.id === action);
   if (!rule) throw new BillingError('action_missing', '计费项目未配置', 503, action);
   const result = await transact(async (tx) => {
@@ -161,8 +173,8 @@ export async function reserve(input: RequestCharge): Promise<Charge | undefined>
     }
     const guest = user.startsWith('guest:');
     const plans = await memberships(tx, user);
-    await welcome(tx, profile, c);
-    if (!guest) await tasks(tx, profile, c);
+    await welcome(tx, profile, c, active);
+    if (!guest) await tasks(tx, profile, c, '', active);
     const wallet = await balance(tx, user);
     const [paid] = guest
       ? await tx.$queryRaw<
@@ -225,7 +237,7 @@ export async function reserve(input: RequestCharge): Promise<Charge | undefined>
     }
     const id = randomUUID();
     const parts = amount
-      ? await credits(tx, c.enabled).freeze({
+      ? await credits(tx, active).freeze({
           userId: user,
           businessId: id,
           amount,

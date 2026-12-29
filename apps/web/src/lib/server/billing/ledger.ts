@@ -13,7 +13,7 @@ import type {
   Wallet,
   Platform,
 } from '@/api-client/billing';
-import { initialConfig, BillingError } from './config';
+import { initialConfig, normalizeConfig, BillingError } from './config';
 
 export type Tx = Prisma.TransactionClient;
 export const transact = <T>(run: (tx: Tx) => Promise<T>) =>
@@ -22,7 +22,7 @@ export async function getConfig(tx: Tx = database) {
   const [r] = await tx.$queryRaw<
     { version: number; config: BillingConfig }[]
   >`SELECT version,config FROM billing_config ORDER BY version DESC LIMIT 1`;
-  return r ?? { version: 0, config: initialConfig };
+  return r ? { version: r.version, config: normalizeConfig(r.config) } : { version: 0, config: initialConfig };
 }
 export type Profile = {
   id: string;
@@ -72,12 +72,12 @@ export async function lockWallet(tx: Tx, id: string) {
   return { ...p, accountToken: identity.account_token };
 }
 export type Locked = Awaited<ReturnType<typeof lockWallet>>;
-export async function welcome(tx: Tx, w: Profile, c: BillingConfig) {
-  if (!w.welcomed && c.enabled) {
+export async function welcome(tx: Tx, w: Profile, c: BillingConfig, enabled = c.enabled) {
+  if (!w.welcomed && enabled) {
     await tx.$executeRaw`UPDATE billing_wallet SET welcomed=true WHERE id=${w.id}`;
     const n = w.id.startsWith('guest:') ? c.guestWelcome : c.welcome;
     if (n)
-      await credits(tx, c.enabled).grant({
+      await credits(tx, enabled).grant({
         userId: w.id,
         wallet: w.id.startsWith('guest:') ? 'permanent:guest-welcome' : 'permanent',
         amount: n,

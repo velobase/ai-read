@@ -8,6 +8,7 @@ import { FictionError, sourceOf, storiesFor, storyModel, type Owner } from '@/fi
 import {
   billingFailure,
   guestCanGenerate,
+  requestPlatform,
   reserve,
   type Usage,
 } from '@/lib/server/billing/charging';
@@ -117,13 +118,14 @@ async function handle(req: Request) {
   let zh = !req.headers.get('accept-language')?.startsWith('en');
   try {
     const owner = await identify(req);
+    const platform = requestPlatform(req, !req.headers.has('authorization') && !!owner.userId);
     const localPreview =
       process.env.NODE_ENV === 'development' &&
       !authEnabled() &&
       /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(process.env.APP_ORIGIN ?? '');
     const user = owner.userId || 'guest:' + owner.guestHash;
     const stories = storiesFor(owner, {
-      canGenerate: !!owner.userId || localPreview || (await guestCanGenerate(user)),
+      canGenerate: !!owner.userId || localPreview || (await guestCanGenerate(user, platform)),
     });
     if (req.method === 'GET') {
       if (search.has('sessionId')) {
@@ -148,6 +150,7 @@ async function handle(req: Request) {
         ? undefined
         : await reserve({
             user,
+            platform,
             action: 'fiction.start',
             key: 'start:' + data.requestId,
             replayable: true,
@@ -174,6 +177,7 @@ async function handle(req: Request) {
       ? undefined
       : await reserve({
           user,
+          platform,
           action: 'fiction.turn',
           key: 'turn:' + data.sessionId + ':' + data.actionId,
           replayable: true,

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, FileUp, RotateCcw } from 'lucide-react';
-import type { AdminConfig, BillingConfig } from '@/api-client/billing';
+import { billingEnabled, type AdminConfig, type BillingConfig } from '@/api-client/billing';
 import { useAdminLanguage, type Translate } from '../admin-language';
-import { Check, ChannelStatus, Dialog, Field, Section, Select, time } from './controls';
+import { Check, ChannelStatus, Dialog, Field, Section, Select, platforms, time } from './controls';
 import { ensureNumbers, errorText, readJSON, useAdminRequest, safeDraft } from './admin-api';
 
 type Difference = { path: string; before: unknown; after: unknown };
@@ -421,13 +421,15 @@ export function Review({
           {t('回滚成功将替换未发布的草稿。', 'Restoring also replaces the unpublished draft.')}
         </p>
       )}
-      {live.config.enabled !== config.enabled && (
-        <p className="admin-warning">
-          {config.enabled
-            ? t('将启用全站计费。', 'Billing will be enabled.')
-            : t('将关闭全站计费。', 'Billing will be disabled.')}
-        </p>
-      )}
+      {platforms
+        .filter(([key]) => billingEnabled(live.config, key) !== billingEnabled(config, key))
+        .map(([key, name]) => (
+          <p className="admin-warning" key={key}>
+            {billingEnabled(config, key)
+              ? t(`将启用 ${name} 计费。`, `${name} billing will be enabled.`)
+              : t(`将关闭 ${name} 计费。`, `${name} billing will be disabled.`)}
+          </p>
+        ))}
       <Diff
         from={live.config}
         to={config}

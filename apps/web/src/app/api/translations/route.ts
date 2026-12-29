@@ -1,5 +1,5 @@
 import { logException, observedRoute } from '@/logger';
-import { billingFailure } from '@/lib/server/billing/charging';
+import { billingFailure, requestPlatform } from '@/lib/server/billing/charging';
 import { auth } from '@/lib/server/auth';
 import { authEnabled } from '@/lib/server/auth-config';
 import {
@@ -82,7 +82,8 @@ export const POST = observedRoute('api.translations.write', async (request: Requ
     if (!input || typeof input !== 'object' || !input.book)
       throw new TranslationRequestError('translation_request_invalid', '缺少书籍。');
     if (input.action === 'visible') {
-      return Response.json(await translateVisibleParagraphs(userId, input));
+      const platform = requestPlatform(request, !request.headers.has('authorization'));
+      return Response.json(await translateVisibleParagraphs(userId, input, platform));
     }
     return Response.json(await ensureTranslation(userId, input));
   } catch (error) {

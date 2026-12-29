@@ -2,7 +2,7 @@ import 'server-only';
 import { orderHistory } from './order-history';
 import { abandonPayment } from './orders';
 import { z } from 'zod';
-import type { BillingSnapshot } from '@/api-client/billing';
+import { billingEnabled, type BillingSnapshot } from '@/api-client/billing';
 import { BillingError } from './config';
 import { guestHash } from './charging';
 import { catalog, quote, type Client } from './catalog';
@@ -128,8 +128,9 @@ export async function store(request: Request, id: string, mobile: boolean, body:
   }
   return transact(async (tx) => {
     const { config, version } = await getConfig(tx);
+    const active = billingEnabled(config, platform);
     if (
-      !config.enabled &&
+      !active &&
       op !== 'snapshot' &&
       op !== 'history' &&
       op !== 'restore' &&
@@ -154,8 +155,8 @@ export async function store(request: Request, id: string, mobile: boolean, body:
         if (op === 'linkGuest') await mergeGuest(tx, await lockWallet(tx, guestHash(request)), p);
       }
     }
-    await welcome(tx, p, config);
-    const visibleTasks = await tasks(tx, p, config, claim);
+    await welcome(tx, p, config, active);
+    const visibleTasks = await tasks(tx, p, config, claim, active);
     const screen = await catalog(tx, p, config, client);
     if (op === 'select' || op === 'view') {
       if (
@@ -172,7 +173,7 @@ export async function store(request: Request, id: string, mobile: boolean, body:
     const snapshot: BillingSnapshot = {
       ...screen,
       userId: id,
-      enabled: config.enabled,
+      enabled: active,
       platform,
       version,
       accountToken: mobile ? p.accountToken : '',
@@ -183,7 +184,7 @@ export async function store(request: Request, id: string, mobile: boolean, body:
             >`SELECT account_token FROM billing_identity WHERE wallet=${id} AND original<>${id}`
           ).map((t) => t.account_token)
         : undefined,
-      payments: config.enabled && payments,
+      payments: active && payments,
       portal: status.stripe && screen.member?.platform === 'web',
       inviteCode: guest ? '' : p.invite,
       invited: !!p.invited_by,

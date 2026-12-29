@@ -469,6 +469,7 @@ const VISIBLE_MAX_CHARS = 3200;
 export async function translateVisibleParagraphs(
   userId: string,
   input: { book: Book; language: string; chapter: number; paragraphIds: string[] },
+  platform?: 'ios' | 'android' | 'web',
 ): Promise<ChapterTranslation> {
   if (
     !Array.isArray(input.paragraphIds) ||
@@ -528,6 +529,7 @@ export async function translateVisibleParagraphs(
     const config = await serverAIConfig(userId);
     const charge = await reserve({
       user: userId,
+      platform,
       action: 'reading.translate',
       model: config.model,
       key:

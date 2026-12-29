@@ -1,14 +1,15 @@
 import 'server-only';
 import { openOrder } from './orders';
 import { createHash } from 'node:crypto';
-import type {
-  Audience,
-  BillingConfig,
-  Limit,
-  Offer,
-  Platform,
-  Trigger,
-  Variant,
+import {
+  billingEnabled,
+  type Audience,
+  type BillingConfig,
+  type Limit,
+  type Offer,
+  type Platform,
+  type Trigger,
+  type Variant,
 } from '@/api-client/billing';
 import { BillingError, text } from './config';
 import { balance, membership, memberships, type Locked, type Tx } from './ledger';
@@ -103,18 +104,21 @@ export async function catalog(
         limit.times
     );
   };
-  const wall = config.walls.find(
-    (w) =>
-      matches(w) &&
-      w.triggers.includes(client.trigger) &&
-      (!w.actions.length || w.actions.includes(client.action)) &&
-      (client.trigger !== 'low' || wallet.available <= w.threshold),
-  );
+  const active = billingEnabled(config, client.platform);
+  const wall = active
+    ? config.walls.find(
+        (w) =>
+          matches(w) &&
+          w.triggers.includes(client.trigger) &&
+          (!w.actions.length || w.actions.includes(client.action)) &&
+          (client.trigger !== 'low' || wallet.available <= w.threshold),
+      )
+    : undefined;
   const variant = wall ? group(id, wall.id, wall.variants) : null;
-  const campaigns = config.campaigns.filter(matches);
+  const campaigns = active ? config.campaigns.filter(matches) : [];
   const exclusive = new Set(config.campaigns.flatMap((c) => c.skus));
   const offers: Offer[] = [];
-  if (config.enabled)
+  if (active)
     for (const item of config.products) {
       const { mappings, bonusLimit, ...base } = item;
       const mapping = mappings.find(
@@ -172,7 +176,7 @@ export async function quote(
   sku: string,
   key: string,
 ) {
-  if (!c.enabled) throw new BillingError('disabled', '支付未开启', 403);
+  if (!billingEnabled(c, client.platform)) throw new BillingError('disabled', '支付未开启', 403);
   const [prior] = await tx.$queryRaw<
     {
       offer: Offer;

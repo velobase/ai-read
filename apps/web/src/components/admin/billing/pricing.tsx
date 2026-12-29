@@ -5,7 +5,14 @@ import {
   needsExchangeRate,
   validModelRates,
 } from '@/lib/billing-constraints';
-import type { AdminConfig, BillingAction, BillingConfig, ModelPrice } from '@/api-client/billing';
+import {
+  billingEnabled,
+  type AdminConfig,
+  type BillingAction,
+  type BillingConfig,
+  type ModelPrice,
+  type Platform,
+} from '@/api-client/billing';
 import { useAdminLanguage } from '../admin-language';
 import {
   Check,
@@ -22,6 +29,7 @@ import {
   emptyCopy,
   fields,
   options,
+  platforms,
   type Editor,
   type Choice,
 } from './controls';
@@ -33,17 +41,39 @@ export function Settings({
 }: Editor<BillingConfig> & { payments: AdminConfig['payments'] }) {
   const t = useAdminLanguage();
   const field = fields(value, change);
+  function togglePlatform(platform: Platform, enabled: boolean) {
+    const nextPlatforms = {
+      ios: billingEnabled(value, 'ios'),
+      android: billingEnabled(value, 'android'),
+      web: billingEnabled(value, 'web'),
+      [platform]: enabled,
+    };
+    change({
+      ...value,
+      platforms: nextPlatforms,
+      enabled: nextPlatforms.ios || nextPlatforms.android || nextPlatforms.web,
+    });
+  }
   return (
     <>
       <Section
-        title={t('计费总开关', 'Billing controls')}
+        title={t('各平台计费开关', 'Platform billing switches')}
         hint={t(
-          '开关在发布后生效。启用前请核对三端支付接入、商品映射、计费项目和沙盒名单。',
-          'Changes take effect on publication. Check payments, store mappings, prices and sandbox access before enabling.',
+          '开关在发布后生效，可按平台独立开启或关闭。关闭的平台会隐藏钱包入口与付费墙，并不再扣除积分。启用前请核对对应渠道的支付凭据、商品映射与沙盒名单。',
+          'Changes take effect on publication and apply independently per platform. Disabled platforms hide the wallet and paywalls and stop charging credits. Check credentials, mappings and sandbox access before enabling.',
         )}
       >
         <div className="b-grid">
-          <Check label={t('启用计费', 'Enable billing')} {...field('enabled')} />
+          {platforms.map(([platform, name]) => (
+            <Check
+              key={platform}
+              label={t(`启用 ${name} 计费`, `Enable ${name} billing`)}
+              value={billingEnabled(value, platform)}
+              change={(checked) => togglePlatform(platform, checked)}
+            />
+          ))}
+        </div>
+        <div className="b-grid">
           <Field
             label={t('默认币种', 'Default currency')}
             {...field('currency')}

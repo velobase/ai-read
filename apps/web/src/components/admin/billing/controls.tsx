@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, CopyPlus, Plus, Trash2, X } from 'lucide-react';
 import { MAX_INTEGER } from '@/lib/billing-constraints';
-import type { AdminConfig, BillingConfig, Copy, Platform } from '@/api-client/billing';
+import {
+  billingEnabled,
+  type AdminConfig,
+  type BillingConfig,
+  type Copy,
+  type Platform,
+} from '@/api-client/billing';
 import { useAdminLanguage, type Translate } from '../admin-language';
 
 export type Editor<T> = { value: T; change: (value: T) => void };
@@ -33,13 +39,19 @@ export function ChannelStatus({
         product.enabled &&
         product.mappings.some((mapping) => mapping.platform === platform && mapping.enabled),
     ).length;
-    return { name, platform, listed, configured: payments[platform] };
+    return {
+      name,
+      platform,
+      listed,
+      configured: payments[platform],
+      active: billingEnabled(config, platform),
+    };
   });
   if (review) {
     const missing = channels
-      .filter((c) => !c.configured && c.listed)
+      .filter((c) => c.active && !c.configured && c.listed)
       .map((c) => providers[c.platform]);
-    return config.enabled && missing.length > 0 ? (
+    return missing.length > 0 ? (
       <p className="admin-warning">
         {missing.join('、')} ·{' '}
         {t(
@@ -58,10 +70,13 @@ export function ChannelStatus({
       )}
     >
       <div className="b-grid">
-        {channels.map(({ name, platform, listed, configured }) => (
+        {channels.map(({ name, platform, listed, configured, active }) => (
           <div key={platform} className="b-box b-stack">
             <div className="admin-actions">
               <strong className="mr-auto">{providers[platform]}</strong>
+              <span className="admin-badge" data-tone={active ? 'success' : 'muted'}>
+                {active ? t('计费已开', 'Billing on') : t('计费已关', 'Billing off')}
+              </span>
               <span className="admin-badge" data-tone={configured ? 'success' : 'warning'}>
                 {configured ? t('凭据已配置', 'Configured') : t('缺少凭据', 'Missing credentials')}
               </span>

@@ -64,9 +64,9 @@ export async function imageReward(
     return;
   await progress(tx, id, 'image_shared', image + '/' + reader);
 }
-export async function tasks(tx: Tx, p: Locked, c: BillingConfig, claim = '') {
+export async function tasks(tx: Tx, p: Locked, c: BillingConfig, claim = '', enabled = c.enabled) {
   const list: TaskView[] = [];
-  if (p.id.startsWith('guest:') || !c.enabled) return list;
+  if (p.id.startsWith('guest:') || !enabled) return list;
   const now = new Date(),
     today = dateKey(now);
   await progress(tx, p.id, 'checkin', today);

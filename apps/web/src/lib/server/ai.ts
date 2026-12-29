@@ -2,6 +2,7 @@ import 'server-only';
 import {
   billingFailure,
   requestKey,
+  requestPlatform,
   reserve,
   usageOf,
   type Charge,
@@ -178,6 +179,7 @@ Never invent quotes or citations.`;
     if (userId)
       charge = await reserve({
         user: userId,
+        platform: requestPlatform(original, !original.headers.has('authorization')),
         action: meter,
         key: meter + ':' + requestKey(original),
         model,
