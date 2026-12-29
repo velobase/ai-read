@@ -22,6 +22,7 @@ model User {
   updatedAt             DateTime               @updatedAt
   accounts              Account[]
   sessions              Session[]
+  installations         UserInstallation[]
   preferences           Json                   @default("{}")
   preferencesVersion    Int                    @default(0)
   preferencesMutation   String?
@@ -30,6 +31,41 @@ model User {
   translationEditions   TranslationEdition[]
   translationSelections TranslationSelection[]
   storySaves            StorySave[]
+}
+
+model DeviceInstallation {
+  installationId String             @id @map("installation_id") @db.Uuid
+  deviceId       String?            @map("device_id")
+  platform       String
+  deviceModel    String?            @map("device_model")
+  osVersion      String?            @map("os_version")
+  appVersion     String?            @map("app_version")
+  buildNumber    String?            @map("build_number")
+  country        String?
+  timezone       String?
+  firstSeenAt    DateTime           @default(now()) @map("first_seen_at") @db.Timestamptz(6)
+  lastSeenAt     DateTime           @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  users          UserInstallation[]
+
+  @@index([platform, deviceId], map: "device_installation_device_idx")
+  @@map("device_installation")
+}
+
+model UserInstallation {
+  userId         String             @map("user_id")
+  installationId String             @map("installation_id") @db.Uuid
+  firstLoginAt   DateTime           @map("first_login_at") @db.Timestamptz(6)
+  lastLoginAt    DateTime           @map("last_login_at") @db.Timestamptz(6)
+  logoutAt       DateTime?          @map("logout_at") @db.Timestamptz(6)
+  authSessionId  String?            @map("auth_session_id")
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  installation   DeviceInstallation @relation(fields: [installationId], references: [installationId], onDelete: Cascade)
+  authSession    Session?           @relation(fields: [authSessionId], references: [id], onDelete: SetNull)
+
+  @@id([userId, installationId])
+  @@index([installationId], map: "user_installation_installation_idx")
+  @@index([authSessionId], map: "user_installation_session_idx")
+  @@map("user_installation")
 }
 
 model AIConnection {
@@ -226,6 +262,7 @@ model NativeAuthUse {
 }
 
 model Session {
+  installations UserInstallation[]
   id           String   @id @default(uuid())
   sessionToken String   @unique
   userId       String

@@ -9,7 +9,7 @@ import type { Adapter } from 'next-auth/adapters';
 import { headers } from 'next/headers';
 import { database } from '@/prisma/database';
 import { authEnabled, authConfigured, secureCookies, sessionCookieName } from './auth-config';
-import { logEvent } from '@/logger';
+import { identifyRequest, logEvent } from '@/logger';
 
 export const hashSession = (token: string) => createHash('sha256').update(token).digest('hex');
 
@@ -59,6 +59,7 @@ const adapter: Adapter = {
         kind: 'web',
       },
     });
+    identifyRequest(session.userId, session.id);
     return { ...session, sessionToken: data.sessionToken };
   },
   async getSessionAndUser(token) {
@@ -67,6 +68,7 @@ const adapter: Adapter = {
       include: { user: true },
     });
     if (!record || record.kind !== 'web') return null;
+    if (record.expires > new Date()) identifyRequest(record.userId, record.id);
     const { user, ...session } = record;
     return { user, session: { ...session, sessionToken: token } };
   },
@@ -85,9 +87,10 @@ const adapter: Adapter = {
     const sessionToken = hashSession(token);
     const record = await database.session.findFirst({
       where: { sessionToken, kind: 'web' },
-      select: { userId: true },
+      select: { id: true, userId: true, expires: true },
     });
     if (!record) return;
+    if (record.expires > new Date()) identifyRequest(record.userId, record.id);
     await database.$transaction(async (tx) => {
       // Use the same account lock as mobile authorization/exchange. Deleting the
       // browser session also cascades every unexchanged grant issued by it.

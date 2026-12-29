@@ -3,7 +3,7 @@ import { hashSession } from './auth';
 import { nativeAuthConfigured, nativeAuthOrigin } from './auth-config';
 import { database } from '@/prisma/database';
 import { accountBody } from './account-request';
-import { logEvent } from '@/logger';
+import { identifyRequest, logEvent } from '@/logger';
 import { readMobilePermissions, type MobilePermission } from '@/api-client/library';
 
 export const mobileSessionDevice = {
@@ -107,6 +107,7 @@ export async function requireMobileSession(request: Request) {
     include: { user: { select: userFields } },
   });
   if (!session) throw new MobileAuthError('invalid_session');
+  identifyRequest(session.userId, session.id);
   return {
     user: publicUser(session.user),
     expires: session.expires.toISOString(),

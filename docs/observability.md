@@ -50,7 +50,21 @@ AI SDK spans use the existing OpenTelemetry pipeline with prompt and output reco
 
 Business API handlers use `observedRoute` with a fixed route template. Health and metrics endpoints are excluded. Kubernetes readiness probes retain counters and error logs without successful request logs or spans. Protected JSON logs carry the request attributes, trace ID, span ID and trace flags. The HTTP server span carries the attributes, and child operations share the trace. Search by the response's `X-Request-Id` in Cloud Logging. A sampled trace is available in Cloud Trace when export succeeds.
 
-The browser and Expo fetch wrappers attach [allowlisted headers](../api-client/request-metadata.ts) to first-party API calls only. Available values include platform, app version and build, update ID and channel, OS version, device model, locale and environment. The web build ID is the source commit. `X-Bypage-Session-Id` rotates with the page or JS runtime. `X-Bypage-Request-Id` is a separate UUID for each request. Neither is an authentication credential. Native sign-in transports and external clients can omit these fields.
+The [first-party header allowlist](../api-client/request-metadata.ts) applies to browser API calls and uploads, Expo fetch, iOS URLSession and Android OkHttp account calls. It includes platform, app version and build, update ID and channel, OS version, model, locale and environment where available. The Web build ID is the release commit. An iOS hardware model such as `iPhone18,2` is recorded under `device.model.identifier`.
+
+| Header or source | Attribute | Lifetime |
+| --- | --- | --- |
+| X-Bypage-Device-Id | leafread.device.id | iOS vendor ID or Android ID, scoped by the OS and subject to reset. Never collected on Web. |
+| X-Bypage-Installation-Id | app.installation.id | Independent UUID v4 per installation or Web site storage. |
+| X-Bypage-Session-Id | session.id | One JS runtime or Web page. Rotates on account change. |
+| X-Bypage-Request-Id | app.request.id | One outbound HTTP request. |
+| Validated application session | user.id | Present when the handler authenticates the account. |
+
+The installation UUID is unrelated to the credential used to revoke push delivery. The native modules store it in an excluded-from-backup Application Support directory on iOS and noBackupFilesDir on Android. A normal upgrade keeps the UUID. Removing the app and its data starts a fresh installation. Browser storage uses `leafread.installation.id` with an in-memory fallback when storage is unavailable. The client does not forward any of these headers to providers. Native module changes require a new binary.
+
+Only the server supplies the account attribute. It never copies a claimed account ID from a request header. The protected HTTP span and logs share request attributes. The authentication session row key stays in the database and server memory only as part of this association. No credential is used as an observability identifier.
+
+After successful requests, the server asynchronously upserts `device_installation` with platform, model, versions, country, time zone and first/last activity. PostgreSQL throttles activity updates to once per five minutes per installation across replicas. A local cache avoids most repeat queries. Login association bypasses that cache when the authenticated session changes. `user_installation` tracks the first and most recent login for each account and installation pair. It uses the actual session creation time, including when the first authenticated Web request arrives after an OAuth redirect. Deleting or revoking the associated session stamps logout time. Expiry alone does not constitute an explicit logout. Deleting an account cascades its associations. The installation record has no account column. These writes are best effort and retried on subsequent requests after failures. New guest database writes have a per-replica burst budget of 120 replenished at 10 per second. Exceeding it does not drop request logs, spans or verified account associations.
 
 Cloudflare's [Add visitor location headers](https://developers.cloudflare.com/rules/transform/managed-transforms/reference/#add-visitor-location-headers) is enabled for the proxied leafread.ai zone. The [server allowlist](../apps/web/src/lib/server/request-metadata.ts) reads the following IP-based estimates when available.
 

@@ -25,6 +25,21 @@ export function requestAttributes(request: Request, route?: string): RequestAttr
     const value = headers.get(header);
     if (value && pattern.test(value)) attributes[key] = value;
   }
+  // Device hints are platform-scoped. Browsers never have a hardware identifier.
+  const platform = attributes['app.platform'];
+  const device = attributes['leafread.device.id'];
+  if (typeof device === 'string') {
+    const expected =
+      platform === 'ios' ? device.length === 36 : platform === 'android' && device.length <= 16;
+    if (expected && !/^[0-]+$/.test(device))
+      attributes['leafread.device.id'] = device.toLowerCase();
+    else delete attributes['leafread.device.id'];
+  }
+  if (platform === 'ios' && attributes['device.model.name']) {
+    attributes['device.model.identifier'] = attributes['device.model.name'];
+    delete attributes['device.model.name'];
+  }
+  if (!platform) delete attributes['app.installation.id'];
   for (const [header, key, pattern] of locationFields) {
     const value = headers.get(header);
     if (!value || value.length > 300) continue;

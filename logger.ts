@@ -16,7 +16,13 @@ import {
   type RequestAttributes,
 } from './apps/web/src/lib/server/request-metadata';
 
-type Context = { traceId: string; spanId: string; span?: Span; request?: RequestAttributes };
+type HttpContext = {
+  attributes: RequestAttributes;
+  span?: Span;
+  // Server-side session row key for the database association only. Never export it.
+  authSessionId?: string;
+};
+type Context = { traceId: string; spanId: string; span?: Span; request?: HttpContext };
 type Metric = { count: number; sum: number; buckets: number[] };
 const bounds = [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300];
 const globalState = globalThis as typeof globalThis & { bypageTelemetry?: State };
@@ -25,6 +31,7 @@ type State = {
   metrics: Map<string, Metric>;
   active: Map<Operation, number>;
   tracer?: Tracer;
+  recordInstallation?: (attributes: RequestAttributes, authSessionId?: string) => void;
   started: number;
 };
 const state: State = (globalState.bypageTelemetry ??= {
@@ -36,6 +43,19 @@ const state: State = (globalState.bypageTelemetry ??= {
 
 export function setTelemetryTracer(tracer: Tracer) {
   state.tracer = tracer;
+}
+
+export function setInstallationRecorder(record: NonNullable<State['recordInstallation']>) {
+  state.recordInstallation = record;
+}
+
+// Only call after validated credentials or a successful login. Ignore client-supplied account IDs.
+export function identifyRequest(userId: string, authSessionId: string) {
+  const request = state.context.getStore()?.request;
+  if (!request) return;
+  request.authSessionId = authSessionId;
+  request.attributes['user.id'] = userId;
+  request.span?.setAttribute('user.id', userId);
 }
 
 // Only persist a parent produced by this server, never arbitrary inbound tracing headers.
@@ -105,7 +125,7 @@ function logContext(context: Context | undefined) {
     trace_id: context.traceId,
     span_id: context.spanId,
     trace_flags: context.span?.spanContext().traceFlags ?? 0,
-    request: context.request,
+    request: context.request?.attributes,
   };
 }
 
@@ -168,7 +188,7 @@ export function beginOperation(operation: Operation, request?: RequestAttributes
     traceId: spanContext?.traceId || parent?.traceId || randomBytes(16).toString('hex'),
     spanId: spanContext?.spanId || randomBytes(8).toString('hex'),
     span,
-    request: request ?? parent?.request,
+    request: request ? { attributes: request, span } : parent?.request,
   };
   const start = performance.now();
   let finished = false;
@@ -198,6 +218,18 @@ export function beginOperation(operation: Operation, request?: RequestAttributes
       if (status !== undefined) span?.setAttribute('http.response.status_code', status);
       if (outcome === 'error') span?.setStatus({ code: SpanStatusCode.ERROR });
       span?.end();
+      if (
+        request &&
+        request['app.installation.id'] &&
+        outcome === 'ok' &&
+        operation !== 'api.ready'
+      ) {
+        try {
+          state.recordInstallation?.(request, context.request?.authSessionId);
+        } catch (error) {
+          logException('installation.schedule', error);
+        }
+      }
       // Keep readiness counters and failures without exporting a log every ten seconds.
       if (probe && outcome === 'ok') return;
       logEvent(

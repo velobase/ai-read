@@ -15,6 +15,9 @@ export async function register() {
       logException('server.request', error, { outcome: 'error', errorKind: 'trace_configuration' });
     }
     if (process.env.DATABASE_URL) {
+      const { setInstallationRecorder } = await import('@/logger');
+      const { recordInstallation } = await import('./lib/server/installation-store');
+      setInstallationRecorder(recordInstallation);
       const { startStoryWorker } = await import('./lib/server/story-worker');
       await startStoryWorker();
     }

@@ -1,4 +1,5 @@
 import 'server-only';
+import { identifyRequest } from '@/logger';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import { cookies } from 'next/headers';
@@ -140,6 +141,7 @@ export async function exchangeAndroid(request: Request, body: Record<string, unk
       },
     });
   });
+  identifyRequest(session.userId, session.id);
   return {
     token,
     sessionId: session.id,

@@ -1,4 +1,5 @@
 import 'server-only';
+import { identifyRequest } from '@/logger';
 import { createHash, randomBytes } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify, SignJWT, type JWTPayload } from 'jose';
 import { database } from '@/prisma/database';
@@ -266,6 +267,7 @@ export async function nativeProviderSignIn(request: Request, body: Record<string
         include: { user: { select: userFields } },
       });
     });
+    identifyRequest(session.userId, session.id);
     return {
       token: sessionToken,
       expires: expires.toISOString(),
