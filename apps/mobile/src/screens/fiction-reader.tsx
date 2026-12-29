@@ -25,6 +25,7 @@ import type {
 } from '@/api-client';
 import { chineseSerifFont, serifFont, useApp } from '../context';
 import { fictionError, withFictionClient } from '../adapters/fiction';
+import { completedStoryTurn } from '../adapters/appsflyer';
 import { Button, Icon, IconButton } from '../components/ui';
 import { FictionMenu, type FictionPanel } from '../components/fiction-menu';
 import { useFictionPosition } from '../components/fiction-position';
@@ -267,6 +268,7 @@ export function FictionReader({
         notify(zh ? '已切换到「' + next.save.name + '」' : 'Now reading ' + next.save.name);
       }
       commit(next, panel?.kind === 'fork');
+      if (submission && story?.published && next.save.headId !== save.headId) completedStoryTurn();
     } catch (cause) {
       if (controller.signal.aborted) return;
       console.error('fiction.reader', cause);

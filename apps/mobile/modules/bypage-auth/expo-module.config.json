@@ -1,7 +1,7 @@
 {
   "platforms": ["apple", "android"],
   "apple": {
-    "modules": ["ByPageAuthModule"],
+    "modules": ["ByPageAuthModule", "LeafReadAttributionModule"],
     "appDelegateSubscribers": ["ByPageAuthAppDelegateSubscriber"]
   },
   "android": {

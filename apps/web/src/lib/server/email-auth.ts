@@ -9,6 +9,7 @@ import { sessionSeconds } from './auth-config';
 import { emailOwners, lockEmail, normalizeEmail, reviewSecretName } from './email-identity';
 import { sendEmailCode } from './email-message';
 import { emailActionEnabled } from './email-settings';
+import { registrationEvent } from './appsflyer-events';
 import { mobileSessionDevice } from './mobile-auth';
 import { logException } from '@/logger';
 
@@ -339,6 +340,7 @@ export async function verifyEmailCode(
       });
       userId = user.id;
       await link(tx, userId, email);
+      await registrationEvent(tx, userId, platform, 'email');
     }
     return openSession(tx, userId, ctx, request);
   });

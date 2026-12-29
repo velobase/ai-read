@@ -10,6 +10,7 @@ import { lockWallet, welcome, operation, getConfig, history, transact } from './
 import { tasks, mergeGuest, invite, exchange } from './rewards';
 import { paymentStatus, requireProvider } from './payments-common';
 import { checkout, portal, syncPurchases, verifyStore } from './payments';
+import { checkoutEvent, paywallViewEvent } from '../appsflyer-events';
 
 const requestSchema = z.object({
   op: z.enum([
@@ -114,7 +115,9 @@ export async function store(
         const { version, config } = await getConfig(tx);
         if (q.version !== version)
           throw new BillingError('repriced', '价格已更新，请重新选择商品', 409);
-        return quote(tx, p, config, version, client, q.sku, key);
+        const order = await quote(tx, p, config, version, client, q.sku, key);
+        if (mobile) await checkoutEvent(tx, id, platform, order.orderId, order.offer);
+        return order;
       });
       if (mobile) return { orderId, paymentId };
       return {
@@ -171,8 +174,11 @@ export async function store(
         q.wallId === screen.wallId &&
         q.variant === screen.wall?.id &&
         (op === 'view' || screen.offers.some((o) => o.sku === q.sku))
-      )
+      ) {
         await tx.$executeRaw`INSERT INTO billing_exposure(wallet,version,wall,variant,kind,sku) VALUES(${id},${version},${q.wallId},${q.variant},${op},${op === 'view' ? '' : q.sku}) ON CONFLICT DO NOTHING`;
+        if (op === 'view' && mobile)
+          await paywallViewEvent(tx, id, platform, version, q.wallId, q.variant, q.trigger);
+      }
       return { ok: true };
     }
     const status = paymentStatus();

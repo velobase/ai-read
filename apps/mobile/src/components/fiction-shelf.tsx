@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import type { FictionCatalog, FictionSave, FictionStory } from '@/api-client/fiction';
+import { attributionHomeVisible } from '../adapters/appsflyer';
 import { useApp } from '../context';
 import { Button, Empty, Icon, Sheet, styles } from './ui';
 
@@ -19,12 +20,14 @@ function artwork(story: FictionStory) {
 }
 
 export function FictionShelf({
+  active,
   catalog,
   busy,
   error,
   reload,
   open,
 }: {
+  active: boolean;
   catalog: FictionCatalog;
   busy: boolean;
   error: string;
@@ -36,6 +39,10 @@ export function FictionShelf({
   const { width } = useWindowDimensions();
   const [page, setPage] = useState(0);
   const [history, setHistory] = useState(false);
+  const [laidOut, setLaidOut] = useState(false);
+  useEffect(() => {
+    if (active && laidOut) return attributionHomeVisible();
+  }, [active, laidOut]);
   const { stories, saves } = catalog;
   const featured = stories.slice(0, 3);
   // Keep the first row different from the carousel, even as it changes pages.
@@ -56,6 +63,7 @@ export function FictionShelf({
   return (
     <>
       <ScrollView
+        onLayout={() => setLaidOut(true)}
         contentContainerStyle={[
           styles.page,
           { alignSelf: 'center', width: '100%', maxWidth: 744, gap: 0 },

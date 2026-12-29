@@ -26,7 +26,10 @@ export function storiesFor(owner: Owner, access: Access) {
       return catalog(owner, language, canGenerate && Boolean(await models()));
     },
     async startStory(storyId: string, language: FictionLanguage, requestId: string) {
-      return read(await startStory(owner, storyId, language, requestId), canGenerate);
+      return read(await startStory(owner, storyId, language, requestId), {
+        platform,
+        started: true,
+      });
     },
     async continuations(bookId?: string) {
       return continuations(owner, bookId, canGenerate && Boolean(await models()));
@@ -46,16 +49,16 @@ export function storiesFor(owner: Owner, access: Access) {
           '续写服务暂不可用。',
           'AI writing is unavailable.',
         );
-      return read(await start(owner, source, language, requestId), canGenerate);
+      return read(await start(owner, source, language, requestId));
     },
     async open(id: string) {
       const save = await ownedSession(owner, id);
       return {
         language: save.revision.language,
-        read: () => read(save, canGenerate),
+        read: () => read(save, { platform }),
         rename: (name: string) => rename(save, name),
         async fork(turnId: string, name: string, requestId: string) {
-          return read(await fork(owner, save, turnId, name, requestId), canGenerate);
+          return read(await fork(owner, save, turnId, name, requestId));
         },
         advance: async (move: FictionMove) => advance(access, save, move, await models()),
       };

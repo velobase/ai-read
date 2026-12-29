@@ -5,6 +5,7 @@ import { Queue, Worker, type Job } from 'bullmq';
 import { logException } from '@/logger';
 import { database } from '@/prisma/database';
 import { sweep } from '@/lib/server/billing/worker';
+import { flushAppsFlyer } from '@/lib/server/appsflyer-outbox';
 import {
   hourlyReconciliation,
   runReconciliation,
@@ -137,6 +138,7 @@ async function main() {
   );
   let next: NodeJS.Timeout | undefined;
   let activity: Promise<void> | undefined;
+  let attribution: Promise<void> | undefined;
   let started = false;
   async function tick() {
     try {
@@ -154,6 +156,13 @@ async function main() {
       if (!scheduled.isRunning() || !verifier.isRunning())
         throw new Error('Billing consumer not running');
       await dispatch(requests);
+      // Attribution latency must not delay payment reconciliation or health checks.
+      if (!stopping && !attribution)
+        attribution = flushAppsFlyer(() => stopping)
+          .catch((error) => report('appsflyer', error))
+          .finally(() => {
+            attribution = undefined;
+          });
       if (Date.now() - heartbeat >= 15000 && !stopping) {
         await requests.getJobCounts('waiting', 'active');
         await database.$executeRaw`INSERT INTO billing_worker_heartbeat(name,instance) VALUES('billing',${instance})
@@ -183,6 +192,7 @@ async function main() {
     stopping = true;
     clearTimeout(next);
     await activity;
+    await attribution;
     await Promise.all([scheduled.close(), verifier.close()]);
     await Promise.all([control.close(), requests.close()]);
     await database.$executeRaw`DELETE FROM billing_worker_heartbeat WHERE instance=${instance}`;

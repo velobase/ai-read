@@ -45,12 +45,16 @@ export const privacyContent = {
       '使用在线功能时，服务器会记录 API 请求类别、状态和耗时。根据客户端提供的信息，还可能记录平台、应用版本、构建号、更新标识、系统版本、设备型号、语言及随机生成的会话和请求标识。每次安装会生成独立的随机标识，网页端保存在本站浏览器存储中。App 还会在可用时发送 iOS 供应商标识（IDFV）或 Android ID。登录后，服务器会把经验证的账号标识与安装实例关联，记录登录、退出和最近活跃时间，用于排障和分析服务性能。Cloudflare 根据 IP 地址估算位置，服务器可能记录所在洲、国家或地区、区域名称及代码、城市、都会区代码、邮编、时区和大致经纬度。此过程不使用 GPS，也不需要定位权限。我们通过服务端日志和请求链路排查故障、分析性能。这些数据由 Google Cloud 托管，并受访问权限控制。这些记录独立于本机诊断和内测版的使用统计。',
     ],
     [
+      '广告归因与跟踪授权',
+      '我们使用 AppsFlyer 衡量其他 App 和网站投放的广告带来了哪些安装、互动和购买。iOS 端只有在你通过 Apple 的 App 跟踪透明度（ATT）请求允许跟踪后，才会启动 AppsFlyer、允许读取广告标识符（IDFA）和回传用户级事件。拒绝、受限或尚未选择时，广告归因只使用 Apple 的 SKAdNetwork 汇总报告。你可以随时在“设置 → 隐私与安全性 → 跟踪”中撤回授权。拒绝不影响阅读、AI 或购买。Android 端可在系统广告设置中重置或删除广告 ID。\n\n启用归因后，AppsFlyer 可能处理广告标识符、设备和网络信息、安装与启动信息。我们的服务器根据安装记录保存适用的授权状态、AppsFlyer 安装标识、来源渠道及广告活动信息。我们可能向 AppsFlyer 回传注册、公开故事的浏览和互动里程碑、付费页展示、积分消费、下单、购买、订阅、续费与退款信息，包括商品和交易标识、金额、币种及 Android 登录账号的内部标识。我们不会为广告归因发送私人书籍、正文、笔记、AI 对话或邮箱。撤回授权后，App 在下次联网同步时通知服务器停止该安装的用户级回传并清除其归因绑定。',
+    ],
+    [
       '保留、删除和撤回',
       '你可以在书籍菜单移除本机书籍及关联内容，删除单条笔记，或导出阅读包进行备份。退出已连接的账号会移除本机凭据并尝试撤销服务端会话；请在卸载前退出账号，Keychain 凭据可能不会随卸载清除。在 Android 版退出不会退出系统浏览器中的账号。卸载应用可清除应用私有目录中的数据，你自行保存或分享的备份需另行删除。在 App 的“我 → 账号管理 → 注销账号”可永久删除云端资料、书库、笔记、书签、译文、对话、互动小说和续写存档及 AI 配置，并撤销所有登录及 Apple 授权。本设备的账号书库缓存也会清除；本机书库和单独导出的备份保留。其他设备的离线缓存需要在对应设备清除；模型提供方依法或依其服务政策留存的请求记录可联系支持协助处理。',
     ],
     [
       '隐私承诺与联系',
-      `${appName('zh-CN')}不包含广告，不进行跨应用跟踪，不出售阅读数据。内测版使用 PostHog 记录应用内页面访问、操作事件和会话回放，发送到 leaf.leafread.ai。回放可能包含屏幕上显示的书籍、笔记和输入内容，遮挡和采样由内测项目设置控制。正式版不启用此功能。我们不要求通讯录、定位、相册或麦克风权限来阅读。政策更新会在此页面显示日期。隐私问题与删除请求请联系 leafread-support@googlegroups.com。`,
+      `${appName('zh-CN')}不展示第三方广告，也不出售阅读数据。内测版使用 PostHog 记录应用内页面访问、操作事件和会话回放，发送到 leaf.leafread.ai。回放可能包含屏幕上显示的书籍、笔记和输入内容，遮挡和采样由内测项目设置控制。正式版不启用此功能。我们不要求通讯录、定位、相册或麦克风权限来阅读。政策更新会在此页面显示日期。隐私问题与删除请求请联系 leafread-support@googlegroups.com。`,
     ],
   ],
   en: [
@@ -95,12 +99,16 @@ export const privacyContent = {
       'When you use online features, the server records the API request category, status and duration. It may also record the platform, app version, build number, update ID, OS version, device model, language and randomly generated session and request IDs. Each installation gets a random ID, stored in site storage on the web. When available, the app also sends the iOS identifier for vendor (IDFV) or Android ID. After sign-in, the server links the verified account ID to the installation and records sign-in, sign-out and last activity times for troubleshooting and performance analysis. Cloudflare estimates your location from your IP address. The server may record the continent, country or territory, region and region code, city, metro code, postal code, time zone and approximate latitude and longitude. This does not use GPS or require location permission. We use access-controlled server logs and request traces hosted on Google Cloud to troubleshoot problems and analyze performance. These records are separate from on-device diagnostics and preview analytics.',
     ],
     [
+      'Ad attribution and tracking permission',
+      'We use AppsFlyer to measure installs, interactions and purchases resulting from ads in other apps and websites. On iOS, we start AppsFlyer, allow access to the advertising identifier (IDFA) and send user-level events only after you grant permission in Apple’s App Tracking Transparency (ATT) prompt. If you decline, have not decided or are restricted, ad attribution uses only Apple’s aggregate SKAdNetwork reporting. You can withdraw permission in Settings → Privacy & Security → Tracking. Declining does not affect reading, AI or purchases. On Android, you can reset or delete the advertising ID in system ad settings.\n\nWhen enabled, AppsFlyer may process advertising identifiers, device and network information, installs and app launches. Our servers store the applicable permission status, AppsFlyer ID, media source and campaign information with the installation. We may report registration, public story views and interaction milestones, paywall views, credits spent, checkout, purchases, subscriptions, renewals and refunds to AppsFlyer. These events may include product and transaction IDs, amounts, currencies and an internal user ID for signed-in Android users. We do not send private books, reading passages, notes, AI conversations or email addresses for ad attribution. After you withdraw permission, the app notifies our servers at the next online sync to stop user-level reporting and clear the attribution link for this installation.',
+    ],
+    [
       'Retention, deletion and withdrawal',
       'Use a book’s menu to remove its local data and associated content, delete individual notes, or export a reading pack for backup. Signing out removes local credentials and attempts to revoke the server session. On iOS, sign out before uninstalling because Keychain credentials may survive app removal. On Android, signing out of the app leaves the system browser session intact. Uninstalling clears private app files. Delete separately saved backups yourself. Use Me → Account → Delete account in the app to permanently delete your cloud profile, library, notes, bookmarks, translations, conversations, story saves, saved continuations and AI settings, and revoke all sessions and Apple authorization. The account library cache on this device is also cleared; device-library books and separately exported backups remain. Offline caches on other devices must be cleared on those devices. Contact support for assistance with request records retained by model providers under their policies or legal obligations.',
     ],
     [
       'Privacy choices and contact',
-      `${appName('en')} has no ads or cross-app tracking and does not sell reading data. Internal preview builds use PostHog for screen views, interaction events and session replay through leaf.leafread.ai. Replays may include visible books, notes and input. The preview project controls masking and sampling. Public builds disable this feature. Reading does not require Contacts, Location, Photos or Microphone permission. Policy updates are dated on this page. For privacy questions and deletion requests, contact leafread-support@googlegroups.com.`,
+      `${appName('en')} does not display third-party ads or sell reading data. Internal preview builds use PostHog for screen views, interaction events and session replay through leaf.leafread.ai. Replays may include visible books, notes and input. The preview project controls masking and sampling. Public builds disable this feature. Reading does not require Contacts, Location, Photos or Microphone permission. Policy updates are dated on this page. For privacy questions and deletion requests, contact leafread-support@googlegroups.com.`,
     ],
   ],
 } as const;

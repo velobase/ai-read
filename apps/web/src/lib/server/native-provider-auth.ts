@@ -4,6 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify, SignJWT, type JWTPayload } from 'jose';
 import { database } from '@/prisma/database';
 import { hashSession } from './auth';
+import { registrationEvent } from './appsflyer-events';
 import { emailOwners, lockEmail, normalizeEmail, reviewSecretName } from './email-identity';
 import { nativeAuthConfigured } from './auth-config';
 import {
@@ -244,6 +245,7 @@ export async function nativeProviderSignIn(request: Request, body: Record<string
         });
         userId = user.id;
         await tx.account.create({ data: { userId, provider, providerAccountId, type: 'oidc' } });
+        await registrationEvent(tx, userId, 'ios', provider);
       }
       if (appleRefresh)
         await tx.account.update({

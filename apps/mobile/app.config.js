@@ -4,6 +4,12 @@ const environment = process.env.BYPAGE_MOBILE_ENV || 'development';
 if (!['development', 'production'].includes(environment))
   throw new Error('Invalid BYPAGE_MOBILE_ENV');
 const { androidName } = require('./brand.json');
+// Universal Links and App Links must be signed into the build. Campaign routing stays remote.
+const oneLink = process.env.BYPAGE_ONELINK_DOMAIN?.trim().toLowerCase();
+if (oneLink && !/^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]\.onelink\.me$/.test(oneLink))
+  throw new Error('BYPAGE_ONELINK_DOMAIN must be the AppsFlyer OneLink hostname');
+const trackingPurpose =
+  'Allow LeafRead to measure which ads in other apps and websites lead to installs, story interactions and purchases.';
 const officialOrigin = 'https://leafread.ai';
 const bookTypes = ['application/pdf', 'application/epub+zip', 'text/plain', 'application/json'];
 // Only local development builds can use a loopback backend. There is no
@@ -31,9 +37,8 @@ if (apiOrigin !== officialOrigin) {
 // channel on hosted builds, while local preview APKs need it in the manifest.
 const androidPreview = process.env.BYPAGE_ANDROID_PREVIEW === '1';
 const googleServicesFile = process.env.BYPAGE_GOOGLE_SERVICES_JSON?.trim();
-const previewPostHogKey = (androidPreview
-  ? process.env.BYPAGE_ANDROID_POSTHOG_KEY
-  : process.env.BYPAGE_TF_POSTHOG_KEY
+const previewPostHogKey = (
+  androidPreview ? process.env.BYPAGE_ANDROID_POSTHOG_KEY : process.env.BYPAGE_TF_POSTHOG_KEY
 )?.trim();
 if (androidPreview && (environment !== 'production' || !previewPostHogKey))
   throw new Error('Android preview requires production services and BYPAGE_ANDROID_POSTHOG_KEY');
@@ -56,9 +61,26 @@ module.exports = {
     fallbackToCacheTimeout: 0,
   },
   locales: {
-    en: { ios: { CFBundleDisplayName: 'LeafRead' }, android: { app_name: androidName } },
-    'zh-Hans': { ios: { CFBundleDisplayName: '叶子阅读' }, android: { app_name: androidName } },
-    'zh-Hant': { ios: { CFBundleDisplayName: '葉子閱讀' }, android: { app_name: androidName } },
+    en: {
+      ios: { CFBundleDisplayName: 'LeafRead', NSUserTrackingUsageDescription: trackingPurpose },
+      android: { app_name: androidName },
+    },
+    'zh-Hans': {
+      ios: {
+        CFBundleDisplayName: '叶子阅读',
+        NSUserTrackingUsageDescription:
+          '允许叶子阅读衡量其他 App 和网站上的广告带来的安装、故事互动和购买。',
+      },
+      android: { app_name: androidName },
+    },
+    'zh-Hant': {
+      ios: {
+        CFBundleDisplayName: '葉子閱讀',
+        NSUserTrackingUsageDescription:
+          '允許葉子閱讀衡量其他 App 和網站上的廣告帶來的安裝、故事互動和購買。',
+      },
+      android: { app_name: androidName },
+    },
   },
   scheme: 'bypage',
   orientation: 'default',
@@ -67,6 +89,7 @@ module.exports = {
     scheme: 'com.googleusercontent.apps.921480483661-3jcm4s70ugvgpbsntqjn3tu7f87e0ku2',
     bundleIdentifier: 'com.velobase.bypage',
     usesAppleSignIn: true,
+    ...(oneLink ? { associatedDomains: ['applinks:' + oneLink] } : {}),
     entitlements: {
       'com.apple.developer.applesignin': ['Default'],
       'aps-environment': environment,
@@ -74,7 +97,22 @@ module.exports = {
     buildNumber: '1',
     supportsTablet: true,
     privacyManifests: {
-      NSPrivacyTracking: false,
+      NSPrivacyTracking: true,
+      NSPrivacyTrackingDomains: ['appsflyersdk.com', 'appsflyer.com'],
+      NSPrivacyCollectedDataTypes: [
+        'DeviceID',
+        'ProductInteraction',
+        'PurchaseHistory',
+        'AdvertisingData',
+      ].map((kind) => ({
+        NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataType' + kind,
+        NSPrivacyCollectedDataTypeLinked: true,
+        NSPrivacyCollectedDataTypeTracking: true,
+        NSPrivacyCollectedDataTypePurposes: [
+          'NSPrivacyCollectedDataTypePurposeDeveloperAdvertising',
+          'NSPrivacyCollectedDataTypePurposeAnalytics',
+        ],
+      })),
       NSPrivacyAccessedAPITypes: [
         {
           NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryUserDefaults',
@@ -92,6 +130,7 @@ module.exports = {
       ],
     },
     infoPlist: {
+      NSUserTrackingUsageDescription: trackingPurpose,
       CFBundleDisplayName: 'LeafRead',
       GIDClientID: '921480483661-3jcm4s70ugvgpbsntqjn3tu7f87e0ku2.apps.googleusercontent.com',
       GIDServerClientID: '921480483661-k7bj60rqb8be0t10pi4558p21tkl3101.apps.googleusercontent.com',
@@ -141,12 +180,23 @@ module.exports = {
     versionCode: 8,
     ...(googleServicesFile ? { googleServicesFile } : {}),
     allowBackup: false,
+    permissions: ['com.google.android.gms.permission.AD_ID'],
     blockedPermissions: [
       'android.permission.READ_EXTERNAL_STORAGE',
       'android.permission.WRITE_EXTERNAL_STORAGE',
       'android.permission.SYSTEM_ALERT_WINDOW',
     ],
     intentFilters: [
+      ...(oneLink
+        ? [
+            {
+              action: 'VIEW',
+              autoVerify: true,
+              category: ['DEFAULT', 'BROWSABLE'],
+              data: [{ scheme: 'https', host: oneLink }],
+            },
+          ]
+        : []),
       {
         action: 'VIEW',
         category: ['DEFAULT'],
@@ -160,6 +210,8 @@ module.exports = {
     ],
   },
   plugins: [
+    './plugins/with-appsflyer',
+    ['react-native-appsflyer', { shouldUseStrictMode: false, shouldUsePurchaseConnector: false }],
     './plugins/with-google-signin',
     ['./plugins/with-android-brand', { name: androidName }],
     [

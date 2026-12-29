@@ -12,6 +12,8 @@ import { definitionFor, languageOf, publishedStory, sourceFor, type SavedAnchor 
 import { changed, sceneOf, scenes, type Episode } from './scene';
 import { FictionError, type FictionLanguage, type Owner } from './types';
 import { publicAssetUrl } from '@/lib/server/public-assets';
+import type { Platform } from '@/api-client/billing';
+import { storyOpenEvents } from '@/lib/server/appsflyer-events';
 
 const readerSave = { source: { not: Prisma.DbNull } } satisfies Prisma.StorySaveWhereInput;
 const storySave = {
@@ -272,7 +274,7 @@ export function view(session: Save, episodes: Episode[]): FictionSession {
   return { save: save(session, episodes.at(-1)!), turns: episodes.map((e) => e.turn) };
 }
 
-export async function read(session: Save, _canGenerate: boolean) {
+export async function read(session: Save, opened?: { platform: Platform; started?: boolean }) {
   return db.$transaction(
     async (tx) => {
       const result = view(session, await scenes(tx, session.id));
@@ -284,6 +286,15 @@ export async function read(session: Save, _canGenerate: boolean) {
         const { actionId, headId, action } = input;
         result.pending = { sessionId: session.id, actionId, headId, text: action };
       }
+      if (opened && session.source === null)
+        await storyOpenEvents(
+          tx,
+          session.userId || 'guest:' + session.guestHash,
+          opened.platform,
+          session.revision.storyId,
+          session.id,
+          opened.started ? session.createdAt : undefined,
+        );
       return result;
     },
     { isolationLevel: 'RepeatableRead' },

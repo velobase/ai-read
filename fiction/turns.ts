@@ -5,7 +5,7 @@ import { getWorld } from 'workflow/runtime';
 import { storyTurn } from '@/workflows/story';
 import { failTurn, type Frame, type TurnKey } from './generation';
 import { database as db } from '@/prisma/database';
-import { logException, traceParent } from '@/logger';
+import { productionInstallationId, logException, traceParent } from '@/logger';
 import { reserve } from '@/lib/server/billing/charging';
 import { BillingError } from '@/lib/server/billing/config';
 import { transact, type Tx } from '@/lib/server/billing/ledger';
@@ -198,6 +198,8 @@ export async function advance(
         shortcut,
         holdId,
         platform,
+        productionInstallationId:
+          localPreview || session.source !== null ? null : productionInstallationId(platform),
         models: JSON.parse(JSON.stringify(models)),
         traceparent: traceParent(),
       },
@@ -239,7 +241,7 @@ export async function advance(
       )
         throw failed();
     }
-    return read(session, canGenerate);
+    return read(session);
   };
 }
 

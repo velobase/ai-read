@@ -7,6 +7,7 @@ import { Prisma } from '@/prisma/generated/client';
 import { translationBookSource } from '../translation-edition';
 import { serverAIConfig } from './ai-config';
 import { database } from '@/prisma/database';
+import { productionInstallationId } from '@/logger';
 import { translateBatch, type TranslationPart } from './translation-provider';
 import { effectiveBookLanguage } from '@/reading';
 import type { Book } from '../types';
@@ -316,6 +317,7 @@ export async function ensureTranslation(
   };
   // A guest chooses each chapter that can count towards the daily allowance.
   const guest = userId.startsWith('guest:');
+  const installationId = guest ? null : productionInstallationId(platform);
   const prefetch = !guest && input.chapter + 1 < source.chapters.length;
   const windowIndices = [input.chapter];
   if (prefetch) windowIndices.push(input.chapter + 1);
@@ -374,6 +376,7 @@ export async function ensureTranslation(
               create: source.chapters.map((chapter, index) => ({
                 chapterIndex: index,
                 platform,
+                productionInstallationId: installationId,
                 sourceHash: identity.chapters[index],
                 state: windowIndices.includes(index) ? 'queued' : 'missing',
                 totalChunks: chapter.paragraphs.length,
@@ -410,7 +413,14 @@ export async function ensureTranslation(
             chapterIndex: { in: windowIndices },
             state: 'error',
           },
-          data: { state: 'queued', platform, attempts: 0, retryAt: null, error: null },
+          data: {
+            state: 'queued',
+            platform,
+            productionInstallationId: installationId,
+            attempts: 0,
+            retryAt: null,
+            error: null,
+          },
         });
       }
       // Keep unread chapters outside this window 'missing'.
@@ -420,7 +430,14 @@ export async function ensureTranslation(
           chapterIndex: { in: windowIndices },
           state: 'missing',
         },
-        data: { state: 'queued', platform, attempts: 0, retryAt: null, error: null },
+        data: {
+          state: 'queued',
+          platform,
+          productionInstallationId: installationId,
+          attempts: 0,
+          retryAt: null,
+          error: null,
+        },
       });
       // Priority affects the next claim only; it never touches a running request/lease.
       await tx.translationChapter.updateMany({

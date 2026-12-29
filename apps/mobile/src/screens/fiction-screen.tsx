@@ -9,6 +9,7 @@ import type {
   FictionStory,
 } from '@/api-client/fiction';
 import { useAccount } from '../adapters/account';
+import { attributionHomeMounted } from '../adapters/appsflyer';
 import { fictionError, withFictionClient } from '../adapters/fiction';
 import { useApp } from '../context';
 import { FictionShelf } from '../components/fiction-shelf';
@@ -18,11 +19,12 @@ import { usePush } from '../components/push-host';
 type Props = {
   active: boolean;
   onReading: (reading: boolean) => void;
-  target?: { id: string; user: string };
+  target?: { id: string; user?: string };
   onTargetHandled: () => void;
 };
 
 export function FictionScreen(props: Props) {
+  useEffect(attributionHomeMounted, []);
   const { preferences, colors } = useApp();
   const account = useAccount();
   if (account.loading || account.busy) return <ActivityIndicator color={colors.accent} />;
@@ -177,6 +179,7 @@ function FictionLibrary({ onReading, active, target, onTargetHandled }: Props) {
   }
   return (
     <FictionShelf
+      active={active && !!catalog && !target}
       catalog={catalog ?? { stories: [], saves: [], canGenerate: false }}
       error={error}
       busy={busy}

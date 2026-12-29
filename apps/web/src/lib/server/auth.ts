@@ -6,7 +6,7 @@ import Apple from 'next-auth/providers/apple';
 import { appleConfigured, appleClientSecret, encryptAppleToken } from './apple-auth';
 import { PrismaAdapter } from '@auth/prisma-adapter';
 import type { Adapter } from 'next-auth/adapters';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { database } from '@/prisma/database';
 import {
   authEnabled,
@@ -17,9 +17,39 @@ import {
   sessionSeconds,
 } from './auth-config';
 import { emailOwners, lockEmail, normalizeEmail, reviewSecretName } from './email-identity';
-import { identifyRequest, logEvent } from '@/logger';
+import { identifyRequest, logEvent, logException } from '@/logger';
 
 export const hashSession = (token: string) => createHash('sha256').update(token).digest('hex');
+
+export function androidSignupId(userId: string, provider: string, state: string) {
+  return hashSession(JSON.stringify(['android-registration', userId, provider, state]));
+}
+
+// Android signs in through the web OAuth callback. Preserve Auth.js's verified
+// new-user flag for the matching native exchange, never infer signup from account age.
+async function noteAndroidSignup(userId: string, provider: string) {
+  try {
+    const target = (await cookies()).get('__Secure-ai-read.oauth.callbackUrl')?.value;
+    if (!target || !process.env.APP_ORIGIN) return;
+    const url = new URL(target, process.env.APP_ORIGIN);
+    const state = url.searchParams.get('state');
+    if (
+      url.origin !== new URL(process.env.APP_ORIGIN).origin ||
+      url.pathname !== '/android-login' ||
+      url.searchParams.get('provider') !== provider ||
+      !state ||
+      !/^[A-Za-z0-9_-]{43}$/.test(state)
+    )
+      return;
+    await database.$executeRaw`INSERT INTO "NativeAuthUse"(id, expires)
+      SELECT ${androidSignupId(userId, provider, state)}, (now() AT TIME ZONE 'UTC') + interval '15 minutes'
+      FROM appsflyer_settings WHERE platform='android' AND enabled AND encrypted_s2s_key IS NOT NULL
+        AND 'af_complete_registration'=ANY(events)
+      ON CONFLICT DO NOTHING`;
+  } catch (error) {
+    logException('appsflyer.android.registration', error, { userId });
+  }
+}
 
 export function webDevice(agent: string) {
   const browser = /Edg\//.test(agent)
@@ -185,7 +215,9 @@ const nextAuth = NextAuth(() => ({
   session: { strategy: 'database', maxAge: sessionSeconds, updateAge: 24 * 60 * 60 },
   pages: { signIn: '/login', error: '/login' },
   events: {
-    async signIn({ user, account }) {
+    async signIn({ user, account, isNewUser }) {
+      if (isNewUser && user.id && account?.provider)
+        await noteAndroidSignup(user.id, account.provider);
       if (user.id && account?.provider === 'apple' && account.refresh_token) {
         await database.account.updateMany({
           where: {

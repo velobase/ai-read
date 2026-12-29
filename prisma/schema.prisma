@@ -43,6 +43,11 @@ model DeviceInstallation {
   buildNumber    String?            @map("build_number")
   country        String?
   timezone       String?
+  appsFlyerUID   String?            @map("appsflyer_uid")
+  attStatus      String?            @map("att_status")
+  attribution    Json               @default("{}")
+  appsFlyerVersion Int?              @map("appsflyer_version")
+  appsFlyerUpdatedAt DateTime?       @map("appsflyer_updated_at") @db.Timestamptz(6)
   firstSeenAt    DateTime           @default(now()) @map("first_seen_at") @db.Timestamptz(6)
   lastSeenAt     DateTime           @default(now()) @map("last_seen_at") @db.Timestamptz(6)
   users          UserInstallation[]
@@ -213,6 +218,7 @@ model TranslationEdition {
 
 model TranslationChapter {
   platform        String             @default("web")
+  productionInstallationId String? @db.Uuid
   editionId       String
   chapterIndex    Int
   sourceHash      String
@@ -505,6 +511,7 @@ model StoryAction {
   holdId      String?
   models      Json
   platform    String
+  productionInstallationId String? @db.Uuid
   traceparent String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
@@ -532,4 +539,21 @@ model AiRequest {
   @@index([traceId])
   @@index([subject])
   @@index([createdAt])
+}
+
+model AppsFlyerSettings {
+  platform           String   @id
+  enabled            Boolean  @default(false)
+  events             String[]
+  activationTurns    Int      @default(2) @map("activation_turns")
+  attPromptTrigger   String   @default("first_open") @map("att_prompt_trigger")
+  deepLinkMap        Json     @default("{}") @map("deep_link_map")
+  debugInstallations String[] @default([]) @map("debug_installations") @db.Uuid
+  encryptedDevKey    String?  @map("encrypted_dev_key")
+  encryptedS2sKey    String?  @map("encrypted_s2s_key")
+  version            Int      @default(1)
+  updatedBy          String?  @map("updated_by")
+  updatedAt          DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("appsflyer_settings")
 }

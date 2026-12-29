@@ -9,7 +9,7 @@ import { Dialog, DropdownMenu as Menu } from 'radix-ui';
 import {
   ArrowUpRight, Bell, BookOpen, Check, ChevronDown, ChevronRight, ChevronsUpDown, Images, Languages,
   Leaf, LogOut, Menu as MenuIcon, Monitor, Moon, PanelLeft, ReceiptText, Settings2, Shield, WalletCards,
-  Smartphone, Sun, X, BookOpenText, KeyRound,
+  Smartphone, Sun, X, BookOpenText, KeyRound, ChartNoAxesCombined,
 } from 'lucide-react';
 import { useIdentity } from '@/components/auth/identity-provider';
 import { useI18n } from '@/lib/i18n/provider';
@@ -25,6 +25,7 @@ function navigation(t: Translate) {
     { href: '/admin/billing', label: t('商品与计费', 'Products & billing'), icon: WalletCards },
     { href: '/admin/orders', label: t('订单管理', 'Orders'), icon: ReceiptText },
     { href: '/admin/outreach', label: t('运营触达', 'Outreach'), icon: Bell },
+    { href: '/admin/appsflyer', label: t('广告归因', 'Ad attribution'), icon: ChartNoAxesCombined },
     { href: '/admin/authentication', label: t('登录设置', 'Sign-in settings'), icon: KeyRound },
     { href: '/admin/updates', label: t('应用热更新', 'App updates'), icon: Smartphone },
   ];

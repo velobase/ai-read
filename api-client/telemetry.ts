@@ -6,6 +6,8 @@ export const operations = [
   'api.admin.catalog',
   'api.admin.stories',
   'api.admin.authentication',
+  'api.admin.appsflyer',
+  'api.appsflyer.device',
   'api.admin.collections',
   'api.admin.orders',
   'api.admin.outreach',

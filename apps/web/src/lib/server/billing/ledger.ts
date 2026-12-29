@@ -14,6 +14,7 @@ import type {
   Platform,
 } from '@/api-client/billing';
 import { initialConfig, normalizeConfig, BillingError } from './config';
+import { storeEvent } from '../appsflyer-events';
 
 export type Tx = Prisma.TransactionClient;
 export const transact = <T>(run: (tx: Tx) => Promise<T>) =>
@@ -385,6 +386,7 @@ export async function applyPurchase(tx: Tx, event: PurchaseEvent): Promise<void>
     await tx.$executeRaw`INSERT INTO billing_exposure VALUES(${id},${order.version},${order.wall},${order.variant},'purchase',${sku},now()) ON CONFLICT DO NOTHING`;
   if (profile.invited_by && event.amountMinor > 0)
     await progress(tx, profile.invited_by, 'friend_paid', id);
+  await storeEvent(tx, event);
 }
 async function reverse(tx: Tx, e: PurchaseEvent) {
   const { platform, transaction: txn, userId: id, occurredAt: at } = e;
@@ -446,4 +448,5 @@ async function reverse(tx: Tx, e: PurchaseEvent) {
   if (r.source && r.ends && (undo || full || amount === r.amount)) {
     await tx.$executeRaw`UPDATE billing_subscription SET ends=${undo ? r.ends : at},renewing=false,updated=${at} WHERE wallet=${id} AND platform=${platform} AND source=${r.source} AND starts=${r.period_start} AND sku=${r.sku} AND updated<=${at}`;
   }
+  await storeEvent(tx, e, amount - r.refunded);
 }

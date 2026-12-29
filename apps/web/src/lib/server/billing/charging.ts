@@ -8,7 +8,8 @@ import {
   type Platform,
 } from '@/api-client/billing';
 import { database } from '@/prisma/database';
-import { logException } from '@/logger';
+import { productionInstallationId, logException } from '@/logger';
+import { creditSpendEvent } from '../appsflyer-events';
 import { BillingError, freeMobileAI } from './config';
 import {
   balance,
@@ -64,6 +65,7 @@ type RequestCharge = Unit & {
   model?: string;
 };
 type Reservation = RequestCharge & {
+  productionInstallationId?: string | null;
   guestIp?: string;
   /** One server-defined chapter can span visible and queued batches. */
   guestUnit?: string;
@@ -71,6 +73,7 @@ type Reservation = RequestCharge & {
   billing?: Awaited<ReturnType<typeof getConfig>>;
 };
 type Quote = {
+  productionInstallationId: string | null;
   rule: BillingAction;
   ratio: number;
   model?: ModelPrice;
@@ -255,6 +258,9 @@ export async function reserve(input: Reservation, transaction?: Tx): Promise<Cha
     }
     const q: Quote = {
       rule,
+      productionInstallationId: guest
+        ? null
+        : (input.productionInstallationId ?? productionInstallationId(platform)),
       ratio,
       version,
       platform,
@@ -363,6 +369,16 @@ export class Charge {
         }
         if (ended) await progress(db, p.id, 'ending', ended);
       }
+      if (row.quote.productionInstallationId && charged > 0)
+        await creditSpendEvent(
+          db,
+          p.id,
+          row.quote.platform,
+          row.id,
+          row.action,
+          charged,
+          row.quote.productionInstallationId,
+        );
     };
     if (tx) await run(tx);
     else await transact(run);

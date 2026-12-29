@@ -119,6 +119,29 @@ export function currentRequestId() {
   return state.context.getStore()?.traceId ?? randomBytes(16).toString('hex');
 }
 
+// Only a reporting filter. The platform itself comes from the authenticated caller.
+export function productionInstallationId(platform: string) {
+  const request = state.context.getStore()?.request?.attributes;
+  return (platform === 'ios' || platform === 'android') &&
+    request?.['app.platform'] === platform &&
+    request['app.environment'] === 'production'
+    ? (currentAppInstallationId() ?? null)
+    : null;
+}
+
+export function currentAppSessionId() {
+  return state.context.getStore()?.request?.attributes['session.id'];
+}
+
+export function currentRequestRoute() {
+  return state.context.getStore()?.request?.attributes['http.route'];
+}
+
+export function currentAppInstallationId() {
+  const id = state.context.getStore()?.request?.attributes['app.installation.id'];
+  return typeof id === 'string' ? id : undefined;
+}
+
 function logContext(context: Context | undefined) {
   if (!context) return {};
   return {

@@ -6,6 +6,7 @@ import { logException, observe, withTraceParent } from '@/logger';
 import { modelOptions, trackRequest, usageFor } from '@/lib/server/ai-provider';
 import { resumeCharge } from '@/lib/server/billing/charging';
 import { transact } from '@/lib/server/billing/ledger';
+import { storyActivationEvent } from '@/lib/server/appsflyer-events';
 import { recordMemory } from './agents/memory';
 import { writerPrompt } from './agents/writer';
 import { turnSchema, parseTurn } from './output';
@@ -108,6 +109,14 @@ export async function generateTurn(
           SELECT concat(${saveId}::text,':',${actionId}::text,':',k),${save.userId},k,${saveId}
           FROM unnest(${turn.ending ? ['story_ready', 'ending'] : ['story_ready']}::text[]) k
           ON CONFLICT DO NOTHING`;
+          if (move.productionInstallationId && save.source === null)
+            await storyActivationEvent(
+              tx,
+              save.userId || 'guest:' + save.guestHash,
+              move.platform,
+              storyId,
+              move.productionInstallationId,
+            );
         });
         return true;
       } catch (error) {

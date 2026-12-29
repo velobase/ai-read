@@ -91,7 +91,8 @@ import { AccountScreen } from './src/screens/account-screen';
 import { FictionScreen } from './src/screens/fiction-screen';
 import { ContinuationScreen, type ContinuationRoute } from './src/screens/continuation-screen';
 import { SearchScreen, type SearchRoute } from './src/screens/search-screen';
-import { initializeAccount, refreshAccount } from './src/adapters/account';
+import { accountSnapshot, initializeAccount, refreshAccount } from './src/adapters/account';
+import { onCampaignStory, startAttribution } from './src/adapters/appsflyer';
 import { readBookReadingPreferences } from './src/adapters/book-reading-preferences';
 import { invalidateBookTranslationDisplay } from './src/adapters/translation-display';
 import { PdfImportSheet } from './src/components/pdf-import-sheet';
@@ -299,7 +300,7 @@ function Main({ initialTab }: { initialTab: MainTab }) {
   const [fictionReading, setFictionReading] = useState(false);
   const [storyRoute, setStoryRoute] = useState<{
     request: number;
-    target?: { id: string; user: string };
+    target?: { id: string; user?: string };
   }>({ request: 0 });
   const [continuation, setContinuation] = useState<ContinuationRoute>();
   const [readingSave, setReadingSave] = useState(false);
@@ -938,6 +939,24 @@ function Main({ initialTab }: { initialTab: MainTab }) {
     },
   });
   pushRef.current = push;
+  useEffect(() => {
+    if (boot !== 'ready') return;
+    return onCampaignStory((id) => {
+      if (!library.isCurrent()) return;
+      ++openSequence.current;
+      ++detailSequence.current;
+      setOpening(false);
+      setContinuation(undefined);
+      setPage(null);
+      setDetail(null);
+      setReaderVisible(false);
+      setStoryRoute({
+        request: ++notificationRequest.current,
+        target: { id, user: accountSnapshot().session?.user.id },
+      });
+      selectTab('fiction');
+    });
+  }, [boot, library, selectTab]);
   // This app switches screens with state instead of a navigation library.
   useEffect(() => {
     if (boot === 'ready') trackScreen(screen);
@@ -1584,6 +1603,7 @@ function Main({ initialTab }: { initialTab: MainTab }) {
   );
 }
 export default function App() {
+  useEffect(startAttribution, []);
   const content = (
     <SafeAreaProvider>
       <RecoveryBoundary>

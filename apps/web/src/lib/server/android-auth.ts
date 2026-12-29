@@ -4,7 +4,8 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import { cookies } from 'next/headers';
 import { database } from '@/prisma/database';
-import { auth, hashSession } from './auth';
+import { androidSignupId, auth, hashSession } from './auth';
+import { registrationEvent } from './appsflyer-events';
 import { authProviders, nativeAuthConfigured, sessionCookieName } from './auth-config';
 import { MobileAuthError, mobileSessionDevice, mobileAuthOrigin } from './mobile-auth';
 
@@ -116,6 +117,13 @@ export async function exchangeAndroid(request: Request, body: Record<string, unk
       skipDuplicates: true,
     });
     if (!used.count) throw new MobileAuthError('invalid_grant');
+    await registrationEvent(
+      tx,
+      userId,
+      'android',
+      provider,
+      androidSignupId(userId, provider, state),
+    );
     return tx.session.create({
       data: {
         userId,

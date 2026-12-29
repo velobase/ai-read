@@ -215,6 +215,7 @@ export async function runTranslationBatch() {
         action: 'reading.translate',
         guestUnit: translationChapterUnit(edition.id, chapterIndex),
         platform,
+        productionInstallationId: chapter.productionInstallationId,
         billing: config.billing,
         model: config.model,
         key:
