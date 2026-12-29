@@ -49,6 +49,7 @@ module.exports = {
   name: 'LeafRead',
   slug,
   owner,
+  platforms: ['ios', 'android'],
   icon: './assets/icon.png',
   version: '1.0.5',
   runtimeVersion: { policy: 'fingerprint' },
