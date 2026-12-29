@@ -8,54 +8,86 @@ import { PrismaAdapter } from '@auth/prisma-adapter';
 import type { Adapter } from 'next-auth/adapters';
 import { headers } from 'next/headers';
 import { database } from '@/prisma/database';
-import { authEnabled, authConfigured, secureCookies, sessionCookieName } from './auth-config';
+import {
+  authEnabled,
+  authConfigured,
+  secureCookies,
+  sessionCookieName,
+  sessionCookieOptions,
+  sessionSeconds,
+} from './auth-config';
+import { emailOwners, lockEmail, normalizeEmail } from './email-identity';
 import { identifyRequest, logEvent } from '@/logger';
 
 export const hashSession = (token: string) => createHash('sha256').update(token).digest('hex');
 
+export function webDevice(agent: string) {
+  const browser = /Edg\//.test(agent)
+    ? 'Edge'
+    : /Firefox\//.test(agent)
+      ? 'Firefox'
+      : /Chrome\//.test(agent)
+        ? 'Chrome'
+        : /Safari\//.test(agent)
+          ? 'Safari'
+          : '浏览器';
+  const platform = /iPhone|iPad/.test(agent)
+    ? 'iOS'
+    : /Android/.test(agent)
+      ? 'Android'
+      : /Macintosh/.test(agent)
+        ? 'Mac'
+        : /Windows/.test(agent)
+          ? 'Windows'
+          : '其他设备';
+  return `${browser} · ${platform}`;
+}
+
 const adapter: Adapter = {
   ...PrismaAdapter(database),
+  async getUserByEmail(address) {
+    const [owner] = await emailOwners(database, normalizeEmail(address));
+    // Auth.js denies automatic OAuth linking if the address is already in use.
+    return owner ? database.user.findUnique({ where: { id: owner.id } }) : null;
+  },
+  async createUser({ email: address, name, image, emailVerified }) {
+    const email = normalizeEmail(address);
+    return database.$transaction(async (tx) => {
+      await lockEmail(tx, email);
+      if ((await emailOwners(tx, email)).length) throw new Error('account_link_required');
+      return tx.user.create({ data: { email, name, image, emailVerified } });
+    });
+  },
   // Google tokens are discarded. Apple refresh tokens are encrypted solely for revocation.
   async linkAccount({ userId, provider, providerAccountId, type, refresh_token }) {
     if (provider === 'apple' && !refresh_token) throw new Error('apple_revocation_token_missing');
-    await database.account.create({
-      data: {
-        userId,
-        provider,
-        providerAccountId,
-        type,
-        encryptedAppleRefreshToken:
-          provider === 'apple'
-            ? encryptAppleToken(refresh_token!, userId, providerAccountId)
-            : null,
-      },
+    await database.$transaction(async (tx) => {
+      // A concurrent OAuth callback must not silently attach a provider to an
+      // account which signed in in another tab. OAuth only creates its initial binding.
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+      if (await tx.account.findFirst({ where: { userId }, select: { id: true } }))
+        throw new Error('account_link_required');
+      await tx.account.create({
+        data: {
+          userId,
+          provider,
+          providerAccountId,
+          type,
+          encryptedAppleRefreshToken:
+            provider === 'apple'
+              ? encryptAppleToken(refresh_token!, userId, providerAccountId)
+              : null,
+        },
+      });
     });
   },
   async createSession(data) {
     const agent = (await headers()).get('user-agent') || '';
-    const browser = /Edg\//.test(agent)
-      ? 'Edge'
-      : /Firefox\//.test(agent)
-        ? 'Firefox'
-        : /Chrome\//.test(agent)
-          ? 'Chrome'
-          : /Safari\//.test(agent)
-            ? 'Safari'
-            : '浏览器';
-    const platform = /iPhone|iPad/.test(agent)
-      ? 'iOS'
-      : /Android/.test(agent)
-        ? 'Android'
-        : /Macintosh/.test(agent)
-          ? 'Mac'
-          : /Windows/.test(agent)
-            ? 'Windows'
-            : '其他设备';
     const session = await database.session.create({
       data: {
         ...data,
         sessionToken: hashSession(data.sessionToken),
-        device: `${browser} · ${platform}`,
+        device: webDevice(agent),
         kind: 'web',
       },
     });
@@ -67,8 +99,8 @@ const adapter: Adapter = {
       where: { sessionToken: hashSession(token) },
       include: { user: true },
     });
-    if (!record || record.kind !== 'web') return null;
-    if (record.expires > new Date()) identifyRequest(record.userId, record.id);
+    if (!record || record.kind !== 'web' || record.expires <= new Date()) return null;
+    identifyRequest(record.userId, record.id);
     const { user, ...session } = record;
     return { user, session: { ...session, sessionToken: token } };
   },
@@ -131,21 +163,25 @@ const nextAuth = NextAuth(() => ({
       : {}),
     sessionToken: {
       name: sessionCookieName,
-      options: { httpOnly: true, sameSite: 'lax', path: '/', secure: secureCookies },
+      options: sessionCookieOptions,
     },
   },
   providers: [
     ...(appleConfigured()
       ? [Apple({ clientId: process.env.AUTH_APPLE_ID, clientSecret: appleClientSecret() })]
       : []),
-    Google({
-      clientId: process.env.AUTH_GOOGLE_ID,
-      clientSecret: process.env.AUTH_GOOGLE_SECRET,
-      authorization: { params: { scope: 'openid email profile', prompt: 'select_account' } },
-      checks: ['pkce', 'state', 'nonce'],
-    }),
+    ...(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET
+      ? [
+          Google({
+            clientId: process.env.AUTH_GOOGLE_ID,
+            clientSecret: process.env.AUTH_GOOGLE_SECRET,
+            authorization: { params: { scope: 'openid email profile', prompt: 'select_account' } },
+            checks: ['pkce', 'state', 'nonce'],
+          }),
+        ]
+      : []),
   ],
-  session: { strategy: 'database', maxAge: 30 * 24 * 60 * 60, updateAge: 24 * 60 * 60 },
+  session: { strategy: 'database', maxAge: sessionSeconds, updateAge: 24 * 60 * 60 },
   pages: { signIn: '/login', error: '/login' },
   events: {
     async signIn({ user, account }) {

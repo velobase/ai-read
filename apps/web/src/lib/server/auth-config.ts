@@ -1,10 +1,15 @@
 import 'server-only';
 import { appleConfigured } from './apple-auth';
 
-export function authProviders(): ('google' | 'apple')[] {
+export function emailConfigured() {
+  return Boolean(process.env.AUTH_EMAIL_FROM?.trim() && process.env.RESEND_API_KEY?.trim());
+}
+
+export function authProviders(): ('google' | 'apple' | 'email')[] {
   return [
     ...(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET ? ['google' as const] : []),
     ...(appleConfigured() ? ['apple' as const] : []),
+    ...(emailConfigured() ? ['email' as const] : []),
   ];
 }
 
@@ -14,6 +19,7 @@ export function authEnabled() {
   return (
     process.env.AUTH_ENABLED === 'true' ||
     hosted ||
+    emailConfigured() ||
     Boolean(process.env.AUTH_GOOGLE_ID || process.env.AUTH_GOOGLE_SECRET)
   );
 }
@@ -49,3 +55,11 @@ export function nativeAuthConfigured() {
 
 export const secureCookies = process.env.APP_ORIGIN?.startsWith('https://') === true;
 export const sessionCookieName = `${secureCookies ? '__Secure-' : ''}ai-read.session-token`;
+
+export const sessionCookieOptions = {
+  httpOnly: true,
+  sameSite: 'lax',
+  path: '/',
+  secure: secureCookies,
+} as const;
+export const sessionSeconds = 30 * 24 * 60 * 60;

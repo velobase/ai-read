@@ -5,18 +5,7 @@ import { GoogleAuth } from 'google-auth-library';
 import { generateRequestDetails, type PushSubscription } from 'web-push';
 import type { NotificationPayload, Platform } from '@/api-client/outreach';
 
-export class ProviderError extends Error {
-  constructor(
-    readonly code: string,
-    readonly retryable: boolean,
-    readonly disableEndpoint = false,
-    cause?: unknown,
-    readonly retryAfterMs = 0,
-  ) {
-    super(code, { cause });
-    this.name = 'ProviderError';
-  }
-}
+import { post, sendResend, ProviderError, type ExpoResult } from '../delivery-transport';
 
 export function digest(input: string) {
   return createHash('sha256').update(input).digest('hex');
@@ -99,7 +88,11 @@ function localized(locale: string) {
   switch (language) {
     case 'zh':
       if (/tw|hant|hk/i.test(locale))
-        return { preview: '你有一則新訊息', open: '開啟 LeafRead', unsubscribe: '取消訂閱郵件通知' };
+        return {
+          preview: '你有一則新訊息',
+          open: '開啟 LeafRead',
+          unsubscribe: '取消訂閱郵件通知',
+        };
       return { preview: '你有一条新消息', open: '打开 LeafRead', unsubscribe: '退订邮件通知' };
     case 'de':
       return {
@@ -162,61 +155,6 @@ function notification({ userId, campaignId, payload, preview, locale }: Message)
 }
 
 const expoBase = 'https://exp.host/--/api/v2/push/';
-type ExpoResult = { status: 'ok' | 'error'; id?: string; details?: { error?: string } };
-type GatewayResponse = {
-  data?: ExpoResult | ExpoResult[] | Record<string, ExpoResult>;
-  errors?: { code?: string }[];
-  error?: { details?: { errorCode?: string }[] };
-  id?: string;
-  name?: string;
-};
-
-async function post(url: string, headers: Record<string, string>, body: BodyInit, web = false) {
-  const response = await fetch(url, {
-    method: 'POST',
-    headers,
-    body,
-    redirect: 'manual',
-    cache: 'no-store',
-    signal: AbortSignal.timeout(15_000),
-  });
-  const raw = await response.text();
-  const metadata = {
-    status: response.status,
-    headers: Object.fromEntries(response.headers),
-    body: raw,
-  };
-  if (web && response.ok) return {} as GatewayResponse;
-  let json: GatewayResponse = {};
-  let parseError: unknown;
-  try {
-    json = JSON.parse(raw);
-    if (!json || typeof json !== 'object') throw new TypeError('Expected a JSON object');
-  } catch (error) {
-    parseError = error;
-  }
-  if (!response.ok || parseError) {
-    const code =
-      json?.error?.details?.find?.((detail) => detail.errorCode)?.errorCode ||
-      json?.errors?.[0]?.code ||
-      (response.ok ? 'invalid_response' : `http_${response.status}`);
-    const retry = response.headers.get('retry-after');
-    const after = retry
-      ? Number.isFinite(+retry)
-        ? +retry * 1000
-        : Date.parse(retry) - Date.now()
-      : 0;
-    throw new ProviderError(
-      code,
-      response.ok || [408, 409, 425, 429].includes(response.status) || response.status >= 500,
-      code === 'UNREGISTERED' || (web && [404, 410].includes(response.status)),
-      { ...metadata, parseError },
-      Number.isFinite(after) ? after : 0,
-    );
-  }
-  return json;
-}
-
 function expoRequest(method: 'send' | 'getReceipts', data: unknown) {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (process.env.EXPO_PUSH_ACCESS_TOKEN)
@@ -386,28 +324,18 @@ export async function sendEmail(message: Message, email: string, token: string) 
   const content = payload.emailBody || payload.body;
   const label = payload.ctaLabel || localized(locale).open;
   const optOut = localized(locale).unsubscribe;
-  const response = await post(
-    'https://api.resend.com/emails',
-    {
-      Authorization: `Bearer ${key}`,
-      'Content-Type': 'application/json',
-      'Idempotency-Key': `bypage-outreach/${payload.deliveryId}`,
+  return sendResend(`bypage-outreach/${payload.deliveryId}`, {
+    from,
+    to: [email],
+    subject,
+    tags: [{ name: 'bypage_delivery', value: payload.deliveryId }],
+    headers: {
+      'List-Unsubscribe': `<${unsubscribe.href}>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
     },
-    JSON.stringify({
-      from,
-      to: [email],
-      subject,
-      tags: [{ name: 'bypage_delivery', value: payload.deliveryId }],
-      headers: {
-        'List-Unsubscribe': `<${unsubscribe.href}>`,
-        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-      },
-      html: `<h2>${escape(subject)}</h2><p>${escape(content).replace(/\r?\n/g, '<br>')}</p>
+    html: `<h2>${escape(subject)}</h2><p>${escape(content).replace(/\r?\n/g, '<br>')}</p>
       <p><a href="${escape(link.href)}">${escape(label)}</a></p>
       <p><a href="${escape(unsubscribe.href)}">${escape(optOut)}</a></p>`,
-      text: `${content}\n\n${label} ${link.href}\n\n${optOut} ${unsubscribe.href}`,
-    }),
-  );
-  if (!response.id) throw new ProviderError('invalid_resend_response', true, false, response);
-  return response.id;
+    text: `${content}\n\n${label} ${link.href}\n\n${optOut} ${unsubscribe.href}`,
+  });
 }

@@ -237,7 +237,7 @@ export function NotificationsPage() {
         {!user ? (
           <Button asChild>
             <Link href={'/login?returnTo=' + encodeURIComponent(inbox + '?' + params.toString())}>
-              {t('登录 ByPage · 逐页')}
+              {t('登录 LIF')}
             </Link>
           </Button>
         ) : (

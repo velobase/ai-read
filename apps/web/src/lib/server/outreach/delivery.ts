@@ -12,14 +12,8 @@ import {
   type OutreachConfig,
   type Preferences,
 } from '@/api-client/outreach';
-import {
-  digest,
-  type Endpoint,
-  ProviderError,
-  pushProvider,
-  sendEmail,
-  sendPush,
-} from './delivery-providers';
+import { digest, type Endpoint, pushProvider, sendEmail, sendPush } from './delivery-providers';
+import { ProviderError } from '../delivery-transport';
 import { current, localize } from './config';
 import { disableEndpoint, retryAt } from './delivery-receipts';
 

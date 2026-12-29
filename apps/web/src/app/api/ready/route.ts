@@ -1,5 +1,5 @@
 import { logException, observedRoute } from '@/logger';
-import { authConfigured } from '@/lib/server/auth-config';
+import { authConfigured, emailConfigured } from '@/lib/server/auth-config';
 import { database } from '@/prisma/database';
 import { assertAIEncryptionConfigured } from '@/lib/server/ai-credentials';
 
@@ -11,6 +11,7 @@ async function handleGET() {
     // Verify both the identity and account AI migrations before accepting traffic.
     assertAIEncryptionConfigured();
     await database.user.findFirst({ select: { id: true } });
+    if (emailConfigured()) await database.emailChallenge.findFirst({ select: { id: true } });
     await database.aIConnection.findFirst({ select: { userId: true, translationPrompt: true } });
     await database.translationEdition.findFirst({ select: { id: true, leaseUntil: true } });
     await database.translationChapter.findFirst({ select: { editionId: true, checkpoint: true } });

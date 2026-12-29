@@ -8,6 +8,7 @@ import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { signIn } from 'next-auth/react';
 import { ChevronLeft, LoaderCircle, ArrowRight } from 'lucide-react';
+import { EmailCodeForm } from './email-code-form';
 import { useIdentity } from './identity-provider';
 import { safeReturnPath } from '@/lib/identity';
 import { Button } from '@/components/ui/button';
@@ -19,27 +20,32 @@ const errors: Record<string, string> = {
   OAuthCallbackError: '登录未完成，请重新开始。',
 };
 
+function rememberLogin() {
+  try {
+    sessionStorage.setItem('bypage.login.started', '1');
+  } catch (error) {
+    console.error('outreach.login', error);
+  }
+}
+
 export function LoginPage() {
   const { t, text: localize, locale } = useI18n();
   const { enabled, user, providers = ['google'] } = useIdentity();
   const params = useSearchParams();
   const returnTo = safeReturnPath(params.get('returnTo') || params.get('callbackUrl'));
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'apple' | 'google' | null>(null);
+  const [emailOpen, setEmailOpen] = useState(false);
   const [error, setError] = useState('');
   const oauthError = params.get('error');
   const start = async (provider: 'apple' | 'google') => {
-    setBusy(true);
+    setBusy(provider);
     setError('');
     try {
-      try {
-        sessionStorage.setItem('bypage.login.started', '1');
-      } catch (error) {
-        console.error('outreach.login', error);
-      }
+      rememberLogin();
       await signIn(provider, { redirectTo: returnTo });
     } catch {
       setError(t('暂时无法开始登录，请检查网络后重试。'));
-      setBusy(false);
+      setBusy(null);
     }
   };
   return (
@@ -52,7 +58,7 @@ export function LoginPage() {
         <LanguageMenu />
       </div>
       <div className="login-card">
-        <h1 className="mb-8 text-2xl font-semibold tracking-tight">{t('登录 ByPage · 逐页')}</h1>
+        <h1 className="mb-8 text-2xl font-semibold tracking-tight">{t('登录 LIF')}</h1>
         {user ? (
           <>
             <p className="mb-5 text-sm text-muted-foreground">
@@ -65,26 +71,58 @@ export function LoginPage() {
               </Link>
             </Button>
           </>
+        ) : emailOpen ? (
+          <EmailCodeForm
+            onCancel={() => setEmailOpen(false)}
+            onLinkRequired={() => {
+              setEmailOpen(false);
+              setError(t('请用原来的方式登录，再到「账号与安全」绑定邮箱。'));
+            }}
+            onComplete={() => {
+              rememberLogin();
+              window.location.replace(returnTo);
+            }}
+          />
         ) : (
           <>
             {providers.includes('apple') && (
               <Button
                 className="mb-3 h-12 w-full rounded-full bg-black text-white hover:bg-black/85"
-                disabled={!enabled || busy}
+                disabled={!enabled || !!busy}
                 onClick={() => void start('apple')}
               >
-                {locale.startsWith('zh') ? '使用 Apple 继续' : 'Continue with Apple'}
+                {busy === 'apple' && <LoaderCircle size={19} className="animate-spin" />}
+                {t('使用 Apple 继续')}
               </Button>
             )}
-            <Button
-              variant="outline"
-              className="h-12 w-full gap-3 rounded-full border-black/15 bg-white font-medium"
-              disabled={!enabled || busy || !providers.includes('google')}
-              onClick={() => void start('google')}
-            >
-              {busy ? <LoaderCircle size={19} className="animate-spin" /> : <GoogleMark />}
-              {busy ? t('正在前往 Google…') : t('使用 Google 继续')}
-            </Button>
+            {providers.includes('google') && (
+              <Button
+                variant="outline"
+                className="h-12 w-full gap-3 rounded-full border-black/15 bg-white font-medium"
+                disabled={!enabled || !!busy}
+                onClick={() => void start('google')}
+              >
+                {busy === 'google' ? (
+                  <LoaderCircle size={19} className="animate-spin" />
+                ) : (
+                  <GoogleMark />
+                )}
+                {busy === 'google' ? t('正在前往 Google…') : t('使用 Google 继续')}
+              </Button>
+            )}
+            {enabled && providers.includes('email') && (
+              <button
+                type="button"
+                className="mt-2 min-h-11 px-3 text-xs text-muted-foreground hover:text-foreground hover:underline"
+                disabled={!!busy}
+                onClick={() => {
+                  setError('');
+                  setEmailOpen(true);
+                }}
+              >
+                {t('邮箱登录')}
+              </button>
+            )}
             {!enabled && (
               <p className="mt-4 text-xs leading-6 text-muted-foreground">
                 {t('Google 登录正在准备中，你可以先以游客身份阅读。')}
@@ -92,7 +130,7 @@ export function LoginPage() {
             )}
           </>
         )}
-        {(error || oauthError) && (
+        {!emailOpen && (error || oauthError) && (
           <p
             role="alert"
             className="mt-5 rounded-xl bg-destructive/5 p-3 text-sm leading-6 text-destructive"
@@ -105,7 +143,7 @@ export function LoginPage() {
         {!user && (
           <Link
             href="/"
-            className="mt-6 inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-foreground"
+            className="mt-2 inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-foreground"
           >
             {t('先随便读读')}
             <ArrowRight className="ms-2" size={15} />

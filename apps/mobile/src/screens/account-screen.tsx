@@ -16,7 +16,11 @@ export function AccountScreen() {
   const libraryController = useLibraryController();
   const [error, setError] = useState('');
   return (
-    <ScrollView contentContainerStyle={[styles.page, { gap: 20 }]}>
+    <ScrollView
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={[styles.page, { gap: 20 }]}
+    >
       <AccountCard />
       {account.session && (
         <>

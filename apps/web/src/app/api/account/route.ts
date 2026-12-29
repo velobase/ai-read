@@ -15,14 +15,19 @@ async function handleGET() {
   if (!session?.user?.id) return unauthorized();
   const token = (await cookies()).get(sessionCookieName)?.value;
   const [accounts, sessions] = await Promise.all([
-    database.account.findMany({ where: { userId: session.user.id }, select: { provider: true } }),
+    database.account.findMany({
+      where: { userId: session.user.id },
+      select: { provider: true, providerAccountId: true },
+    }),
     database.session.findMany({
       where: { userId: session.user.id, expires: { gt: new Date() } },
       orderBy: { createdAt: 'desc' },
     }),
   ]);
   return Response.json({
-    accounts,
+    accounts: accounts.map(({ provider, providerAccountId }) =>
+      provider === 'email' ? { provider, email: providerAccountId } : { provider },
+    ),
     sessions: sessions.map(({ id, device, createdAt, expires, sessionToken }) => ({
       id,
       device,

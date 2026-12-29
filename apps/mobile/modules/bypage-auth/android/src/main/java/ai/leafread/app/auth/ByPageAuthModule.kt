@@ -1,6 +1,7 @@
 package ai.leafread.app.auth
 
 import android.util.Log
+import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
@@ -18,18 +19,24 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONException
 import org.json.JSONObject
 
 private typealias Metadata = Map<String, String>
 private const val AUTH = "$ORIGIN/api/mobile/v1/auth/"
 private val json = "application/json".toMediaType()
 private val storageLock = Mutex()
+private val authErrors = setOf(
+  "invalid_code", "code_expired", "too_many_attempts", "account_link_required",
+  "auth_unavailable", "signin_retry", "account_changed"
+)
 
 class ByPageAuthModule : Module() {
   private val store by lazy {
     SessionStore(appContext.reactContext ?: throw Exceptions.ReactContextLost())
   }
   private val browser = AtomicReference<BrowserAuthorization?>()
+  private val signInLock = Mutex()
   private val generation = AtomicLong()
   private val http = OkHttpClient.Builder()
     .followRedirects(false)
@@ -47,26 +54,20 @@ class ByPageAuthModule : Module() {
     }
 
     AsyncFunction("signInWithProvider") Coroutine { origin: String, provider: String, metadata: Metadata ->
-      checkOrigin(origin)
-      val attempt = generation.get()
-      val activity = appContext.throwingActivity
-      val flow = BrowserAuthorization(provider, activity.javaClass)
-      check(browser.compareAndSet(null, flow)) { "auth_busy" }
-      try {
-        val body = flow.start(activity)
-        withContext(Dispatchers.IO) {
-          check(attempt == generation.get()) { "auth_cancelled" }
-          val session = request("android/token", body, metadata)
-          require(session.permissions == listOf("account_ai")) { "invalid_auth_permissions" }
-          storageLock.withLock {
-            ensureActive()
-            check(attempt == generation.get()) { "auth_cancelled" }
-            store.save(session)
-          }
-          session.publicData()
+      signIn(origin, "android/token", metadata) {
+        val activity = appContext.throwingActivity
+        val flow = BrowserAuthorization(provider, activity.javaClass)
+        browser.set(flow)
+        try {
+          flow.start(activity)
+        } finally {
+          browser.set(null)
         }
-      } finally {
-        browser.compareAndSet(flow, null)
+      }
+    }
+    AsyncFunction("signInEmail") Coroutine { origin: String, challengeId: String, code: String, metadata: Metadata ->
+      signIn(origin, "email/verify", metadata) {
+        JSONObject().put("challengeId", challengeId).put("code", code).put("platform", "android")
       }
     }
 
@@ -123,6 +124,30 @@ class ByPageAuthModule : Module() {
     require(origin == ORIGIN) { "unsupported_service_origin" }
   }
 
+  private suspend fun signIn(
+    origin: String, path: String, metadata: Metadata, prepare: suspend () -> JSONObject
+  ): Map<String, Any> {
+    checkOrigin(origin)
+    val attempt = generation.get()
+    check(signInLock.tryLock()) { "auth_busy" }
+    try {
+      val body = prepare()
+      return withContext(Dispatchers.IO) {
+        check(attempt == generation.get()) { "auth_cancelled" }
+        val session = request(path, body, metadata)
+        require(session.permissions == listOf("account_ai")) { "invalid_auth_permissions" }
+        storageLock.withLock {
+          ensureActive()
+          check(attempt == generation.get()) { "auth_cancelled" }
+          store.save(session)
+        }
+        session.publicData()
+      }
+    } finally {
+      signInLock.unlock()
+    }
+  }
+
   private fun endpoint(path: String, current: Session?, metadata: Metadata) = Request.Builder()
     .url(AUTH + path)
     .header("Accept", "application/json")
@@ -136,10 +161,20 @@ class ByPageAuthModule : Module() {
     val request = endpoint(path, current, metadata).post(body.toString().toRequestBody(json)).build()
     return http.newCall(request).execute().use { response ->
       if (response.code == 401 && current != null) error("native_session_expired")
-      check(response.code == 200) { "auth_exchange_failed_${response.code}" }
       val source = response.body?.source() ?: error("invalid_auth_response")
       check(!source.request(64 * 1024L + 1)) { "invalid_auth_response" }
-      val session = Session(JSONObject(source.readUtf8()))
+      val session = try {
+        val payload = JSONObject(source.readUtf8())
+        if (response.code != 200) {
+          val reason = payload.optString("error").takeIf { it in authErrors }
+            ?: if (response.code in 400..499) "auth_sign_in_failed" else "auth_unavailable"
+          throw CodedException(reason, reason, null)
+        }
+        Session(payload)
+      } catch (_: JSONException) {
+        // JSONObject errors can contain the server's raw token response.
+        error("invalid_auth_response")
+      }
       val ttl = session.expiresAt - System.currentTimeMillis()
       require(ttl in 1L..(31L * 24 * 60 * 60 * 1000)) { "invalid_auth_response" }
       session

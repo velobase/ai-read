@@ -28,6 +28,12 @@ type NativeAuth = {
     provider: 'google' | 'apple',
     metadata: RequestHeaders,
   ): Promise<NativeSession>;
+  signInEmail(
+    origin: string,
+    challengeId: string,
+    code: string,
+    metadata: RequestHeaders,
+  ): Promise<NativeSession>;
   signInLibrary(
     origin: string,
     expectedSessionId: string,
@@ -92,6 +98,14 @@ export const signIn = async (
 ) => {
   return publicSession(await module().signInWithProvider(origin, provider, metadata), origin);
 };
+export async function signInEmail(
+  origin: string,
+  challengeId: string,
+  code: string,
+  metadata: RequestHeaders,
+): Promise<AuthSession> {
+  return publicSession(await module().signInEmail(origin, challengeId, code, metadata), origin);
+}
 export async function signInLibrary(
   origin: string,
   expectedSessionId: string,

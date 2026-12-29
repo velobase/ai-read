@@ -73,8 +73,10 @@ export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
                     2. 账号登录与云端同步
                   </h2>
                   <p>
-                    你可以始终以游客身份在本地阅读。当你选择使用 Google
-                    账号登录时，我们仅读取你的基本公开资料（昵称、头像与验证邮箱）以创建阅读身份。登录后，已解析的书籍文本、封面、书架状态、阅读进度、笔记、已完成对话与译文缓存会在你的设备与所部署的
+                    你可以始终以游客身份在本地阅读。使用 Apple 或 Google
+                    登录时，我们会读取服务商提供的昵称、头像和已验证的邮箱，用于识别账号。选择邮箱登录或绑定邮箱时，我们通过
+                    Resend 向该地址发送一次性验证码，并使用邮箱和 IP
+                    地址进行发送频率限制。登录后，已解析的书籍文本、封面、书架状态、阅读进度、笔记、已完成对话与译文缓存会在你的设备与所部署的
                     PostgreSQL 数据库之间同步。游客书库保持独立，除非你主动选择导入。
                   </p>
                 </div>
@@ -151,12 +153,13 @@ export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
                     2. Accounts & Cloud Synchronization
                   </h2>
                   <p>
-                    You may read locally as a guest at any time. If you sign in with Google, we only
-                    use your basic profile information (name, avatar photo, and verified email
-                    address) to maintain your reader identity and sessions. For signed-in accounts,
-                    parsed book text, covers, shelf state, reading positions, notes, completed AI
-                    turns, and translations synchronize across your devices. Your guest library
-                    remains separate unless you explicitly import it.
+                    You may read locally as a guest at any time. When you sign in with Apple or
+                    Google, we use the name, photo and verified email address provided to identify
+                    your account. When you sign in with email or link an address, we use Resend to
+                    deliver a one-time code and use your email and IP address to limit requests. For
+                    signed-in accounts, parsed book text, covers, shelf state, reading positions,
+                    notes, completed AI turns, and translations synchronize across your devices.
+                    Your guest library remains separate unless you explicitly import it.
                   </p>
                 </div>
                 <div>

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { disconnectPush } from '@/components/notifications/web-push';
 import { signOut } from 'next-auth/react';
 import { LoaderCircle } from 'lucide-react';
+import { EmailCodeForm } from './email-code-form';
 import { useIdentity } from './identity-provider';
 import { useLibrary } from '@/components/library/library-provider';
 import { Avatar, LibraryShell, PageHeading } from '@/components/library/library-ui';
@@ -15,15 +16,18 @@ import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/reader/reader-dialogs';
 
 type Session = { id: string; device: string; createdAt: string; expires: string; current: boolean };
-type AccountData = { accounts: { provider: string }[]; sessions: Session[] };
+type AccountData = { accounts: { provider: string; email?: string }[]; sessions: Session[] };
 
 export function AccountPage() {
   const { t, text: localize, locale } = useI18n();
-  const { user, refreshIdentity } = useIdentity();
+  const { user, providers, refreshIdentity } = useIdentity();
   const { notify } = useLibrary();
   const [data, setData] = useState<AccountData | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [binding, setBinding] = useState(false);
+  const emailAccount = data?.accounts.find((account) => account.provider === 'email');
+  const canBind = data && !emailAccount && providers?.includes('email');
   const [confirmation, setConfirmation] = useState<
     'signout' | 'others' | 'delete' | Session | null
   >(null);
@@ -103,7 +107,7 @@ export function AccountPage() {
               {t('已有书籍和笔记保存在本机。登录后，会打开这个账号自己的阅读空间。')}
             </p>
             <Button asChild className="mt-3 rounded-full">
-              <Link href="/login?returnTo=%2Fme%2Faccount">{t('登录 ByPage · 逐页')}</Link>
+              <Link href="/login?returnTo=%2Fme%2Faccount">{t('登录 LIF')}</Link>
             </Button>
             <Link className="mt-5 block text-sm text-muted-foreground" href="/me/profile">
               {t('编辑游客资料')}
@@ -128,13 +132,49 @@ export function AccountPage() {
                 </div>
                 <div>
                   <dt>{t('登录方式')}</dt>
-                  <dd>
+                  <dd className="break-words">
                     {data?.accounts
-                      .map((account) => (account.provider === 'apple' ? 'Apple' : 'Google'))
-                      .join(', ') || t('正在读取…')}
+                      .map(({ provider }) =>
+                        provider === 'email'
+                          ? t('邮箱')
+                          : provider === 'apple'
+                            ? 'Apple'
+                            : 'Google',
+                      )
+                      .join(' · ') || t('正在读取…')}
+                    {emailAccount?.email && emailAccount.email !== user.email && (
+                      <bdi className="mt-1 block break-all text-muted-foreground">
+                        {emailAccount.email}
+                      </bdi>
+                    )}
+                    {canBind && !binding && (
+                      <button
+                        className="ms-3 min-h-9 text-xs text-primary hover:underline"
+                        onClick={() => setBinding(true)}
+                      >
+                        {t('绑定邮箱')}
+                      </button>
+                    )}
                   </dd>
                 </div>
               </dl>
+              {canBind && binding && (
+                <div className="mt-5 border-t pt-5">
+                  <h3 className="mb-3 text-sm font-medium">{t('绑定邮箱')}</h3>
+                  <EmailCodeForm
+                    accountEmail={user.email}
+                    onCancel={() => setBinding(false)}
+                    onComplete={(email) => {
+                      setBinding(false);
+                      setData({
+                        ...data,
+                        accounts: [...data.accounts, { provider: 'email', email }],
+                      });
+                      notify(t('邮箱已绑定。'));
+                    }}
+                  />
+                </div>
+              )}
             </div>
             <section className="settings-form-card mt-4">
               <div className="mb-2 flex items-center justify-between gap-4">

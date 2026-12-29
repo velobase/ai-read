@@ -45,7 +45,7 @@ export function ProfilePage() {
           <Avatar />
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-xl font-semibold">
-              {user ? profile.name : t('登录 ByPage · 逐页')}
+              {user ? profile.name : t('登录 LIF')}
             </h2>
             {user && <p>{user.email}</p>}
           </div>

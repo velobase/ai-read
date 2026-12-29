@@ -32,6 +32,12 @@ Kubernetes Secrets `leafread-runtime` and `leafread-migration` are provisioned o
 
 The shared Cloud SQL instance's existing backup policy is not changed by this application release. It currently has automatic instance backups disabled. Before relying on this deployment as the sole copy of reading data, configure database backups; browser exports remain available. An image rollback does not roll back PostgreSQL or browser data.
 
+### LIF email sign-in
+
+The production key is stored in Secret Manager as `leafread-resend-api-key`. The Web deployment reads `RESEND_API_KEY` and `AUTH_EMAIL_FROM` (`LIF <login@leafread.ai>`) from the `leafread-runtime` Secret in `leafread-prod`. Rotation requires updating the Kubernetes Secret from the chosen Secret Manager version and rolling out the Web deployment. The two stores are independent. Keep raw credentials out of Git and command arguments.
+
+Apply `20261231003000_email_login` to a database initialized from the current baseline before switching web traffic. When email sign-in is configured, readiness checks access to `email_challenge`. The ingress must supply the visitor IP and overwrite client-provided IP headers. Both mobile platforms need a new binary for native code exchange.
+
 ## Prisma baseline
 
 The single `initial` migration defines the application schema for a fresh PostgreSQL database with pgvector. **Do not run `prisma migrate deploy` or the migration image directly against a database with the earlier migration history.** Provision an empty application database for the first deployment. Normal releases can apply subsequent migrations to databases already initialized from this baseline.

@@ -11,7 +11,7 @@ export type ReaderIdentity = {
 
 export type IdentityState = {
   enabled: boolean;
-  providers?: ('google' | 'apple')[];
+  providers?: ('google' | 'apple' | 'email')[];
   user: ReaderIdentity | null;
 };
 
@@ -22,6 +22,7 @@ export function safeReturnPath(value: string | null | undefined) {
     const url = new URL(value, 'https://reader.invalid');
     if (
       url.origin !== 'https://reader.invalid' ||
+      url.pathname.startsWith('//') ||
       url.pathname === '/login' ||
       url.pathname.startsWith('/api/')
     )

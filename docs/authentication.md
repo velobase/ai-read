@@ -1,12 +1,12 @@
 # 账号与身份
 
-[Web 登录](../apps/web/src/lib/server/auth.ts)使用 Auth.js v5 和 Google OAuth，[账号模型](../prisma/schema.prisma)使用 Prisma / PostgreSQL。UI 沿用 AI Read 的阅读、书架、笔记、我结构。未引入 Veloagent 的支付、遥测、邮件登录或管理员权限系统。
+LIF 使用 [Auth.js v5 数据库会话](../apps/web/src/lib/server/auth.ts)和 [Prisma / PostgreSQL](../prisma/schema.prisma)。Google 和 Apple 是主要登录方式。邮箱登录按服务端发信配置启用。
 
 ## 用户体验
 
-- `/login`：Google 登录、明确的失败提示和继续游客阅读入口。OAuth 完成后只允许返回本站相对路径。
+- `/login`：Apple 和 Google 按钮下方显示小号「邮箱登录」文字。点开后输入邮箱，再输入六位验证码。登录成功只允许返回本站相对路径，也可以继续以游客身份阅读。
 - `/me`、`/me/profile`：区分游客与已验证账户；游客资料保存在本机，登录用户的昵称、简介与头像颜色保存到 PostgreSQL。
-- `/me/account`：只读邮箱、稳定账户 UUID、创建时间、Google 登录绑定、当前及其他会话；可以撤销其他会话或退出当前账号。
+- `/me/account`：只读邮箱、稳定账户 UUID、创建时间、登录方式和邮箱绑定、当前及其他会话；可以撤销其他会话或退出当前账号。
 - `/me/data`：明确的本机数据说明和“导入本机游客书库”。先显示书籍和笔记数量，确认后复制，保留游客原件及目标书库的已有版本。
 - 本地阅读无需登录。Web 伴读与翻译沿用原有账号要求。开启[免费 AI](billing-payments.md#移动端-ai) 的 iOS 或 Android 端允许游客每天共享 20 次，登录后不受这 20 次限制。云书库同步仍需登录并单独授权。
 
@@ -29,7 +29,17 @@ npm run db:migrate
 npm run dev
 ```
 
-在仓库根目录执行 `npm ci` 会将 Prisma Client 生成到 `prisma/generated/`。[数据库连接](../prisma/database.ts)从 `prisma/generated/client.ts` 引入客户端。迁移使用 `migrate deploy`，不自动重置数据库。停止容器可用 `docker compose stop postgres`；不要使用 `down -v`，它会删除数据库卷。只要不配置 Google 登录，本机游客模式不依赖数据库。
+在仓库根目录执行 `npm ci` 会将 Prisma Client 生成到 `prisma/generated/`。[数据库连接](../prisma/database.ts)从 `prisma/generated/client.ts` 引入客户端。迁移使用 `migrate deploy`，不自动重置数据库。停止容器可用 `docker compose stop postgres`；不要使用 `down -v`，它会删除数据库卷。本机回环地址未启用认证时可使用游客模式。
+
+## 邮箱验证码
+
+Web 服务使用 `RESEND_API_KEY` 和 `AUTH_EMAIL_FROM` 发送登录邮件。缺少任一项就隐藏邮箱入口。验证码不依赖运营订阅、退订、邮件回调或收信 MX。发信域名须在 Resend 完成发送验证。
+
+- Web 通过 `POST /api/auth/email/send` 提交邮箱和语言，保存响应中的 `challengeId`，再用 `POST /api/auth/email/verify` 提交挑战 ID 和六位数字字符串。成功时写入现有 Auth.js 的 HttpOnly 会话 Cookie。
+- 已登录时从账号设置绑定，使用 `/api/account/email/bind/send` 和 `/api/account/email/bind/verify`。两步必须属于同一有效会话。普通账号只能绑定原邮箱。Apple 隐藏邮箱用户可在重新登录后 15 分钟内向其他地址发起绑定，原资料邮箱和通知地址不变。
+- 手机端使用相同路径，在 `/api/` 后增加 `mobile/v1/`。发码和验码均携带平台。原生模块消费登录响应并保存凭据。绑定使用现有 Bearer 会话。查询 `GET /api/mobile/v1/account/email` 可获得可用性和当前账号已绑定的登录邮箱。
+- [验证逻辑](../apps/web/src/lib/server/email-auth.ts)在 PostgreSQL 中保存带服务端密钥的验证码摘要。有效期 10 分钟，输错 5 次或重发后失效。每个邮箱间隔 60 秒，每小时最多 5 封，每个 IP 每小时最多 30 封。发送失败仍计入配额并废弃验证码。后续发码时清理超过 1 小时的记录。
+- 邮箱统一去除两端空格并转小写。通过验证后，首次使用的新邮箱创建用户和 `email` 身份。老账号须先用原方式登录再主动绑定。既有大小写冲突拒绝自动关联，避免将书库、订单或余额归到另一个用户。验证码消费和身份写入或会话创建在同一事务提交。
 
 ## Google OAuth
 
@@ -52,7 +62,7 @@ Google Cloud 项目：`velobase-ai-read-auth`，客户端名称：`AI Read Local
 - PG 只保存会话令牌的 SHA-256 摘要；会话列表不返回令牌或摘要。OAuth access / refresh / ID tokens 不写数据库。
 - Google 流程校验 PKCE、state 和 nonce；邮箱不允许由资料 API 改写。
 - 撤销会话按服务器确认的用户 ID 过滤，立即阻断其后续 API 调用；浏览器在获得焦点、身份广播和 60 秒刷新时更新身份。
-- `apps/web/src/proxy.ts` 校验 Host，重建可信的 forwarded-host/proto。修改资料、撤销会话等写请求必须具有同源 Origin；只有 Google 的 GET 回调允许跨站导航，仍由 Auth.js 校验 OAuth 防护值。
+- `apps/web/src/proxy.ts` 校验 Host，重建可信的 forwarded-host/proto。修改资料、撤销会话等写请求必须具有同源 Origin；Google GET 与 Apple 表单回调由 Auth.js 校验 OAuth 防护值。
 - `/api/account` 的 PATCH 仅允许昵称、简介、预定义头像颜色；读取和写入都从会话取得用户 ID。客户端不能指定目标用户。
 - 服务端认证日志保留具体错误名称、消息、完整堆栈、cause、数据库错误元数据和上游错误响应；原生认证错误沿用请求的 trace ID。客户端仍返回简洁错误码，不能用它替代服务端异常。除非用户明确要求，不自行加密、脱敏、截断或省略诊断详情；日志沿用已有受控访问机制。
 

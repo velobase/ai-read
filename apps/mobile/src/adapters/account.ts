@@ -148,34 +148,43 @@ async function expireAccount(revision: number, origin: string, sessionId: string
   await nativeAuth.clearSession(origin, sessionId).catch(() => {});
   if (state.revision === clearingRevision) publish({ busy: false });
 }
-export const signInAccount = (provider: 'apple' | 'google' = 'google') => signIn(false, provider);
+type SignInMethod =
+  | { method: 'apple' | 'google' }
+  | { method: 'email'; challengeId: string; code: string }
+  | { method: 'library'; expectedSessionId: string };
+
+export const signInAccount = (provider: 'apple' | 'google' = 'google') =>
+  signIn({ method: provider });
+export const signInEmailAccount = (challengeId: string, code: string) =>
+  signIn({ method: 'email', challengeId, code });
 /** A separate confirmation fences the account shown to the user before granting sync. */
 export const signInLibraryAccount = (expectedSessionId: string) =>
-  signIn(true, 'google', expectedSessionId);
-async function signIn(
-  library: boolean,
-  provider: 'apple' | 'google' = 'google',
-  expectedSessionId?: string,
-) {
+  signIn({ method: 'library', expectedSessionId });
+async function signIn(input: SignInMethod) {
   const origin = state.origin;
   if (!origin || !nativeAuth.available || state.busy || state.loading)
     throw new Error('native_auth_unavailable');
-  if (library && !nativeAuth.libraryAvailable) throw new Error('native_library_auth_unavailable');
-  if (library && (!expectedSessionId || state.session?.sessionId !== expectedSessionId))
-    throw new Error('account_changed');
+  if (input.method === 'email' && state.session) throw new Error('account_changed');
+  if (input.method === 'library') {
+    if (!nativeAuth.libraryAvailable) throw new Error('native_library_auth_unavailable');
+    if (!input.expectedSessionId || state.session?.sessionId !== input.expectedSessionId)
+      throw new Error('account_changed');
+  }
   invalidate({ busy: true, issue: '' });
   const revision = state.revision;
   try {
     const session = await measured('account.signin', async () => {
       const metadata = await serviceHeaders();
       if (revision !== state.revision || state.origin !== origin) throw cancelled();
-      return library
-        ? nativeAuth.signInLibrary(origin, expectedSessionId!, metadata)
-        : nativeAuth.signIn(origin, provider, metadata);
+      if (input.method === 'library')
+        return nativeAuth.signInLibrary(origin, input.expectedSessionId, metadata);
+      if (input.method === 'email')
+        return nativeAuth.signInEmail(origin, input.challengeId, input.code, metadata);
+      return nativeAuth.signIn(origin, input.method, metadata);
     });
     if (revision !== state.revision || state.origin !== origin) throw cancelled();
     if (state.session && state.session.user.id !== session.user.id) releaseNotifications();
-    if (!library) markLogin(session.user.id);
+    if (input.method !== 'library') markLogin(session.user.id);
     detachGuest(session.user.id);
     invalidate({ session, busy: false, verified: true, issue: '' });
   } finally {

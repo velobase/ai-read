@@ -21,6 +21,7 @@ model User {
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
   accounts              Account[]
+  emailChallenges       EmailChallenge[]
   sessions              Session[]
   installations         UserInstallation[]
   preferences           Json                   @default("{}")
@@ -252,7 +253,29 @@ model Account {
   user                             User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([provider, providerAccountId])
+  @@unique([userId], map: "account_one_email_per_user", where: { provider: "email" })
   @@index([userId])
+}
+
+// A null digest marks a retired code. Keep the row for the rolling hourly send quota.
+model EmailChallenge {
+  id        String   @id @db.Uuid
+  email     String
+  ipKey     String   @map("ip_key")
+  digest    String?
+  platform  String
+  sessionId String?  @map("session_id")
+  userId    String?  @map("user_id")
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attempts  Int      @default(0)
+  createdAt DateTime @map("created_at") @db.Timestamptz(6)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@index([email, createdAt])
+  @@index([ipKey, createdAt])
+  @@index([createdAt])
+  @@index([userId])
+  @@map("email_challenge")
 }
 
 // Consumed native sign-in challenges prevent replay across instances. No provider tokens are stored.

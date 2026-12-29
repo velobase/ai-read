@@ -6,6 +6,7 @@ import { useLibrary } from '../library-context';
 import { useLibraryController } from '../library-controller';
 import { useLibrarySyncStatus } from '../adapters/library-sync';
 import { Icon, Sheet } from './ui';
+import { EmailAuth } from './email-auth';
 
 function AccountNotice() {
   const { colors, t } = useApp();
@@ -148,17 +149,28 @@ export function AccountCard({ manage }: { manage?: () => void }) {
       ) : (
         identity
       )}
-      {!user ? (
-        <>
-          <SignInButton provider="apple" />
-          <SignInButton provider="google" />
-          {!accountAvailable() && (
-            <Text style={{ color: colors.muted, lineHeight: 22 }}>{t('accountBuildRequired')}</Text>
-          )}
-        </>
-      ) : null}
+      {account.session ? (
+        <EmailAuth key={account.session.sessionId} session={account.session} />
+      ) : (
+        <SignInOptions />
+      )}
       <AccountNotice />
     </View>
+  );
+}
+
+function SignInOptions() {
+  const { colors, t } = useApp();
+  return (
+    <EmailAuth>
+      <SignInButton provider="apple" />
+      <SignInButton provider="google" />
+      {!accountAvailable() && (
+        <Text style={{ color: colors.muted, lineHeight: 21, fontSize: 13 }}>
+          {t('accountBuildRequired')}
+        </Text>
+      )}
+    </EmailAuth>
   );
 }
 
@@ -185,13 +197,7 @@ export function SignInSheet({
         <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 22 }}>
           {reason || t('accountPurpose')}
         </Text>
-        <SignInButton provider="apple" />
-        <SignInButton provider="google" />
-        {!accountAvailable() && (
-          <Text style={{ color: colors.muted, lineHeight: 21, fontSize: 13 }}>
-            {t('accountBuildRequired')}
-          </Text>
-        )}
+        <SignInOptions />
         <AccountNotice />
       </View>
     </Sheet>

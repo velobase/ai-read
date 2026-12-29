@@ -1,10 +1,12 @@
 # Native account connection
 
-Profile offers Apple and Google sign-in. The same provider identity opens the same account on the web, iOS and Android. On iOS and Android, [free AI](billing-payments.md#移动端-ai) allows guest access when enabled for that platform. The local guest ID has a shared daily allowance of 20 uses. Each question, explanation, chapter translation or story turn counts once, including in-book continuations. Opening a save, background steps and retries of the same action add no uses. Signing in removes this guest limit. Separate approval enables sync of account books, reading progress, notes and bookmarks. Neither action uploads device books automatically.
+Profile shows Apple and Google buttons and a small email sign-in link when enabled. The same provider identity opens the same account on the web, iOS and Android. On iOS and Android, [free AI](billing-payments.md#移动端-ai) allows guest access when enabled for that platform. The local guest ID has a shared daily allowance of 20 uses. Each question, explanation, chapter translation or story turn counts once, including in-book continuations. Opening a save, background steps and retries of the same action add no uses. Signing in removes this guest limit. Separate approval enables sync of account books, reading progress, notes and bookmarks. Neither action uploads device books automatically.
 
 The App starts with the existing device library. The account screen offers explicit library authorization/opening and a return to device storage. Account databases and attachments are scoped by canonical server origin plus stable user ID; the device database is preserved. This is implemented functionality, with real account authorization, sync round trips and multi-account switching still awaiting runtime verification. The [native sync design](native-sync-design.md) details the storage, outbox, recovery and verification boundaries.
 
 ## Platform sign-in
+
+The [email code flow](authentication.md#邮箱验证码) uses the same account and session records. The native module exchanges the code and stores the resulting credential in the iOS Keychain or Android Keystore-backed session store. It grants only `account_ai`. Existing Apple and Google users can enable email sign-in in account settings. Release a new native build for each platform because the authentication module has changed.
 
 iOS uses AuthenticationServices for Apple and the Google Sign-In SDK for Google. The server checks the provider token, audience, nonce, PKCE challenge and Google authorized party before creating a mobile session. The app saves that session in the local, non-synchronizing Keychain.
 

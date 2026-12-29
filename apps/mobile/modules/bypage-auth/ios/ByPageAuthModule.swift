@@ -127,7 +127,8 @@ private struct StoredAuthSession: Codable {
 
   var valid: Bool {
     version == 2 && validToken(token) && user.valid && validIdentity(sessionId)
-      && ["apple", "google"].contains(provider) && !providerSubject.isEmpty && providerSubject.utf8.count <= 255
+      && ["apple", "google", "email"].contains(provider) && !providerSubject.isEmpty && providerSubject.utf8.count <= 255
+      && (provider != "email" || providerSubject == user.id)
       && validPermissions(grantedPermissions)
       && authDate(expiresAt) != nil
   }
@@ -336,6 +337,9 @@ public final class ByPageAuthModule: Module {
     AsyncFunction("signInWithProvider") { (origin: String, provider: String, metadata: [String: String], promise: Promise) in
       self.startSignIn(origin, provider: provider, metadata: metadata, promise: promise)
     }.runOnQueue(.main)
+    AsyncFunction("signInEmail") { (origin: String, challengeId: String, code: String, metadata: [String: String], promise: Promise) in
+      self.signInEmail(origin, challengeId: challengeId, code: code, metadata: metadata, promise: promise)
+    }.runOnQueue(.main)
     AsyncFunction("signInLibrary") { (origin: String, expectedSessionID: String, metadata: [String: String], promise: Promise) in
       self.sessionOperation(origin, expectedSessionID: expectedSessionID, operation: "library", metadata: metadata, promise: promise)
     }.runOnQueue(.main)
@@ -400,8 +404,21 @@ public final class ByPageAuthModule: Module {
     if authenticated && response.status == 401 { return "native_session_expired" }
     let object = try? JSONSerialization.jsonObject(with: response.data) as? [String: Any]
     if let code = object?["error"] as? String,
-       ["account_link_required", "signin_retry", "account_changed"].contains(code) { return code }
+       ["account_link_required", "signin_retry", "account_changed", "invalid_code",
+        "code_expired", "too_many_attempts", "auth_unavailable"].contains(code) { return code }
     return (400...499).contains(response.status) ? "auth_sign_in_failed" : "auth_unavailable"
+  }
+  private func signInEmail(_ input: String, challengeId: String, code: String, metadata: [String: String], promise: Promise) {
+    cancelPending()
+    do {
+      let origin = try originForAuth(input)
+      _ = try AuthKeychain.read(origin)
+      let flow = try AuthFlow(origin: origin, operation: "signin", metadata: metadata, promise: promise)
+      flow.provider = "email"
+      begin(flow, seconds: 30)
+      exchangeToken(flow, path: "/api/mobile/v1/auth/email/verify",
+                    payload: ["challengeId": challengeId, "code": code, "platform": "ios"])
+    } catch { let reason = (error as NSError).localizedDescription; promise.reject(reason, reason) }
   }
   private func startSignIn(_ input: String, provider: String, metadata: [String: String], promise: Promise) {
     // A new user action fences any pending background renewal before credentials can change.
@@ -487,13 +504,16 @@ public final class ByPageAuthModule: Module {
     }
   }
   private func exchangeProvider(_ flow: AuthFlow, challenge: NativeChallenge, body: [String: String]) {
+    var payload = body
+    payload["provider"] = flow.provider
+    payload["challenge"] = challenge.challenge
+    payload["code_verifier"] = flow.verifier
+    exchangeToken(flow, path: "/api/mobile/v1/auth/native/token", payload: payload)
+  }
+  private func exchangeToken(_ flow: AuthFlow, path: String, payload: [String: String]) {
     guard pending?.id == flow.id else { return }
     do {
-      var payload = body
-      payload["provider"] = flow.provider
-      payload["challenge"] = challenge.challenge
-      payload["code_verifier"] = flow.verifier
-      var request = authRequest(flow.origin, path: "/api/mobile/v1/auth/native/token", method: "POST", metadata: flow.metadata)
+      var request = authRequest(flow.origin, path: path, method: "POST", metadata: flow.metadata)
       request.httpBody = try JSONSerialization.data(withJSONObject: payload)
       let task = AuthHTTPTask(request: request) { [weak self] result in self?.receivedToken(flow.id, result: result) }
       flow.exchange = task
@@ -557,6 +577,8 @@ public final class ByPageAuthModule: Module {
           fail(id, "account_changed"); return
         }
       }
+      // Email has no external provider subject. Keep its stable account ID across renewals.
+      if flow.provider == "email", flow.original == nil { flow.providerSubject = exchange.user.id }
       guard let provider = flow.provider, let subject = flow.providerSubject else {
         fail(id, "invalid_auth_response"); return
       }
