@@ -1,6 +1,6 @@
 'use client';
 
-import { apiFetch } from '@/lib/api-fetch';
+import { apiFetch, resetApiSession } from '@/lib/api-fetch';
 import { useI18n } from '@/lib/i18n/provider';
 
 import {
@@ -39,6 +39,7 @@ export function IdentityProvider({ children }: { children: ReactNode }) {
       const id = next.user?.id ?? null;
       if (currentId.current !== undefined && currentId.current !== id) {
         // Unmount immediately. Reload aborts requests and clears in-memory API keys.
+        resetApiSession();
         setState(null);
         window.location.reload();
         return;
@@ -57,9 +58,15 @@ export function IdentityProvider({ children }: { children: ReactNode }) {
     const visible = () => {
       if (document.visibilityState === 'visible') void refreshIdentity();
     };
+    const restored = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      resetApiSession();
+      void refreshIdentity();
+    };
     const changed = (event: StorageEvent) => {
       if (event.key === 'ai-read-identity-change') void refreshIdentity();
     };
+    window.addEventListener('pageshow', restored);
     window.addEventListener('focus', visible);
     window.addEventListener('ai-read-identity-refresh', visible);
     window.addEventListener('storage', changed);
@@ -73,6 +80,7 @@ export function IdentityProvider({ children }: { children: ReactNode }) {
     return () => {
       requestId.current++;
       clearInterval(interval);
+      window.removeEventListener('pageshow', restored);
       window.removeEventListener('focus', visible);
       window.removeEventListener('ai-read-identity-refresh', visible);
       window.removeEventListener('storage', changed);

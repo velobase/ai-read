@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { serviceFetch } from './service-fetch';
+import { rotateRequestSession, serviceFetch, serviceHeaders } from './service-fetch';
 import * as nativeAuth from '../../modules/bypage-auth';
 import { measured } from './diagnostics';
 import { detachGuest } from './billing-identity';
@@ -34,6 +34,13 @@ let state: AccountState = {
 const listeners = new Set<() => void>();
 const requests = new Set<AbortController>();
 function publish(patch: Partial<AccountState>) {
+  // Restoring a cached identity at launch and renewing the same account keep this session.
+  if (
+    !state.loading &&
+    patch.session !== undefined &&
+    patch.session?.user.id !== state.session?.user.id
+  )
+    rotateRequestSession();
   state = { ...state, ...patch };
   for (const listener of listeners) listener();
 }
@@ -159,11 +166,13 @@ async function signIn(
   invalidate({ busy: true, issue: '' });
   const revision = state.revision;
   try {
-    const session = await measured('account.signin', () =>
-      library
-        ? nativeAuth.signInLibrary(origin, expectedSessionId!)
-        : nativeAuth.signIn(origin, provider),
-    );
+    const session = await measured('account.signin', async () => {
+      const metadata = await serviceHeaders();
+      if (revision !== state.revision || state.origin !== origin) throw cancelled();
+      return library
+        ? nativeAuth.signInLibrary(origin, expectedSessionId!, metadata)
+        : nativeAuth.signIn(origin, provider, metadata);
+    });
     if (revision !== state.revision || state.origin !== origin) throw cancelled();
     if (state.session && state.session.user.id !== session.user.id) releaseNotifications();
     if (!library) markLogin(session.user.id);
@@ -176,12 +185,15 @@ async function signIn(
 export async function signOutAccount() {
   const origin = state.origin;
   if (state.busy) return undefined;
+  const metadata = serviceHeaders();
   void nativeAuth.cancelSignIn();
   invalidate({ session: null, busy: true, verified: false, issue: '' });
   releaseNotifications();
   const revision = state.revision;
   try {
-    const result = await measured('account.signout', () => nativeAuth.logout(origin));
+    const result = await measured('account.signout', async () =>
+      nativeAuth.logout(origin, await metadata),
+    );
     return state.revision === revision ? result.revoked : undefined;
   } finally {
     if (state.revision === revision) publish({ busy: false });
@@ -196,7 +208,9 @@ export async function refreshAccount() {
   const scope = requestScope(state.origin, undefined, 35000);
   try {
     const current = state.session!;
-    const session = await nativeAuth.renewSession(state.origin, current.sessionId);
+    const metadata = await serviceHeaders();
+    scope.assertCurrent();
+    const session = await nativeAuth.renewSession(state.origin, current.sessionId, metadata);
     scope.assertCurrent();
     if (
       session.sessionId !== current.sessionId ||

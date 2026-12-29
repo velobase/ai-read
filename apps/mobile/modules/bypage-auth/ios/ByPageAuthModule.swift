@@ -296,6 +296,7 @@ private final class AuthFlow {
   let state: String
   let verifier: String
   let operation: String
+  let metadata: [String: String]
   let promise: Promise
   let original: StoredAuthSession?
   var provider: String?
@@ -304,9 +305,10 @@ private final class AuthFlow {
   var appleController: ASAuthorizationController?
   var exchange: AuthHTTPTask?
   var timeout: DispatchWorkItem?
-  init(origin: String, operation: String, promise: Promise, original: StoredAuthSession? = nil) throws {
+  init(origin: String, operation: String, metadata: [String: String], promise: Promise, original: StoredAuthSession? = nil) throws {
     self.origin = origin
     self.operation = operation
+    self.metadata = metadata
     self.promise = promise
     self.original = original
     self.state = try randomSecret()
@@ -330,14 +332,15 @@ public final class ByPageAuthModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("ByPageAuth")
-    AsyncFunction("signInWithProvider") { (origin: String, provider: String, promise: Promise) in
-      self.startSignIn(origin, provider: provider, promise: promise)
+    AsyncFunction("requestIdentity") { RequestIdentity.read() }.runOnQueue(.main)
+    AsyncFunction("signInWithProvider") { (origin: String, provider: String, metadata: [String: String], promise: Promise) in
+      self.startSignIn(origin, provider: provider, metadata: metadata, promise: promise)
     }.runOnQueue(.main)
-    AsyncFunction("signInLibrary") { (origin: String, expectedSessionID: String, promise: Promise) in
-      self.sessionOperation(origin, expectedSessionID: expectedSessionID, operation: "library", promise: promise)
+    AsyncFunction("signInLibrary") { (origin: String, expectedSessionID: String, metadata: [String: String], promise: Promise) in
+      self.sessionOperation(origin, expectedSessionID: expectedSessionID, operation: "library", metadata: metadata, promise: promise)
     }.runOnQueue(.main)
-    AsyncFunction("renewSession") { (origin: String, expectedSessionID: String, promise: Promise) in
-      self.sessionOperation(origin, expectedSessionID: expectedSessionID, operation: "refresh", promise: promise)
+    AsyncFunction("renewSession") { (origin: String, expectedSessionID: String, metadata: [String: String], promise: Promise) in
+      self.sessionOperation(origin, expectedSessionID: expectedSessionID, operation: "refresh", metadata: metadata, promise: promise)
     }.runOnQueue(.main)
     AsyncFunction("readSession") { (origin: String) -> [String: Any]? in
       // Restore the LeafRead session directly; provider cookies are never needed to reopen the app.
@@ -358,7 +361,9 @@ public final class ByPageAuthModule: Module {
       try AuthKeychain.remove(origin)
       GIDSignIn.sharedInstance.signOut()
     }.runOnQueue(.main)
-    AsyncFunction("logout") { (origin: String, promise: Promise) in self.signOut(origin, promise: promise) }.runOnQueue(.main)
+    AsyncFunction("logout") { (origin: String, metadata: [String: String], promise: Promise) in
+      self.signOut(origin, metadata: metadata, promise: promise)
+    }.runOnQueue(.main)
     OnDestroy {
       let cleanup = {
         self.cancelPending()
@@ -398,7 +403,7 @@ public final class ByPageAuthModule: Module {
        ["account_link_required", "signin_retry", "account_changed"].contains(code) { return code }
     return (400...499).contains(response.status) ? "auth_sign_in_failed" : "auth_unavailable"
   }
-  private func startSignIn(_ input: String, provider: String, promise: Promise) {
+  private func startSignIn(_ input: String, provider: String, metadata: [String: String], promise: Promise) {
     // A new user action fences any pending background renewal before credentials can change.
     cancelPending()
     do {
@@ -409,10 +414,10 @@ public final class ByPageAuthModule: Module {
             let window = controller.view.window, window.windowScene?.activationState == .foregroundActive else {
         throw authFailure("auth_presentation_unavailable")
       }
-      let flow = try AuthFlow(origin: origin, operation: "signin", promise: promise)
+      let flow = try AuthFlow(origin: origin, operation: "signin", metadata: metadata, promise: promise)
       flow.provider = provider
       begin(flow, seconds: 300)
-      var request = authRequest(origin, path: "/api/mobile/v1/auth/native/challenge", method: "POST")
+      var request = authRequest(origin, path: "/api/mobile/v1/auth/native/challenge", method: "POST", metadata: flow.metadata)
       request.httpBody = try JSONSerialization.data(withJSONObject: ["provider": provider,
         "code_challenge": base64URL(Data(SHA256.hash(data: Data(flow.verifier.utf8))))])
       let task = AuthHTTPTask(request: request) { [weak self] result in
@@ -488,21 +493,21 @@ public final class ByPageAuthModule: Module {
       payload["provider"] = flow.provider
       payload["challenge"] = challenge.challenge
       payload["code_verifier"] = flow.verifier
-      var request = authRequest(flow.origin, path: "/api/mobile/v1/auth/native/token", method: "POST")
+      var request = authRequest(flow.origin, path: "/api/mobile/v1/auth/native/token", method: "POST", metadata: flow.metadata)
       request.httpBody = try JSONSerialization.data(withJSONObject: payload)
       let task = AuthHTTPTask(request: request) { [weak self] result in self?.receivedToken(flow.id, result: result) }
       flow.exchange = task
       task.start()
     } catch { fail(flow.id, "auth_sign_in_failed") }
   }
-  private func sessionOperation(_ input: String, expectedSessionID: String, operation: String, promise: Promise) {
+  private func sessionOperation(_ input: String, expectedSessionID: String, operation: String, metadata: [String: String], promise: Promise) {
     do {
       guard pending == nil else { throw authFailure("auth_busy") }
       let origin = try originForAuth(input)
       guard let stored = try AuthKeychain.read(origin), stored.sessionId == expectedSessionID else {
         throw authFailure("native_session_expired")
       }
-      let flow = try AuthFlow(origin: origin, operation: operation, promise: promise, original: stored)
+      let flow = try AuthFlow(origin: origin, operation: operation, metadata: metadata, promise: promise, original: stored)
       begin(flow, seconds: 30)
       if operation == "refresh", stored.provider == "apple" {
         let subject = stored.providerSubject
@@ -521,7 +526,7 @@ public final class ByPageAuthModule: Module {
   private func sendSessionOperation(_ flow: AuthFlow) {
     guard pending?.id == flow.id, let stored = flow.original else { return }
     do {
-      var request = authRequest(flow.origin, path: "/api/mobile/v1/auth/native/" + flow.operation, method: "POST")
+      var request = authRequest(flow.origin, path: "/api/mobile/v1/auth/native/" + flow.operation, method: "POST", metadata: flow.metadata)
       request.setValue("Bearer \(stored.token)", forHTTPHeaderField: "Authorization")
       request.httpBody = try JSONSerialization.data(withJSONObject: flow.operation == "library"
         ? ["confirmation": stored.user.id, "permission": "library_sync"] : [:])
@@ -565,8 +570,9 @@ public final class ByPageAuthModule: Module {
       flow.promise.resolve(session.publicData)
     } catch { fail(id, "auth_storage_unavailable") }
   }
-  private func authRequest(_ origin: String, path: String, method: String) -> URLRequest {
+  private func authRequest(_ origin: String, path: String, method: String, metadata: [String: String]) -> URLRequest {
     var request = URLRequest(url: URL(string: origin + path)!)
+    RequestIdentity.apply(metadata, to: &request)
     request.httpMethod = method
     request.timeoutInterval = 15
     request.httpShouldHandleCookies = false
@@ -575,7 +581,7 @@ public final class ByPageAuthModule: Module {
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     return request
   }
-  private func signOut(_ input: String, promise: Promise) {
+  private func signOut(_ input: String, metadata: [String: String], promise: Promise) {
     do {
       let origin = try originForAuth(input)
       if pending?.origin == origin { cancelPending() }
@@ -583,7 +589,7 @@ public final class ByPageAuthModule: Module {
       try AuthKeychain.remove(origin)
       GIDSignIn.sharedInstance.signOut()
       guard let stored else { promise.resolve(["revoked": true]); return }
-      var request = authRequest(origin, path: "/api/mobile/v1/auth/native/session", method: "DELETE")
+      var request = authRequest(origin, path: "/api/mobile/v1/auth/native/session", method: "DELETE", metadata: metadata)
       request.setValue("Bearer \(stored.token)", forHTTPHeaderField: "Authorization")
       let id = UUID()
       let task = AuthHTTPTask(request: request) { [weak self] result in

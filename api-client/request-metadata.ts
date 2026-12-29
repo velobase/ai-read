@@ -9,6 +9,8 @@ export type ClientMetadata = {
   locale?: string;
   channel?: string;
   environment?: string;
+  deviceId?: string;
+  installationId?: string;
   sessionId?: string;
   requestId?: string;
 };
@@ -28,6 +30,16 @@ export const clientFields = {
   locale: ['X-Bypage-Locale', 'app.locale', /^[a-z]{2,8}(?:-[a-z0-9]{1,8}){0,6}$/i],
   channel: ['X-Bypage-Channel', 'app.channel', token],
   environment: ['X-Bypage-Environment', 'app.environment', token],
+  deviceId: [
+    'X-Bypage-Device-Id',
+    'leafread.device.id',
+    /^(?:[0-9a-f]{1,16}|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i,
+  ],
+  installationId: [
+    'X-Bypage-Installation-Id',
+    'app.installation.id',
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+  ],
   sessionId: ['X-Bypage-Session-Id', 'session.id', uuid],
   // Ingress may replace X-Request-Id. Keep this UUID separate from the server trace ID.
   requestId: ['X-Bypage-Request-Id', 'app.request.id', uuid],

@@ -94,8 +94,9 @@ export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
                     中，不发送到手机或浏览器。翻译批次的请求与响应、完整异常及上游错误响应保存在受访问控制保护的服务端日志中，用于排障。
                   </p>
                   <p className="mt-2">
-                    在互动小说中，你的选择和输入会发送给 AI 模型服务，故事进展和分支会在服务器上自动保存。
-                    确认 AI 续写后，我们会将书名、章节信息、从本章开头到所选段落的原文及你的要求发送给模型服务。
+                    在互动小说中，你的选择和输入会发送给 AI
+                    模型服务，故事进展和分支会在服务器上自动保存。 确认 AI
+                    续写后，我们会将书名、章节信息、从本章开头到所选段落的原文及你的要求发送给模型服务。
                     服务器会保存这些内容、阅读位置标识、生成的文字和分支，以便你继续创作。续写不会修改原书。
                   </p>
                 </div>
@@ -113,13 +114,16 @@ export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
                   <p className="mt-2">
                     使用在线功能时，服务器会记录 API
                     请求类别、状态和耗时。根据客户端提供的信息，还可能记录平台、应用版本、构建号、更新标识、系统版本、设备型号、语言及随机生成的会话和请求标识。
+                    每次安装会生成独立的随机标识，网页端保存在本站浏览器存储中。App 还会在可用时发送
+                    iOS 供应商标识（IDFV）或 Android
+                    ID。登录后，服务器会把经验证的账号标识与安装实例关联，记录登录、退出和最近活跃时间，用于排障和分析服务性能。
                     Cloudflare 根据 IP
                     地址估算位置，服务器可能记录所在洲、国家或地区、区域名称及代码、城市、都会区代码、邮编、时区和大致经纬度。
                     此过程不使用 GPS，也不需要定位权限。
                   </p>
                   <p className="mt-2">
-                    我们通过服务端日志和请求链路排查故障、分析性能。这些数据由 Google
-                    Cloud 托管，并受访问权限控制。
+                    我们通过服务端日志和请求链路排查故障、分析性能。这些数据由 Google Cloud
+                    托管，并受访问权限控制。
                     排障日志保留完整异常、原因链和上游错误响应。这些运维记录独立于可选统计。
                   </p>
                   <p className="mt-2">
@@ -178,10 +182,10 @@ export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
                   </p>
                   <p className="mt-2">
                     In interactive fiction, we send your choices and input to the AI service and
-                    automatically save your progress and story branches on the server.
-                    When you confirm an AI continuation, we send the book title, chapter details,
-                    original text from the start of the chapter through the chosen paragraph and
-                    your instructions to the model service. The server saves this material, source
+                    automatically save your progress and story branches on the server. When you
+                    confirm an AI continuation, we send the book title, chapter details, original
+                    text from the start of the chapter through the chosen paragraph and your
+                    instructions to the model service. The server saves this material, source
                     location identifiers, generated text and branches so you can continue later.
                     Your original book stays unchanged.
                   </p>
@@ -203,14 +207,18 @@ export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
                     When you use online features, the server records the API request category,
                     status and duration. It may also record the platform, app version, build number,
                     update ID, OS version, device model, language and randomly generated session and
-                    request IDs. Cloudflare estimates your location from your IP address. The server
-                    may record the continent, country or territory, region and region code, city,
-                    metro code, postal code, time zone and approximate latitude and longitude. This
-                    does not use GPS or require location permission.
+                    request IDs. Each installation gets a random ID, stored in site storage on the
+                    web. When available, the app also sends the iOS identifier for vendor (IDFV) or
+                    Android ID. After sign-in, the server links the verified account ID to the
+                    installation and records sign-in, sign-out and last activity times for
+                    troubleshooting and performance analysis. Cloudflare estimates your location
+                    from your IP address. The server may record the continent, country or territory,
+                    region and region code, city, metro code, postal code, time zone and approximate
+                    latitude and longitude. This does not use GPS or require location permission.
                   </p>
                   <p className="mt-2">
-                    We use access-controlled server logs and request traces hosted on Google
-                    Cloud to troubleshoot problems and analyze performance. Logs retain complete
+                    We use access-controlled server logs and request traces hosted on Google Cloud
+                    to troubleshoot problems and analyze performance. Logs retain complete
                     exceptions, cause chains and upstream error responses. These operational records
                     are separate from optional analytics.
                   </p>

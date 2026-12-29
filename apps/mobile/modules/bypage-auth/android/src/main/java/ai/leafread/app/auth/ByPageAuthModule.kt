@@ -20,6 +20,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
+private typealias Metadata = Map<String, String>
 private const val AUTH = "$ORIGIN/api/mobile/v1/auth/"
 private val json = "application/json".toMediaType()
 private val storageLock = Mutex()
@@ -40,7 +41,12 @@ class ByPageAuthModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("ByPageAuth")
 
-    AsyncFunction("signInWithProvider") Coroutine { origin: String, provider: String ->
+    AsyncFunction("requestIdentity") Coroutine { ->
+      val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      withContext(Dispatchers.IO) { RequestIdentity.read(context) }
+    }
+
+    AsyncFunction("signInWithProvider") Coroutine { origin: String, provider: String, metadata: Metadata ->
       checkOrigin(origin)
       val attempt = generation.get()
       val activity = appContext.throwingActivity
@@ -50,7 +56,7 @@ class ByPageAuthModule : Module() {
         val body = flow.start(activity)
         withContext(Dispatchers.IO) {
           check(attempt == generation.get()) { "auth_cancelled" }
-          val session = request("android/token", body)
+          val session = request("android/token", body, metadata)
           require(session.permissions == listOf("account_ai")) { "invalid_auth_permissions" }
           storageLock.withLock {
             ensureActive()
@@ -64,11 +70,11 @@ class ByPageAuthModule : Module() {
       }
     }
 
-    AsyncFunction("signInLibrary") Coroutine { origin: String, expected: String ->
-      updateSession(origin, expected, library = true)
+    AsyncFunction("signInLibrary") Coroutine { origin: String, expected: String, metadata: Metadata ->
+      updateSession(origin, expected, metadata, library = true)
     }
-    AsyncFunction("renewSession") Coroutine { origin: String, expected: String ->
-      updateSession(origin, expected, library = false)
+    AsyncFunction("renewSession") Coroutine { origin: String, expected: String, metadata: Metadata ->
+      updateSession(origin, expected, metadata, library = false)
     }
     AsyncFunction("readSession") Coroutine { origin: String ->
       checkOrigin(origin)
@@ -94,12 +100,12 @@ class ByPageAuthModule : Module() {
         }
       }
     }
-    AsyncFunction("logout") Coroutine { origin: String ->
+    AsyncFunction("logout") Coroutine { origin: String, metadata: Metadata ->
       checkOrigin(origin)
       cancel()
       withContext(Dispatchers.IO) {
         val current = storageLock.withLock { store.read().also { store.clear() } }
-        mapOf("revoked" to (current == null || revoke(current)))
+        mapOf("revoked" to (current == null || revoke(current, metadata)))
       }
     }
 
@@ -117,14 +123,17 @@ class ByPageAuthModule : Module() {
     require(origin == ORIGIN) { "unsupported_service_origin" }
   }
 
-  private fun endpoint(path: String, current: Session?) = Request.Builder()
+  private fun endpoint(path: String, current: Session?, metadata: Metadata) = Request.Builder()
     .url(AUTH + path)
     .header("Accept", "application/json")
     .header("Origin", ORIGIN)
-    .apply { if (current != null) header("Authorization", "Bearer ${current.token}") }
+    .apply {
+      RequestIdentity.attach(this, metadata)
+      if (current != null) header("Authorization", "Bearer ${current.token}")
+    }
 
-  private fun request(path: String, body: JSONObject, current: Session? = null): Session {
-    val request = endpoint(path, current).post(body.toString().toRequestBody(json)).build()
+  private fun request(path: String, body: JSONObject, metadata: Metadata, current: Session? = null): Session {
+    val request = endpoint(path, current, metadata).post(body.toString().toRequestBody(json)).build()
     return http.newCall(request).execute().use { response ->
       if (response.code == 401 && current != null) error("native_session_expired")
       check(response.code == 200) { "auth_exchange_failed_${response.code}" }
@@ -137,7 +146,7 @@ class ByPageAuthModule : Module() {
     }
   }
 
-  private suspend fun updateSession(origin: String, expected: String, library: Boolean) =
+  private suspend fun updateSession(origin: String, expected: String, metadata: Metadata, library: Boolean) =
     withContext(Dispatchers.IO) {
       checkOrigin(origin)
       val attempt = generation.get()
@@ -145,7 +154,7 @@ class ByPageAuthModule : Module() {
       check(current.id == expected) { "account_changed" }
       val body = JSONObject()
       if (library) body.put("permission", "library_sync").put("confirmation", current.userId)
-      val session = request(if (library) "native/library" else "native/refresh", body, current)
+      val session = request(if (library) "native/library" else "native/refresh", body, metadata, current)
       val permissions = if (library) setOf("account_ai", "library_sync") else current.permissions.toSet()
       require(session.permissions.toSet() == permissions) { "invalid_auth_permissions" }
       require(session.id == expected && session.userId == current.userId &&
@@ -160,8 +169,8 @@ class ByPageAuthModule : Module() {
       session.publicData()
     }
 
-  private fun revoke(current: Session): Boolean {
-    val request = endpoint("native/session", current).delete().build()
+  private fun revoke(current: Session, metadata: Metadata): Boolean {
+    val request = endpoint("native/session", current, metadata).delete().build()
     return try {
       http.newCall(request).execute().use { it.isSuccessful || it.code == 401 }
     } catch (cause: IOException) {
