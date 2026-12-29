@@ -141,6 +141,14 @@ export async function tasks(tx: Tx, p: Locked, c: BillingConfig, claim = '', ena
 export async function mergeGuest(tx: Tx, from: Locked, to: Locked) {
   if (!from.id.startsWith('guest:') || to.id.startsWith('guest:'))
     throw new BillingError('invalid_guest', '无效的账号', 403);
+  // A shared store account must never take ownership of a device's guest purchases.
+  if (
+    await tx.account.findFirst({
+      where: { userId: to.id, type: 'store-review' },
+      select: { id: true },
+    })
+  )
+    throw new BillingError('invalid_guest', '请使用个人账号合并游客订单', 403);
   const [blocked] =
     (await tx.$queryRaw`SELECT 1 FROM billing_hold WHERE wallet=${from.id} AND state='open' LIMIT 1`) as unknown[];
   if (blocked) throw new BillingError('guest_busy', '请在当前任务完成后合并', 409);

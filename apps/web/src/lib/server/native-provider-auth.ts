@@ -4,7 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify, SignJWT, type JWTPayload } from 'jose';
 import { database } from '@/prisma/database';
 import { hashSession } from './auth';
-import { emailOwners, lockEmail, normalizeEmail } from './email-identity';
+import { emailOwners, lockEmail, normalizeEmail, reviewSecretName } from './email-identity';
 import { nativeAuthConfigured } from './auth-config';
 import {
   appleClientSecret,
@@ -223,7 +223,7 @@ export async function nativeProviderSignIn(request: Request, body: Record<string
         const email = normalizeEmail(verifiedEmail(identity));
         await lockEmail(tx, email);
         // Never attach an unrelated provider solely because its email happens to match.
-        if ((await emailOwners(tx, email)).length)
+        if (reviewSecretName(email) || (await emailOwners(tx, email)).length)
           throw new MobileAuthError('account_link_required', 409);
         const rawName = provider === 'apple' ? body.name : identity.name;
         const name =

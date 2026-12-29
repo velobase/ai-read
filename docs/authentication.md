@@ -41,6 +41,16 @@ Web 服务使用 `RESEND_API_KEY` 和 `AUTH_EMAIL_FROM` 发送登录邮件。缺
 - [验证逻辑](../apps/web/src/lib/server/email-auth.ts)在 PostgreSQL 中保存带服务端密钥的验证码摘要。有效期 10 分钟，输错 5 次或重发后失效。每个邮箱间隔 60 秒，每小时最多 5 封，每个 IP 每小时最多 30 封。发送失败仍计入配额并废弃验证码。后续发码时清理超过 1 小时的记录。
 - 邮箱统一去除两端空格并转小写。通过验证后，首次使用的新邮箱创建用户和 `email` 身份。老账号须先用原方式登录再主动绑定。既有大小写冲突拒绝自动关联，避免将书库、订单或余额归到另一个用户。验证码消费和身份写入或会话创建在同一事务提交。
 
+### 商店审核账号
+
+Apple 和 Google Play 各用一个独立的审核账号。审核人员选择邮箱登录，输入分配的邮箱，点击发送验证码，再输入对应的六位固定码。服务端不会给审核邮箱发信。审核人员无需登录个人 Apple 或 Google 账号。
+
+- 仅为预留的两个地址启用。服务端在申请和验证时都核对预置的用户 ID、邮箱、唯一的 `store-review` 邮箱身份和非管理员状态。缺少凭据、账号被删除或身份不一致时拒绝登录。预留地址不能注册、绑定或改用普通验证码。
+- 每次申请生成独立的单次挑战，10 分钟有效，输错 5 次作废。每个审核账号一小时内的挑战合计最多输错 10 次，每个 IP 仍限每小时 30 次申请。多台设备可以同时申请。
+- 初次开通时为每个账号生成独立的 UUIDv4 和随机六位码。将 `用户 UUID:六位码` 分别保存到 GCP Secret Manager 的 `lif-apple-review` 和 `lif-google-review`。通过 `leafread-runtime` 注入 `LIF_APPLE_REVIEW` 和 `LIF_GOOGLE_REVIEW`。只向对应商店提供本店凭据。
+- 在可访问目标数据库的 Web 容器中通过标准输入执行 `node --input-type=module - "$APPLE_USER_ID" "$GOOGLE_USER_ID" < scripts/provision-review-accounts.mjs`。参数仅传 UUID，单独开通一方时在另一方位置传 `-`。脚本在事务中拒绝覆盖已有身份，按开通时的计费项目授予不可售、不续费、零积分的审核会员，并记录授权。审核账号不能合并游客订单。
+- 轮换时保留用户 UUID，更新该商店的 Secret 版本和运行时配置，然后滚动更新 Web 实例。停用时移除该项运行时配置并滚动更新。已有会话按原有效期存续，需要立即退出时同时撤销该账号的会话。
+
 ## Google OAuth
 
 配置 `AUTH_ENABLED=true`、`AUTH_SECRET`、`AUTH_GOOGLE_ID`、`AUTH_GOOGLE_SECRET`、`DATABASE_URL` 和 `APP_ORIGIN`。启用认证但配置缺失时拒绝访问，不会回退成可匿名调用的 AI 网关。带公网 `APP_ORIGIN` 的实例也要求认证完整。

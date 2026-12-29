@@ -6,7 +6,7 @@ import { database } from '@/prisma/database';
 import type { Prisma } from '@/prisma/generated/client';
 import { hashSession, webDevice } from './auth';
 import { sessionSeconds } from './auth-config';
-import { emailOwners, lockEmail, normalizeEmail } from './email-identity';
+import { emailOwners, lockEmail, normalizeEmail, reviewSecretName } from './email-identity';
 import { sendEmailCode } from './email-message';
 import { mobileSessionDevice } from './mobile-auth';
 import { logException } from '@/logger';
@@ -35,10 +35,45 @@ const hour = 3600000;
 const lifetime = 600000;
 const cooldown = 60;
 const maxAttempts = 5;
+const reviewAttemptsPerHour = 10;
 const address = z.email().max(254);
 
 function digest(value: string) {
   return createHmac('sha256', process.env.AUTH_SECRET!).update(value).digest('hex');
+}
+
+function challengeDigest(id: string, code: string, review: boolean) {
+  return digest(`${review ? 'review' : 'email'}-code:${id}:${code}`);
+}
+
+// Only an explicitly provisioned, single-identity review account can use a fixed code.
+// The email lock serializes the failure budget across requests, devices and pods.
+async function reviewCode(tx: Tx, email: string, userId: string | null) {
+  const key = reviewSecretName(email);
+  if (!key) return null;
+  const [id, code, extra] = (process.env[key] ?? '').split(':');
+  if (!z.uuidv4().safeParse(id).success || !/^\d{6}$/.test(code) || extra !== undefined)
+    throw new EmailAuthError('auth_unavailable', 503);
+  if (id !== userId) throw new EmailAuthError('account_changed', 409);
+  const user = await tx.user.findFirst({
+    where: { id, email, isAdmin: false, emailVerified: { not: null } },
+    select: { accounts: { select: { type: true, provider: true, providerAccountId: true } } },
+  });
+  const account = user?.accounts[0];
+  if (
+    user?.accounts.length !== 1 ||
+    account?.type !== 'store-review' ||
+    account.provider !== 'email' ||
+    account.providerAccountId !== email
+  )
+    throw new EmailAuthError('account_changed', 409);
+  const failures = await tx.emailChallenge.aggregate({
+    where: { email, createdAt: { gt: new Date(Date.now() - hour) } },
+    _sum: { attempts: true },
+  });
+  if ((failures._sum.attempts ?? 0) >= reviewAttemptsPerHour)
+    throw new EmailAuthError('too_many_attempts', 429);
+  return code;
 }
 
 function ipKey(request: Request) {
@@ -52,6 +87,7 @@ function ipKey(request: Request) {
 }
 
 async function checkBinding(tx: Tx, identity: Binding, email: string, requested = new Date()) {
+  if (reviewSecretName(email)) throw new EmailAuthError('invalid_email');
   const session = await tx.session.findFirst({
     where: { id: identity.sessionId, userId: identity.userId, expires: { gt: new Date() } },
     select: {
@@ -75,12 +111,14 @@ async function checkBinding(tx: Tx, identity: Binding, email: string, requested 
 
 async function reserveSend(tx: Tx, email: string, ip: string, now: Date) {
   const createdAt = { gt: new Date(now.getTime() - hour) };
-  const recent = await tx.emailChallenge.findMany({
-    where: { email, createdAt },
-    select: { createdAt: true },
-    orderBy: { createdAt: 'desc' },
-    take: 5,
-  });
+  const recent = reviewSecretName(email)
+    ? []
+    : await tx.emailChallenge.findMany({
+        where: { email, createdAt },
+        select: { createdAt: true },
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+      });
   const fromIp = await tx.emailChallenge.findMany({
     where: { ipKey: ip, createdAt },
     select: { createdAt: true },
@@ -110,9 +148,8 @@ export async function requestEmailCode(
   const email = parsed.data;
   const ip = ipKey(request);
   const challengeId = randomUUID();
-  const code = String(randomInt(1_000_000)).padStart(6, '0');
   const { binding, platform } = ctx;
-  await database.$transaction(async (tx) => {
+  const deliveryCode = await database.$transaction(async (tx) => {
     // Serialize quota checks across pods. No network calls while either lock is held.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'email-ip:' + ip}, 0))`;
     await lockEmail(tx, email);
@@ -120,10 +157,14 @@ export async function requestEmailCode(
     const createdAt = new Date();
     await reserveSend(tx, email, ip, createdAt);
     const owners = await emailOwners(tx, email);
-    await tx.emailChallenge.updateMany({
-      where: { email, digest: { not: null } },
-      data: { digest: null },
-    });
+    const fixed = await reviewCode(tx, email, owners.length === 1 ? owners[0].id : null);
+    const code = fixed ?? String(randomInt(1_000_000)).padStart(6, '0');
+    // Reviewers may use the same store account concurrently on different devices.
+    if (!fixed)
+      await tx.emailChallenge.updateMany({
+        where: { email, digest: { not: null } },
+        data: { digest: null },
+      });
     await tx.emailChallenge.create({
       data: {
         id: challengeId,
@@ -134,14 +175,16 @@ export async function requestEmailCode(
         userId: binding?.userId ?? owners[0]?.id,
         createdAt,
         expiresAt: new Date(createdAt.getTime() + lifetime),
-        digest: digest(`email-code:${challengeId}:${code}`),
+        digest: challengeDigest(challengeId, code, !!fixed),
       },
     });
+    return fixed ? null : code;
   });
+  if (!deliveryCode) return { challengeId, retryAfter: cooldown };
   try {
     await sendEmailCode(
       email,
-      code,
+      deliveryCode,
       challengeId,
       typeof body.locale === 'string' ? body.locale : 'en',
       !!binding,
@@ -250,7 +293,11 @@ export async function verifyEmailCode(
       >`SELECT id FROM "User" WHERE id = ${row.userId} FOR UPDATE`;
       if (!users.length) throw new EmailAuthError('code_expired');
     }
-    const expected = digest(`email-code:${row.id}:${code}`);
+    const fixed = await reviewCode(tx, email, row.userId);
+    // Rotating a credential also invalidates its outstanding challenges.
+    if (fixed && (binding || challengeDigest(row.id, fixed, true) !== row.digest))
+      throw new EmailAuthError('code_expired');
+    const expected = challengeDigest(row.id, code, !!fixed);
     if (!timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(row.digest, 'hex'))) {
       const attempts = row.attempts + 1;
       const exhausted = attempts >= maxAttempts;

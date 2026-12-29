@@ -16,7 +16,7 @@ import {
   sessionCookieOptions,
   sessionSeconds,
 } from './auth-config';
-import { emailOwners, lockEmail, normalizeEmail } from './email-identity';
+import { emailOwners, lockEmail, normalizeEmail, reviewSecretName } from './email-identity';
 import { identifyRequest, logEvent } from '@/logger';
 
 export const hashSession = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -54,7 +54,8 @@ const adapter: Adapter = {
     const email = normalizeEmail(address);
     return database.$transaction(async (tx) => {
       await lockEmail(tx, email);
-      if ((await emailOwners(tx, email)).length) throw new Error('account_link_required');
+      if (reviewSecretName(email) || (await emailOwners(tx, email)).length)
+        throw new Error('account_link_required');
       return tx.user.create({ data: { email, name, image, emailVerified } });
     });
   },
