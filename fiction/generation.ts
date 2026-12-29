@@ -57,7 +57,7 @@ export async function generateTurn(
             let sent = '';
             await emit({ reset: '' });
             for await (const part of stream.partialOutputStream) {
-              const text = part.content;
+              const text = part.body;
               if (text === undefined || text === sent) continue;
               await emit(
                 text.startsWith(sent) ? { delta: text.slice(sent.length) } : { reset: text },

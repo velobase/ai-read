@@ -9,7 +9,7 @@ import { narrativeLanguage, type FictionLanguage } from '../types';
 
 function instructions(language: FictionLanguage, isContinuation: boolean) {
   if (!isContinuation)
-    return `Write a turn of an interactive literary novel in ${narrativeLanguage(language)}. Write content first, in plain paragraphs separated by blank lines. Start with what the reader just did and what it changes for the people here. Keep the viewpoint, tense, setting and individual voices. Let new reader-created abilities, relationships, secrets or customs emerge naturally within the fiction. Give the reader the next important decision.
+    return `Write a turn of an interactive literary novel in ${narrativeLanguage(language)}. Write the scene first, in plain paragraphs separated by blank lines. Start with what the reader just did and what it changes for the people here. Keep the viewpoint, tense, setting and individual voices. Let new reader-created abilities, relationships, secrets or customs emerge naturally within the fiction. Give the reader the next important decision.
 
 Use the original opening (scene 0) as the authority for narrative voice. In first-person narration, keep using "I" (我) for the protagonist, even when an action omits the subject, a suggestion refers to the protagonist by name, or a recent paragraph has drifted into second person.
 
@@ -21,7 +21,7 @@ An optional opportunity proposes a possible consequence of prior events. It has 
 
 Offer exactly three distinct, immediately playable choices as unnumbered phrases with ending null. For a natural conclusion only, give ending a short title and return an empty choices array.`;
 
-  return `Write the next passage of the book in ${narrativeLanguage(language)}. Start the content field with the new prose itself. Continue directly after branch.lastScene, completing a thought in progress where necessary. Use plain paragraphs separated by blank lines. Omit recaps, repeated source text, introductions and commentary on the writing process. This is an imagined continuation. Never claim to be quoting the actual next page or reveal later events from knowledge of the published book.
+  return `Write the next passage of the book in ${narrativeLanguage(language)}. Start the body field with the new prose itself. Continue directly after branch.lastScene, completing a thought in progress where necessary. Use plain paragraphs separated by blank lines. Omit recaps, repeated source text, introductions and commentary on the writing process. This is an imagined continuation. Never claim to be quoting the actual next page or reveal later events from knowledge of the published book.
 
 The original text up to the reading position is scene 0, in branch.lastScene.content on the first request and branch.opening thereafter. Follow its form, voice, point of view, tense, rhythm, setting and character identities. Respect the distinction between narrator, characters and reader. Use second person only if the source does. A reader's first-person phrasing does not change the viewpoint or insert the reader as a character. In expository prose, develop the reasoning or illustration without inventing citations or turning it into a role-playing scene.
 
@@ -54,7 +54,11 @@ export async function writerPrompt(
       : undefined;
   const branch = await recall(memory, episodes, intent, summary, move.actionId);
   return {
-    system: instructions(languageOf.parse(save.revision.language), isContinuation),
+    system:
+      instructions(languageOf.parse(save.revision.language), isContinuation) +
+      '\n\nReturn one JSON object. Write "body" first. It must contain the entire new passage, ' +
+      'including the consequences of this turn, even when the story ends. After finishing that passage, ' +
+      'write "choices" for what could happen next, then "ending". The passage must stand on its own if all choices are hidden.',
     prompt: JSON.stringify({ story: definitionFor(save), branch, opportunity, ...intent }),
   };
 }
