@@ -7,6 +7,7 @@ import { Bell, BellOff, CheckCheck, ChevronRight, MailOpen, Trash2 } from 'lucid
 import { categories, type NotificationPayload, type Preferences } from '@/api-client/outreach';
 import { useIdentity } from '@/components/auth/identity-provider';
 import { LibraryShell, PageHeading } from '@/components/library/library-ui';
+import { readerPath } from '@/components/reader/continuation/common';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/lib/i18n/provider';
 import { useNotifications } from './notifications-provider';
@@ -14,7 +15,7 @@ import { useNotifications } from './notifications-provider';
 const inbox = '/me/notifications';
 const labels = {
   reading: '阅读提醒',
-  story: '互动小说更新',
+  story: 'AI 续写提醒',
   account: '账号消息',
   marketing: '活动与优惠',
   email: '邮件通知',
@@ -31,11 +32,7 @@ function destination({ target, targetId, storySaveId }: NotificationPayload) {
     case 'library':
       return '/library';
     case 'story':
-      return storySaveId
-        ? '/fiction/' + encodeURIComponent(storySaveId)
-        : id
-          ? '/fiction?story=' + id
-          : '/fiction';
+      return storySaveId ? readerPath(storySaveId) : '/library';
     case 'book':
       return id ? '/read/' + id : '/library';
     case 'billing':

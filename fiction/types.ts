@@ -1,12 +1,4 @@
 import type { FictionLanguage, FictionTurn } from '@/api-client/fiction';
-export type StoryDefinition = {
-  title: string;
-  premise: string;
-  characters: string;
-  direction: string;
-  opening: string;
-  choices: string[];
-};
 export type { FictionLanguage, FictionTurn };
 
 export class FictionError extends Error {

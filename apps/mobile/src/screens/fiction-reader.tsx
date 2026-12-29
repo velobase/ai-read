@@ -1,8 +1,8 @@
+import { continuationDirection, naturalPrompt } from '@/api-client/fiction';
 import { memo, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   BackHandler,
-  Image,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -20,20 +20,21 @@ import type {
   FictionMove,
   FictionSave,
   FictionSession,
-  FictionStory,
   FictionTurn,
 } from '@/api-client';
 import { chineseSerifFont, serifFont, useApp } from '../context';
 import { fictionError, withFictionClient } from '../adapters/fiction';
+import { useAccount } from '../adapters/account';
 import { Button, Icon, IconButton } from '../components/ui';
 import { FictionMenu, type FictionPanel } from '../components/fiction-menu';
 import { useFictionPosition } from '../components/fiction-position';
 
 type ReaderProps = {
   session: FictionSession;
-  story: FictionStory;
+  takeFirstMove: (id: string) => FictionSession['pending'];
+  original?: () => void;
   saves: FictionSave[];
-  active: boolean;
+  signIn: () => void;
   canGenerate: boolean;
   commit: (session: FictionSession, branch: boolean) => void;
   focusChoices: boolean;
@@ -60,6 +61,45 @@ const Passage = memo(function Passage({ text }: { text: string }) {
             {paragraph}
           </Text>
         ))}
+    </View>
+  );
+});
+
+// Show the point where writing begins, with the complete source available on demand.
+export const OriginalExcerpt = memo(function OriginalExcerpt({
+  text,
+  label,
+}: {
+  text: string;
+  label: string;
+}) {
+  const { colors, preferences } = useApp();
+  const zh = preferences.locale === 'zh-CN';
+  const [expanded, setExpanded] = useState(false);
+  const boundary = text.lastIndexOf('\n\n');
+  return (
+    <View style={[s.excerpt, { borderLeftColor: colors.accent, backgroundColor: colors.soft }]}>
+      <Text style={{ fontSize: 14, lineHeight: 21, color: colors.accent }}>{label}</Text>
+      <Passage text={expanded || boundary < 0 ? text : text.slice(boundary + 2)} />
+      {boundary >= 0 && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          onPress={() => setExpanded(!expanded)}
+          style={[s.row, { minHeight: 40, gap: 6 }]}
+        >
+          <Icon name={expanded ? 'chevron-up' : 'chevron-down'} color={colors.accent} size={16} />
+          <Text style={{ fontSize: 14, color: colors.accent }}>
+            {expanded
+              ? zh
+                ? '收起原文'
+                : 'Collapse excerpt'
+              : zh
+                ? '查看本章前文'
+                : 'Show full excerpt'}
+          </Text>
+        </Pressable>
+      )}
     </View>
   );
 });
@@ -93,7 +133,10 @@ function Decision({ text, revisit }: { text: string; revisit?: () => void }) {
   return (
     <View style={[s.decision, { borderTopColor: colors.border }]}>
       <Icon name="git-branch-outline" size={17} color={colors.accent} />
-      <ActionLabel text={text} decision />
+      <ActionLabel
+        text={continuationDirection(text) ?? (zh ? '自然续写' : 'Natural continuation')}
+        decision
+      />
       {revisit && (
         <Pressable
           onPress={revisit}
@@ -104,7 +147,7 @@ function Decision({ text, revisit }: { text: string; revisit?: () => void }) {
           style={({ pressed }) => [s.revisit, { opacity: pressed ? 0.5 : 1 }]}
         >
           <Icon name="return-up-back-outline" size={16} color={colors.muted} />
-          <Text style={{ color: colors.muted, fontSize: 13 }}>{zh ? '改选' : 'Revisit'}</Text>
+          <Text style={{ color: colors.muted, fontSize: 13 }}>{zh ? '新分支' : 'Branch'}</Text>
         </Pressable>
       )}
     </View>
@@ -114,15 +157,17 @@ function Decision({ text, revisit }: { text: string; revisit?: () => void }) {
 type Pending = { move: FictionMove; action: string };
 export function FictionReader({
   session,
+  takeFirstMove,
   focusChoices,
-  story,
+  original,
   saves,
-  active,
+  signIn,
   canGenerate,
   commit,
   back,
 }: ReaderProps) {
-  const { colors, preferences, openAccount, notify } = useApp();
+  const { colors, preferences, notify } = useApp();
+  const user = useAccount().session?.user;
   const zh = preferences.locale === 'zh-CN';
   const { save, turns } = session;
   const head = turns[turns.length - 1];
@@ -140,7 +185,7 @@ export function FictionReader({
   const position = useFictionPosition(save, focusChoices);
   const sending = !!pending && busy && !error;
   const canAct = canGenerate && !busy && !conflict;
-  const name = zh ? '分支与存档' : 'Story saves';
+  const name = zh ? '分支与存档' : 'Branches and saves';
   const keyboard = useRef(false);
   useEffect(() => {
     const open = Keyboard.addListener('keyboardDidShow', () => {
@@ -154,14 +199,13 @@ export function FictionReader({
   }, [position.scroll]);
 
   useEffect(() => {
-    if (!active) return;
     const handler = BackHandler.addEventListener('hardwareBackPress', () => {
       if (panel) setPanel(null);
       else back();
       return true;
     });
     return () => handler.remove();
-  }, [active, back, panel]);
+  }, [back, panel]);
 
   function show(next: FictionPanel | null) {
     Keyboard.dismiss();
@@ -230,12 +274,23 @@ export function FictionReader({
     void run((client) => client.advance(attempt.move, setStream), attempt);
   }
   useEffect(() => {
-    const move = session.pending;
-    if (move) submit({ move, action: move.text });
-  }, [session.pending]);
+    if (!canGenerate) return;
+    // Only consume an explicit start once, after mount. A server-side pending
+    // turn reconnects with its existing action ID instead of creating a new one.
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      const move = session.pending ?? takeFirstMove(save.id);
+      if (move) submit({ move, action: move.text });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [save.id, session.pending, takeFirstMove, canGenerate]);
 
   function choose(choice?: number) {
-    const action = choice === undefined ? draft.trim() : head.choices[choice];
+    const action =
+      choice === undefined ? draft.trim() || naturalPrompt(save.language) : head.choices[choice];
     if (!action) return;
     const command = choice === undefined ? { text: action } : { choice };
     const retry =
@@ -253,12 +308,12 @@ export function FictionReader({
     );
   }
   function restart() {
-    void run((client) => client.start(story.id, save.language));
+    show({ kind: 'fork', turn: turns[0] });
   }
   function read(id: string) {
     void run((client) => client.read(id));
   }
-  const canSubmit = canAct && !!draft.trim();
+  const sendLabel = draft.trim() ? (zh ? '按此续写' : 'Write') : zh ? '继续' : 'Continue';
 
   return (
     <KeyboardAvoidingView
@@ -269,23 +324,37 @@ export function FictionReader({
       <View style={s.bar}>
         <IconButton
           icon="chevron-back"
-          label={zh ? '返回故事列表' : 'Back to stories'}
+          label={zh ? '返回续写记录' : 'Back to saves'}
           onPress={back}
         />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={story.title + ' · ' + save.name}
+          accessibilityLabel={save.title + ' · ' + save.name}
           disabled={sending}
           onPress={() => show({ kind: 'saves' })}
           style={{ flex: 1, gap: 2 }}
         >
           <Text numberOfLines={1} style={{ fontSize: 16, fontWeight: '600', color: colors.ink }}>
-            {story.title}
+            {save.title}
           </Text>
           <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>
-            {save.name}
+            {zh ? 'AI 续写' : 'AI continuation'} · {save.name}
           </Text>
         </Pressable>
+        {original && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={zh ? '返回原书' : 'Return to book'}
+            onPress={original}
+            style={({ pressed }) => [
+              s.revisit,
+              { paddingHorizontal: 6, opacity: pressed ? 0.5 : 1 },
+            ]}
+          >
+            <Icon name="book-outline" color={colors.accent} size={17} />
+            <Text style={{ fontSize: 14, color: colors.accent }}>{zh ? '原书' : 'Book'}</Text>
+          </Pressable>
+        )}
         <IconButton
           icon="text-outline"
           label={zh ? '阅读设置' : 'Reading settings'}
@@ -314,13 +383,7 @@ export function FictionReader({
       >
         {turns.map((turn, i) => (
           <View key={turn.id} onLayout={(e) => position.layout(turn.id, e.nativeEvent.layout.y)}>
-            {i === 0 ? (
-              <Image
-                source={story.cover ? { uri: story.cover } : undefined}
-                style={[s.cover, { backgroundColor: colors.soft }]}
-                resizeMode="cover"
-              />
-            ) : (
+            {i > 0 && (
               <Decision
                 text={turn.action || ''}
                 revisit={() => {
@@ -328,7 +391,14 @@ export function FictionReader({
                 }}
               />
             )}
-            <Passage text={turn.content} />
+            {i === 0 && save.source ? (
+              <OriginalExcerpt
+                text={turn.content}
+                label={(zh ? '原文 · ' : 'Original · ') + save.source.chapterTitle}
+              />
+            ) : (
+              <Passage text={turn.content} />
+            )}
           </View>
         ))}
         {sending && pending ? (
@@ -347,8 +417,8 @@ export function FictionReader({
                     ? '正在续写…'
                     : 'Writing…'
                   : zh
-                    ? '故事继续…'
-                    : 'Continuing the story…'}
+                    ? '正在准备续写…'
+                    : 'Preparing to write…'}
               </Text>
             </View>
           </View>
@@ -372,8 +442,8 @@ export function FictionReader({
                       ? '刷新进度'
                       : 'Reload save'
                     : zh
-                      ? '重试上次选择'
-                      : 'Retry your choice'}
+                      ? '重试续写'
+                      : 'Retry continuation'}
                 </Button>
               </View>
             )}
@@ -387,32 +457,39 @@ export function FictionReader({
                     fontWeight: '600',
                   }}
                 >
-                  {head.ending || (zh ? '故事完' : 'The end')}
+                  {head.ending || (zh ? '全文完' : 'The end')}
                 </Text>
                 {turns.length > 1 && (
                   <Button
                     disabled={busy}
                     onPress={() => show({ kind: 'fork', turn: turns[turns.length - 2] })}
                   >
-                    {zh ? '换一个选择' : 'Try a different choice'}
+                    {zh ? '换个方向续写' : 'Try a different direction'}
                   </Button>
                 )}
                 <Button secondary disabled={busy} onPress={restart}>
-                  {zh ? '从头开始' : 'Start again'}
+                  {zh ? '从开头另建分支' : 'Branch from the beginning'}
                 </Button>
               </View>
             ) : (
               <>
-                <Text
-                  style={{ color: colors.muted, marginBottom: 2, fontSize: 13, fontWeight: '500' }}
-                >
-                  {zh ? '接下来，你会怎么做？' : 'What do you do next?'}
-                </Text>
+                {!!head.choices.length && (
+                  <Text
+                    style={{
+                      color: colors.muted,
+                      marginBottom: 2,
+                      fontSize: 13,
+                      fontWeight: '500',
+                    }}
+                  >
+                    {zh ? '也可以选择一个续写方向' : 'Or choose a direction'}
+                  </Text>
+                )}
                 {head.choices.map((text, index) => (
                   <Pressable
                     key={index}
                     disabled={!canAct}
-                    ph-label="fiction_choice"
+                    ph-label="continuation_direction"
                     onPress={() => choose(index)}
                     accessibilityRole="button"
                     style={({ pressed }) => [
@@ -448,28 +525,32 @@ export function FictionReader({
                 onBlur={() => {
                   keyboard.current = false;
                 }}
-                placeholder={zh ? '写下你想做的事…' : 'Choose your own action…'}
-                accessibilityLabel={zh ? '自由行动' : 'Your action'}
+                placeholder={zh ? '给个方向，或直接继续…' : 'Optional direction…'}
+                accessibilityLabel={zh ? '续写方向' : 'Writing direction'}
                 placeholderTextColor={colors.muted}
                 style={[s.input, { color: colors.ink }]}
               />
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={zh ? '发送' : 'Send'}
-                disabled={!canSubmit}
-                style={s.send}
-                ph-label="fiction_continue"
+                accessibilityLabel={sendLabel}
+                disabled={!canAct}
+                style={[s.send, { backgroundColor: canAct ? colors.accent : colors.muted }]}
+                ph-label="continuation_write"
                 onPress={() => choose()}
               >
-                <Icon
-                  name="arrow-up-circle"
-                  size={36}
-                  color={canSubmit ? colors.accent : colors.muted}
-                />
+                <Text style={{ color: colors.background, fontWeight: '600', fontSize: 15 }}>
+                  {sendLabel}
+                </Text>
               </Pressable>
             </View>
+          ) : user ? (
+            <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 22 }}>
+              {zh
+                ? 'AI 续写暂不可用，仍可阅读存档。'
+                : 'AI writing is unavailable. You can still read your saves.'}
+            </Text>
           ) : (
-            <Button onPress={openAccount}>{zh ? '登录后续写故事' : 'Sign in to continue'}</Button>
+            <Button onPress={signIn}>{zh ? '登录后续写' : 'Sign in to continue'}</Button>
           ))}
       </View>
       <FictionMenu
@@ -506,7 +587,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 23,
     paddingBottom: 26,
   },
-  cover: { width: '100%', aspectRatio: 2.55, borderRadius: 12, marginTop: 8, marginBottom: 24 },
+  excerpt: { borderLeftWidth: 3, paddingVertical: 12, paddingHorizontal: 16, gap: 8 },
   decision: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -539,5 +620,11 @@ const s = StyleSheet.create({
     marginTop: 6,
   },
   input: { fontSize: 16, lineHeight: 22, flex: 1, paddingVertical: 12, maxHeight: 122 },
-  send: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  send: {
+    minHeight: 44,
+    borderRadius: 22,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

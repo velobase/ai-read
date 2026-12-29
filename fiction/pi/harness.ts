@@ -77,7 +77,7 @@ async function connect() {
 // 每个进程只持有一个 Pi 调度器和一个存储写连接，包括 Next 开发服务器的热更新。
 export function durable() {
   if (state.leafMaintenance)
-    return Promise.reject<Harness>(new Error('互动小说正在清理账号数据。'));
+    return Promise.reject<Harness>(new Error('正在清理账号的续写数据。'));
   return (state.leafFiction ??= connect().catch((error) => {
     delete state.leafFiction;
     reconnect();

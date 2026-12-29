@@ -390,8 +390,8 @@ export const all: Audience = {
   newDays: 7,
 };
 const seededActions: BillingAction[] = [
-  ['fiction.start', '小说开场', 'Start a story'],
-  ['fiction.turn', '推进剧情', 'Story turn'],
+  ['fiction.start', '新建续写', 'Start a continuation'],
+  ['fiction.turn', 'AI 续写', 'AI continuation'],
   ['reading.assistant', '阅读问答', 'Reading assistant'],
   ['reading.explain', '选文解释', 'Explain a passage'],
   ['reading.terms', '检索关键词', 'Search terms'],

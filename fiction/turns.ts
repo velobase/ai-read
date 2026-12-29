@@ -5,7 +5,12 @@ import {
   type ConversationView,
   type LiveState,
 } from '@earendil-works/pi-durable';
-import type { FictionMove, FictionSession, FictionTurn } from '@/api-client/fiction';
+import {
+  continuationDirection,
+  type FictionMove,
+  type FictionSession,
+  type FictionTurn,
+} from '@/api-client/fiction';
 import { database } from '@/prisma/database';
 import { logException } from '@/logger';
 import { conversationOf, durable, history, pendingErasure } from './pi/harness';
@@ -21,8 +26,8 @@ function actionFor(head: FictionTurn, move: FictionMove) {
     throw new FictionError(
       'invalid_action',
       400,
-      '请重新选择或输入行动。',
-      'Choose an option or enter an action.',
+      '请选择或输入续写方向。',
+      'Choose or describe how to continue.',
     );
   return action;
 }
@@ -109,7 +114,12 @@ export async function advance(
         content: action,
         entry: {
           kind: ActionEntry.kind,
-          data: { actionId, headId, action, shortcut: move.choice !== undefined },
+          data: {
+            actionId,
+            headId,
+            action,
+            shortcut: move.choice !== undefined || continuationDirection(action) === null,
+          },
         },
         requestId: actionId,
         whenBusy: 'reject',
@@ -119,8 +129,8 @@ export async function advance(
       throw new FictionError(
         'story_busy',
         409,
-        '这条故事线正在续写，请稍后重新打开。',
-        'This path is updating. Reopen it in a moment.',
+        '正在续写，请稍后重新打开。',
+        'Writing is in progress. Reopen it in a moment.',
       );
     }
   }, context);

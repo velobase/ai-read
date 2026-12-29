@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import * as Crypto from 'expo-crypto';
+import { continuationSource, type ContinuationSource } from '@/api-client/fiction';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   readingProgress,
@@ -163,10 +164,12 @@ export function ReaderScreen({
   value,
   close,
   onToolsChange,
+  onContinue,
 }: {
   value: OpenBook;
   close: () => void;
   onToolsChange: (visible: boolean) => void;
+  onContinue: (source: ContinuationSource, language: 'zh' | 'en') => void;
 }) {
   const library = useLibrary();
   const insets = useSafeAreaInsets();
@@ -1865,6 +1868,28 @@ export function ReaderScreen({
       void toggleInlineParagraphTranslation(pendingPara);
     }
   }, [account.session]);
+  const continueWriting = async (selectedParagraph?: string) => {
+    if (!isNavigationCurrent() || exiting.current) return;
+    const ticket = ++navigationRequest.current;
+    const paragraph = selectedParagraph ?? (await captureReturn())?.position.paragraph;
+    if (!isNavigationCurrent() || exiting.current || ticket !== navigationRequest.current) return;
+    if (!paragraph) {
+      notify(t('readerPositionCaptureError'));
+      return;
+    }
+    const entry = paragraphIndex.get(paragraph);
+    const source = entry && continuationSource(book, entry.chapter, paragraph);
+    if (!source) {
+      notify(zh ? '请在有正文的段落开始续写。' : 'Choose a paragraph with text to continue.');
+      return;
+    }
+    stop();
+    clearInlineOverlays();
+    setToolsVisible(false);
+    const language = (readingMode === 'original' ? sourceLanguage : readingLanguage).toLowerCase();
+    const locale = language.startsWith('zh') || (!language.startsWith('en') && zh) ? 'zh' : 'en';
+    onContinue(source, locale);
+  };
   const finishReading = async (dismiss = false) => {
     if (!isReaderCurrent()) return;
     try {
@@ -2585,6 +2610,7 @@ export function ReaderScreen({
                   inlineTranslations[inlineSelection.selection.paragraph.id],
                 )}
                 translating={translatingParagraph === inlineSelection.selection.paragraph.id}
+                onContinue={() => void continueWriting(inlineSelection.selection.paragraph.id)}
                 onExplain={() => {
                   setSelected(inlineSelection.selection);
                   setInlineSelection(null);
@@ -2803,6 +2829,7 @@ export function ReaderScreen({
               {[
                 { sheet: 'contents', icon: 'list-outline', label: 'chapters' },
                 { sheet: 'progress', icon: 'compass-outline', label: 'aiCompanion' },
+                { sheet: 'continue', icon: 'sparkles-outline', label: 'continueWriting' },
                 { sheet: 'language', icon: 'language-outline', label: 'readingLanguage' },
                 { sheet: 'appearance', icon: 'text-outline', label: 'typesetting' },
               ].map((item) => (
@@ -2810,6 +2837,7 @@ export function ReaderScreen({
                   key={item.sheet}
                   accessibilityRole="button"
                   onPress={() => {
+                    if (item.sheet === 'continue') return void continueWriting();
                     setToolsVisible(false);
                     setSheet(item.sheet as typeof sheet);
                   }}
@@ -2825,11 +2853,13 @@ export function ReaderScreen({
                   <Icon
                     name={item.icon as import('../components/ui').IconName}
                     size={21}
-                    color={colors.ink}
+                    color={item.sheet === 'continue' ? colors.accent : colors.ink}
                   />
                   <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
                     style={{
-                      color: colors.muted,
+                      color: item.sheet === 'continue' ? colors.accent : colors.muted,
                       fontSize: 10.5,
                     }}
                   >

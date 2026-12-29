@@ -304,6 +304,8 @@ body:has([data-reader-panel][data-state='open']) .reading-navigation {
 }
 .selection-action {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -356,6 +358,8 @@ body:has([data-reader-panel][data-state='open']) .reading-navigation {
     padding: 8px 14px calc(16px + env(safe-area-inset-bottom));
   }
   .mobile-reader-tool {
+    min-width: 0;
+    overflow-wrap: anywhere;
     display: flex;
     flex-direction: column;
     gap: 9px;

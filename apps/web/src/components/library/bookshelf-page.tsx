@@ -16,8 +16,11 @@ import {
   RotateCcw,
   BookOpen,
   NotebookPen,
+  Sparkles,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { ContinuationHistory } from '@/components/reader/continuation/common';
+import { ContinuationReader } from '@/components/reader/continuation/reader';
 import { Modal } from '@/components/reader/reader-dialogs';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -28,6 +31,15 @@ import { useLibrary } from './library-provider';
 import { BookCover, Empty, ImportButton, LibraryShell, PageHeading, SearchBar } from './library-ui';
 
 export function BookshelfPage() {
+  const continuation = useSearchParams().get('continuation');
+  return continuation ? (
+    <ContinuationReader key={continuation} sessionId={continuation} />
+  ) : (
+    <Bookshelf />
+  );
+}
+
+function Bookshelf() {
   const { t, locale } = useI18n();
   const { allBooks, books, state, positions, updateBooks, createGroup, readBook, openImport } =
     useLibrary();
@@ -36,6 +48,7 @@ export function BookshelfPage() {
   const sort = search.get('sort') || 'default';
   const filter = search.get('filter') || 'all';
   const group = search.get('group') || '';
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
@@ -139,6 +152,15 @@ export function BookshelfPage() {
               {label}
             </button>
           ))}
+          {!selecting && (
+            <button
+              className="ms-auto flex min-h-9 items-center gap-1.5 px-2 text-xs text-primary"
+              onClick={() => setHistoryOpen(true)}
+            >
+              <Sparkles size={14} />
+              {t('续写存档')}
+            </button>
+          )}
           {group && (
             <button onClick={() => change('group', '')} className="shelf-filter active">
               {group} ×
@@ -225,6 +247,11 @@ export function BookshelfPage() {
           </Empty>
         )}
       </main>
+      {historyOpen && (
+        <Modal title={t('续写存档')} mobileSheet close={() => setHistoryOpen(false)}>
+          <ContinuationHistory />
+        </Modal>
+      )}
       {optionsOpen && (
         <Modal title={t('书架')} mobileSheet close={() => setOptionsOpen(false)}>
           <div className="mt-5">

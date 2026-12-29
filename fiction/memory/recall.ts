@@ -1,3 +1,4 @@
+import { continuationDirection } from '@/api-client/fiction';
 import {
   defineDoc,
   defineTask,
@@ -108,7 +109,9 @@ async function writeMissing(
     baseUrl,
     await Promise.all(
       missing.map(async ({ turn }) =>
-        [turn.action, (await summaryOf(turn.id)) || turn.content].filter(Boolean).join('\n'),
+        [continuationDirection(turn.action), (await summaryOf(turn.id)) || turn.content]
+          .filter(Boolean)
+          .join('\n'),
       ),
     ),
     requestId,
@@ -183,10 +186,11 @@ export const IndexSceneTask = defineTask<
           let cursor: Cursor | undefined;
           do {
             const page = await runtime.entries({ minEntryId, maxEntryId }, 64, cursor, context);
+            // 第 0 段可能是整章原文，始终直接提供给作者，不参与向量检索或嵌入。
             const scenes = page.items
               .filter((entry) => entry.id !== minEntryId)
               .map(sceneOf)
-              .filter((scene) => scene !== null);
+              .filter((scene): scene is Episode => scene !== null && scene.turn.number > 0);
             await indexPage(
               config,
               scenes,
@@ -230,7 +234,7 @@ export const IndexSceneTask = defineTask<
 });
 
 export async function scheduleIndex(tx: Tx, conversationId: ConversationId, scene: Episode) {
-  // 阅读静态开篇不调用计费服务。首次续写提交后与开篇一起入库。
+  // 仅为已提交的续写建立索引，读取原文不调用计费服务。
   if (scene.turn.number === 0) return;
   await tx.createTask(
     IndexSceneTask,
@@ -241,7 +245,7 @@ export async function scheduleIndex(tx: Tx, conversationId: ConversationId, scen
 
 async function matches(
   past: Episode[],
-  action: string,
+  queryText: string,
   requestId: string,
   signal: AbortSignal | undefined,
 ) {
@@ -252,7 +256,7 @@ async function matches(
     select: { turnId: true },
   });
   if (!available) return new Set<string>();
-  const [query] = await embed(model, baseUrl, [action], requestId, signal);
+  const [query] = await embed(model, baseUrl, [queryText], requestId, signal);
   // 在可见场景中按本次距离分布取相关项。先限定范围，未选的剧情不参与排序。
   const found = await db.$queryRaw<{ turnId: string }[]>`
     WITH ranked AS (
@@ -286,16 +290,16 @@ function readerLiterals(text: string | null, turn: number) {
 export async function recall(
   memory: Awaited<ReturnType<typeof readMemory>>,
   episodes: Episode[],
-  action: string,
+  queryText: string,
   requestId: string,
   signal: AbortSignal | undefined,
 ) {
   signal?.throwIfAborted();
   const last = episodes.at(-1)!.turn;
   // 已整理的场景才参与召回。后台仍在处理的原文完整衔接到最新一轮，无需等待检索命中。
-  // 作者开篇始终作为叙述视角的依据，只发送一次。
+  // 原文始终作为叙述视角的依据，只发送一次。
   const past = episodes.slice(1, Math.min(memory.through + 1, last.number));
-  const query = action.toLowerCase();
+  const query = queryText.toLowerCase();
   const mentioned = new Set(
     memory.records
       .filter(({ subject, key, value }) =>
@@ -306,7 +310,7 @@ export async function recall(
   let related = new Set<string>();
   if (past.length) {
     try {
-      related = await matches(past, action, requestId, signal);
+      related = await matches(past, queryText, requestId, signal);
     } catch (error) {
       // 索引暂时不可用时，精确事实、角色认知、上轮原文仍然有效。下一回合补齐索引。
       logException('fiction.recall', error, { requestId, turnId: last.id });
@@ -319,19 +323,11 @@ export async function recall(
     opening: last.number > 0 ? episodes[0].turn.content : undefined,
     unrecorded: episodes
       .slice(memory.through + 1, -1)
-      .map(({ turn: { number, action, content } }) => ({ number, action, content })),
+      .map(({ turn: { number, content } }) => ({ number, content })),
     memories: past
       .filter(({ turn }) => related.has(turn.id) || mentioned.has(turn.number))
-      .map(({ turn }) => ({
-        number: turn.number,
-        action: turn.action,
-        content: turn.content,
-      })),
-    lastScene: { number: last.number, action: last.action, content: last.content },
-    optionsJustOffered: last.choices,
-    readerLiterals: [
-      ...episodes.flatMap(({ turn }) => readerLiterals(turn.action, turn.number)),
-      ...readerLiterals(action, last.number + 1),
-    ],
+      .map(({ turn: { number, content } }) => ({ number, content })),
+    lastScene: { number: last.number, content: last.content },
+    readerLiterals: episodes.flatMap(({ turn }) => readerLiterals(turn.action, turn.number)),
   };
 }

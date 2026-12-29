@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { Check, Copy, LoaderCircle, RefreshCw, Wallet } from 'lucide-react';
 import {
   billingText,
@@ -63,6 +63,8 @@ export function BillingHost() {
   const wallet = useWallet(true);
   const { user, c, state, lang } = wallet;
   const path = usePathname();
+  const params = useSearchParams();
+  const continuation = path === '/library' ? params.get('continuation') : null;
   const [login, setLogin] = useState(false);
   useEffect(
     () =>
@@ -74,12 +76,12 @@ export function BillingHost() {
   );
   useEffect(() => {
     if (!user) return;
-    if (path.startsWith('/read/') || path.startsWith('/fiction/'))
+    if (path.startsWith('/read/') || continuation)
       void c.open({
         trigger: 'low',
-        action: path.startsWith('/fiction/') ? 'fiction.turn' : 'reading.assistant',
+        action: continuation ? 'fiction.turn' : 'reading.assistant',
       });
-  }, [user, c, path]);
+  }, [user, c, path, continuation]);
   return (
     <Dialog
       open={state.visible || login}

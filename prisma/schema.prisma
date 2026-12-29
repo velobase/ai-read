@@ -318,7 +318,7 @@ model CatalogCollectionItem {
   @@id([collectionId, bookId])
 }
 
-// 目录控制可见性，语言版本控制新开局使用的设定。
+// 语言版本只保存公共写作设定，读者的原文留在其私有 Pi 会话中。
 model Story {
   id          String   @id
   sort        Int
@@ -351,6 +351,7 @@ model StorySave {
   userId         String?
   guestHash      String?
   revisionId     String
+  source         Json?
   name           String
   conversationId BigInt        @unique
   createdAt      DateTime      @default(now())

@@ -275,10 +275,12 @@ export function BookDetailScreen({
 export function ProfileScreen({
   importBook,
   openNotes,
+  openContinuations,
   noteCount,
 }: {
   importBook: () => void;
   openNotes: () => void;
+  openContinuations: () => void;
   noteCount: number;
 }) {
   const { colors, t, openAccount } = useApp();
@@ -303,6 +305,7 @@ export function ProfileScreen({
       <SettingsContent
         importBook={importBook}
         openNotes={openNotes}
+        openContinuations={openContinuations}
         noteCount={noteCount}
       />
     </ScrollView>

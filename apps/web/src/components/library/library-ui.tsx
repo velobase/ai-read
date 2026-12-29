@@ -8,7 +8,6 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   Bell,
   BookOpen,
-  GitFork,
   LibraryBig,
   NotebookPen,
   UserRound,
@@ -29,7 +28,6 @@ import { storageKey } from '@/lib/storage-scope';
 const navigation = [
   { href: '/', name: '阅读', Icon: BookOpen },
   { href: '/library', name: '书架', Icon: LibraryBig },
-  { href: '/fiction', name: '互动小说', Icon: GitFork },
   { href: '/notes', name: '笔记', Icon: NotebookPen },
   { href: '/me', name: '我', Icon: UserRound },
 ];
@@ -41,9 +39,7 @@ export function LibraryShell({
   children: ReactNode;
   hideNavigation?: boolean;
 }) {
-  const { t, text: localize, locale } = useI18n();
-  const navLabel = (name: string) =>
-    name === '互动小说' ? (locale.startsWith('zh') ? name : 'Fiction') : localize(name);
+  const { t, text: localize } = useI18n();
   const pathname = usePathname();
   const { ready, error, refresh } = useLibrary();
   const { snapshot } = useNotifications();
@@ -84,7 +80,7 @@ export function LibraryShell({
                 (pathname === href || (href !== '/' && pathname.startsWith(href))) && 'is-active',
               )}
             >
-              {navLabel(name)}
+              {localize(name)}
             </Link>
           ))}
           {snapshot && (
@@ -148,7 +144,7 @@ export function LibraryShell({
                   />
                 )}
               </span>
-              <span>{navLabel(name)}</span>
+              <span>{localize(name)}</span>
             </Link>
           ))}
         </nav>

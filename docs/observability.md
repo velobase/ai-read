@@ -1,6 +1,6 @@
 # Observability
 
-The browser and web server share an [event schema](../api-client/telemetry.ts). Both validate client properties against the same allowlist, first before local storage and again at ingestion. The [server logger](../logger.ts) handles operational events and exceptions for the web app and the fiction engine.
+The browser and web server share an [event schema](../api-client/telemetry.ts). Both validate client properties against the same allowlist, first before local storage and again at ingestion. The [server logger](../logger.ts) handles operational events and exceptions for the web app and the continuation engine.
 
 ## Local diagnostics
 

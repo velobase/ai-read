@@ -36,7 +36,7 @@ Book details also let you correct the original language, including PDF/TXT impor
 - [apps/mobile](apps/mobile) contains the Expo app and native reading modules.
 - [reading](reading) holds the import, navigation and progress code shared by both apps.
 - [api-client](api-client) holds HTTP clients and data types for both apps.
-- [fiction](fiction) runs [interactive fiction](docs/interactive-fiction.md) inside the Next.js server. Pi Durable handles saves and background tasks. The story agents use pi-ai and retrieve past scenes with pgvector.
+- [fiction](fiction) runs [AI continuation](docs/ai-continuation.md) inside the Next.js server. Pi Durable handles saves and background tasks. The story agents use pi-ai and retrieve past scenes with pgvector.
 - [prisma](prisma) holds the database schema, migrations and connection. [logger.ts](logger.ts) writes server logs.
 - [public](public) holds the static files served by Next.js.
 
@@ -109,7 +109,7 @@ Questions follow the current reading position unless an explicit selection takes
 
 ## Data and privacy
 
-Books are parsed in the browser. The raw EPUB/TXT/PDF file is not uploaded. Extracted text, supported EPUB illustrations, reading positions, notes, translations, and chat history are saved in IndexedDB. Signed-in accounts also synchronize parsed text, covers and supported illustrations, shelf state, positions, notes, completed chat turns, translations, and reading preferences to the deployment’s PostgreSQL database. Guest books stay local until explicitly copied to an account. Interactive fiction stores story progress and memory on the server, including guest saves in local development. Preferences (excluding keys) are stored in localStorage. Fonts are bundled locally. Optional anonymous PostHog analytics require deployment configuration and a browser opt-in under Settings → Diagnostics & privacy; analytics is off by default. Session diagnostics stay in memory. Server metrics report operation names, durations and outcomes. Protected server logs can contain full exceptions and upstream responses. See [observability](docs/observability.md).
+Books are parsed in the browser. The raw EPUB/TXT/PDF file is not uploaded. Extracted text, supported EPUB illustrations, reading positions, notes, translations, and chat history are saved in IndexedDB. Signed-in accounts also synchronize parsed text, covers and supported illustrations, shelf state, positions, notes, completed chat turns, translations, and reading preferences to the deployment’s PostgreSQL database. Guest books stay local until explicitly copied to an account. When you confirm AI continuation, the server saves the book and chapter identifiers, titles, source text through the current paragraph of that chapter, prompts and generated passages under the current user or guest identity. The original book is unchanged. Preferences (excluding keys) are stored in localStorage. Fonts are bundled locally. Optional anonymous PostHog analytics require deployment configuration and a browser opt-in under Settings → Diagnostics & privacy; analytics is off by default. Session diagnostics stay in memory. Server metrics report operation names, durations and outcomes. Protected server logs can contain full exceptions and upstream responses. See [observability](docs/observability.md).
 
 Using AI sends the selected text, relevant source passages, book title, question, and eligible recent conversation to your selected provider through the local proxy. Context remains text-only: retaining an illustration does not send its pixels to the model or translate text inside the image. The provider's own data policies apply. An entire short book may fit in the selected context; larger books use excerpts. The AI proxy does not log request bodies or credentials; completed conversations and translations are persisted by account sync.
 
@@ -145,7 +145,7 @@ npm run typecheck
 npm run build
 ```
 
-`npm run typecheck` checks Web, the shared source, the fiction engine and the TypeScript scripts. Use `npm run mobile:typecheck` for the native app. The web build writes to `apps/web/.next/`. These commands perform static compilation and bundling, not runtime or integration validation. This iteration used a few explicitly authorized focused checks and manual simulator flows; there is no comprehensive automated test suite. Follow the repository's testing preference before running additional checks.
+`npm run typecheck` checks Web, the shared source, the continuation engine and the TypeScript scripts. Use `npm run mobile:typecheck` for the native app. The web build writes to `apps/web/.next/`. These commands perform static compilation and bundling, not runtime or integration validation. This iteration used a few explicitly authorized focused checks and manual simulator flows; there is no comprehensive automated test suite. Follow the repository's testing preference before running additional checks.
 
 See [architecture and roadmap](docs/architecture.md) for implementation details and next steps.
 

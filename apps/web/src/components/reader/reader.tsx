@@ -64,6 +64,7 @@ import {
 } from './reading-layout';
 import { BookIllustration, IllustrationDialog, type Illustration } from './book-illustration';
 import { BookmarksPanel } from './bookmarks-panel';
+import { StartContinuation } from './continuation/start';
 import { ReaderLoading } from './reader-loading';
 import {
   ReaderSearchMatches,
@@ -186,6 +187,7 @@ type ReaderTool =
   | 'contents'
   | 'bookmarks'
   | 'companion'
+  | 'continuation'
   | 'appearance'
   | 'language'
   | 'progress'
@@ -446,7 +448,12 @@ export default function Reader({
   const companionOpen = tool === 'companion';
   const appearanceOpen = tool === 'appearance';
   const [chromeVisible, setChromeVisible] = useState(true);
-  const [selectionMenu, setSelectionMenu] = useState<{ top: number; left: number } | null>(null);
+  const [selectionMenu, setSelectionMenu] = useState<{
+    top: number;
+    left: number;
+    endParagraph: string;
+  } | null>(null);
+  const [continuationParagraph, setContinuationParagraph] = useState('');
   const layoutAnchor = useRef<ReadingAnchor | null>(null);
   const pointerStart = useRef<{ x: number; y: number; scroll: number; time: number } | null>(null);
   const selectionTime = useRef(0);
@@ -1512,6 +1519,12 @@ export default function Reader({
     setCompanionOpen(true);
   }
 
+  function openContinuation(paragraph?: string) {
+    const anchor = readerRef.current && readReadingAnchor(readerRef.current);
+    setContinuationParagraph(paragraph || anchor?.paragraph || position.paragraph);
+    openTool('continuation');
+  }
+
   function openNoteComposer(passage = selected) {
     if (!passage) return;
     if (
@@ -2290,7 +2303,10 @@ export default function Reader({
       selectionTime.current = Date.now();
       setSelected({ paragraph, ...captureNoteSelection(selection.getRangeAt(0)) });
       const rect = selection.getRangeAt(0).getBoundingClientRect();
+      const end = selection.getRangeAt(0).endContainer;
+      const last = end instanceof Element ? end : end.parentElement;
       setSelectionMenu({
+        endParagraph: last?.closest<HTMLElement>('[data-paragraph]')?.dataset.paragraph || paragraph.id,
         left: Math.max(12, Math.min(window.innerWidth - 276, rect.left + rect.width / 2 - 132)),
         top: Math.max(
           12,
@@ -2978,6 +2994,16 @@ export default function Reader({
           variant="plain"
           size="plain"
           className="reader-tool"
+          aria-label={t('AI 续写')}
+          title={t('AI 续写')}
+          onClick={() => openContinuation()}
+        >
+          <Sparkles size={20} strokeWidth={1.6} />
+        </Button>
+        <Button
+          variant="plain"
+          size="plain"
+          className="reader-tool"
           aria-label={t('阅读语言')}
           title={t('阅读语言')}
           onClick={() => openTool('language')}
@@ -3113,7 +3139,7 @@ export default function Reader({
             {book.pageDirection === 'rtl' ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}
           </Button>
         </div>
-        <nav className="grid grid-cols-4" aria-label={t('手机阅读工具')}>
+        <nav className="grid grid-cols-5" aria-label={t('手机阅读工具')}>
           <Button
             variant="plain"
             size="plain"
@@ -3134,6 +3160,15 @@ export default function Reader({
           >
             <PencilLine size={21} strokeWidth={1.6} />
             <span>{t('笔记')}</span>
+          </Button>
+          <Button
+            variant="plain"
+            size="plain"
+            className="mobile-reader-tool"
+            onClick={() => openContinuation()}
+          >
+            <Sparkles size={21} strokeWidth={1.6} />
+            <span>{t('AI 续写')}</span>
           </Button>
           <Button
             variant="plain"
@@ -3251,8 +3286,33 @@ export default function Reader({
             <PencilLine size={17} />
             {t('写想法')}
           </Button>
+          <Button
+            variant="plain"
+            size="plain"
+            className="selection-action"
+            onClick={() => openContinuation(selectionMenu.endParagraph)}
+          >
+            <Sparkles size={17} />
+            {t('AI 续写')}
+          </Button>
         </div>
       )}
+
+      <ReadingPanel
+        open={tool === 'continuation'}
+        onOpenChange={(open) => !open && openTool(null)}
+        title={t('AI 续写')}
+      >
+        {tool === 'continuation' && (
+          <StartContinuation
+            key={book.id}
+            book={book}
+            chapterIndex={paragraphChapters.get(continuationParagraph) ?? position.chapter}
+            paragraphId={continuationParagraph}
+            preferredLanguage={view === 'original' ? sourceLanguage : settings.language}
+          />
+        )}
+      </ReadingPanel>
 
       <ReadingPanel
         open={sidebarOpen}
@@ -3606,6 +3666,13 @@ export default function Reader({
             <BookOpen size={19} />
             {t('书籍详情')}
           </Link>
+          <button
+            className="flex items-center gap-3 rounded-xl px-4 py-4 text-start hover:bg-muted"
+            onClick={() => openContinuation()}
+          >
+            <Sparkles size={19} />
+            {t('AI 续写')}
+          </button>
           <button
             className="flex items-center gap-3 rounded-xl px-4 py-4 text-start hover:bg-muted"
             onClick={() => setSettingsOpen(true)}

@@ -38,7 +38,7 @@ export async function pendingAction(tx: Tx, id: ConversationId) {
   const { run } = await tx.doc(LiveDoc, id);
   if (run?.first === undefined) return;
   const input = await tx.entry(ActionEntry, run.first);
-  if (!input) throw new Error('Pi 正在运行的回合缺少读者行动。');
+  if (!input) throw new Error('Pi 正在运行的回合缺少续写请求。');
   return input.data;
 }
 

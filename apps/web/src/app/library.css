@@ -707,7 +707,7 @@
     right: 0;
     z-index: 25;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     background: #f8f9fbeb;
     backdrop-filter: blur(18px);
     padding: 9px 8px calc(7px + env(safe-area-inset-bottom));
@@ -1549,14 +1549,4 @@
   .shelf-sort button {
     font-size: 13px;
   }
-}
-
-.library-app:has(.desktop-nav-link[href='/fiction'].is-active) {
-  background: #faf8f1;
-}
-.library-app :is(.desktop-nav-link, .mobile-nav-link)[href='/fiction'].is-active {
-  color: #255944;
-}
-.desktop-nav-link[href='/fiction'].is-active::after {
-  background: #255944;
 }

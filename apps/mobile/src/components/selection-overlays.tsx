@@ -23,6 +23,7 @@ export function SelectionFloatingBar({
   showTranslate,
   hasInlineTranslation,
   translating,
+  onContinue,
   onExplain,
   onHighlight,
   onNote,
@@ -32,6 +33,7 @@ export function SelectionFloatingBar({
   showTranslate: boolean;
   hasInlineTranslation: boolean;
   translating: boolean;
+  onContinue: () => void;
   onExplain: () => void;
   onHighlight: () => void;
   onNote: () => void;
@@ -40,7 +42,7 @@ export function SelectionFloatingBar({
   const { colors, preferences } = useApp();
   const zh = preferences.locale.startsWith('zh');
   const { width } = useWindowDimensions();
-  const barWidth = Math.min(width - 24, showTranslate ? 284 : 216);
+  const barWidth = Math.min(width - 24, showTranslate ? 352 : 290);
   const centerX = rect.x + rect.width / 2;
   const left = Math.max(12, Math.min(width - barWidth - 12, centerX - barWidth / 2));
   const preferAbove = rect.y > 88;
@@ -50,6 +52,7 @@ export function SelectionFloatingBar({
     { key: 'explain', label: zh ? '释义' : 'Define', onPress: onExplain },
     { key: 'highlight', label: zh ? '划线' : 'Mark', onPress: onHighlight },
     { key: 'note', label: zh ? '笔记' : 'Note', onPress: onNote },
+    { key: 'continue', label: zh ? '续写' : 'Continue', onPress: onContinue },
     ...(showTranslate
       ? [
           {
@@ -119,6 +122,7 @@ export function SelectionFloatingBar({
           >
             <Text
               numberOfLines={1}
+              adjustsFontSizeToFit
               style={{
                 fontSize: 13,
                 fontWeight: '500',

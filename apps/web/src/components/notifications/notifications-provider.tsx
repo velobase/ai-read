@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { Bell } from 'lucide-react';
 import Link from 'next/link';
 import type { OutreachRequest, OutreachSnapshot } from '@/api-client/outreach';
@@ -56,6 +56,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { t, locale } = useI18n();
   const id = useIdentity().user?.id;
   const path = usePathname();
+  const params = useSearchParams();
+  const continuation = path === '/library' ? params.get('continuation') : null;
   const [snapshot, setSnapshot] = useState<OutreachSnapshot | null>(null);
   const [status, setStatus] = useState<Permission>('unsupported');
   const [busy, setBusy] = useState(false);
@@ -157,7 +159,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       return;
     const event: OutreachRequest['event'] = path.startsWith('/read/')
       ? 'read'
-      : path.startsWith('/fiction/')
+      : continuation
         ? 'story'
         : undefined;
     const send = (name: OutreachRequest['event'], targetId?: string) => {
@@ -170,14 +172,15 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       if (login.current) send('login');
       send('visit');
     }
-    if (event && path !== lastPath.current) {
+    const location = continuation ? path + '?continuation=' + continuation : path;
+    if (event && location !== lastPath.current) {
       try {
-        send(event, decodeURIComponent(path.split('/')[2]));
+        send(event, continuation || decodeURIComponent(path.split('/')[2]));
       } catch (error) {
         console.error('outreach.path', error);
       }
     }
-    lastPath.current = path;
+    lastPath.current = location;
     const rule = snapshot.primer;
     if (
       triggered.current ||
@@ -204,7 +207,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     triggered.current = true;
     snooze(rule.cooldownDays);
     setPrimer(true);
-  }, [snapshot, id, path, locale, status]);
+  }, [snapshot, id, path, continuation, locale, status]);
 
   const perform = useCallback(
     async (work: () => Promise<OutreachSnapshot>) => {

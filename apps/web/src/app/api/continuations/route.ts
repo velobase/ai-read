@@ -4,7 +4,7 @@ import { auth } from '@/lib/server/auth';
 import { authEnabled } from '@/lib/server/auth-config';
 import { requireMobileSession, MobileAuthError, mobileAuthFailure } from '@/lib/server/mobile-auth';
 import { logException, observedRoute } from '@/logger';
-import { FictionError, storiesFor, storyModel, type Owner } from '@/fiction';
+import { FictionError, sourceOf, storiesFor, storyModel, type Owner } from '@/fiction';
 import {
   billingFailure,
   guestCanGenerate,
@@ -21,7 +21,7 @@ const name = z.string().trim().min(1);
 const language = z.enum(['zh', 'en']);
 const move = { op: z.literal('turn'), sessionId: id, headId: id, actionId: id };
 const command = z.union([
-  z.strictObject({ op: z.literal('start'), requestId: id, storyId: z.string(), language }),
+  z.strictObject({ op: z.literal('start'), requestId: id, source: sourceOf, language }),
   z.strictObject({ op: z.literal('fork'), requestId: id, sessionId: id, turnId: id, name }),
   z.strictObject({ op: z.literal('rename'), sessionId: id, name }),
   z.strictObject({ ...move, choice: z.number().int().nonnegative() }),
@@ -108,7 +108,7 @@ function stream(zh: boolean, run: (send: (text: string) => void) => Promise<Fict
 
 async function handle(req: Request) {
   const search = new URL(req.url).searchParams;
-  let zh = search.get('language') !== 'en' && !req.headers.get('accept-language')?.startsWith('en');
+  let zh = !req.headers.get('accept-language')?.startsWith('en');
   try {
     const owner = await identify(req);
     const localPreview =
@@ -124,13 +124,16 @@ async function handle(req: Request) {
         const session = await stories.open(id.parse(search.get('sessionId')));
         return Response.json(await session.read());
       }
-      const locale = language.parse(search.get('language'));
-      return Response.json(await stories.catalog(locale));
+      const bookId = search.has('bookId')
+        ? z.string().min(1).parse(search.get('bookId'))
+        : undefined;
+      return Response.json(await stories.continuations(bookId));
     }
     if (!req.headers.get('content-type')?.startsWith('application/json'))
       throw new FictionError('invalid_request', 415, '需要 JSON 请求。', 'Expected JSON.');
     const data = command.parse(await req.json());
     if (data.op === 'start') {
+      zh = data.language === 'zh';
       const hold = localPreview
         ? undefined
         : await reserve({
@@ -138,10 +141,10 @@ async function handle(req: Request) {
             action: 'fiction.start',
             key: 'start:' + data.requestId,
             replayable: true,
-            characters: 1,
+            characters: Array.from(data.source.excerpt).length,
           });
       try {
-        const result = await stories.start(data.storyId, data.language, data.requestId);
+        const result = await stories.start(data.source, data.language, data.requestId);
         await hold?.finish(true);
         return Response.json(result);
       } catch (error) {
@@ -194,5 +197,5 @@ async function handle(req: Request) {
     return Response.json(body, { status });
   }
 }
-export const GET = observedRoute('api.fiction', handle);
-export const POST = observedRoute('api.fiction', handle);
+export const GET = observedRoute('api.continuations', handle);
+export const POST = observedRoute('api.continuations', handle);

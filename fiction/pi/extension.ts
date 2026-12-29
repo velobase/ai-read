@@ -1,3 +1,4 @@
+import { continuationDirection } from '@/api-client/fiction';
 import { randomUUID } from 'node:crypto';
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript';
 import {
@@ -10,7 +11,7 @@ import {
   type Tx,
 } from '@earendil-works/pi-durable';
 import { InitiativeTask, opportunityFor } from '../agents/director';
-import { readMemory } from '../memory/world';
+import { noteByTurn, readMemory } from '../memory/world';
 import { logStoryResponse } from './models';
 import { parseTurn, type TurnOutput } from '../output';
 import { instructions } from '../agents/writer';
@@ -21,7 +22,7 @@ import { changed, latestScene, pendingAction, scenes, TurnEntry } from '../scene
 
 async function currentAction(tx: Tx, id: ConversationId) {
   const input = await pendingAction(tx, id);
-  if (!input) throw new Error('Pi 会话中没有正在进行的行动。');
+  if (!input) throw new Error('Pi 会话中没有正在进行的续写。');
   return input;
 }
 
@@ -76,7 +77,14 @@ export async function readBranch(tx: Tx, id: ConversationId) {
   const memory = await readMemory(tx, id);
   if (head.id !== input.headId || memory.through > head.number) throw changed();
   const opportunity = await opportunityFor(tx, id, head.id);
-  return { input, episodes, memory, opportunity };
+  const readerDirection = continuationDirection(input.action);
+  // 自然续写以最近一段的实际内容召回相关记忆，避免对「继续」两个字做语义检索。
+  const summary =
+    !readerDirection && head.number > 0 && memory.through === head.number
+      ? (await tx.doc(noteByTurn, id, head.id, null)).note?.sceneSummary
+      : undefined;
+  const query = readerDirection ?? summary ?? (head.number > 0 ? head.content : '');
+  return { actionId: input.actionId, readerDirection, query, episodes, memory, opportunity };
 }
 
 export function storyExtension(load: (id: ConversationId) => ReturnType<typeof readBranch>) {
@@ -86,22 +94,23 @@ export function storyExtension(load: (id: ConversationId) => ReturnType<typeof r
     hooks: [
       hook(GenerationTask, {
         async beforeRequest(_request, api, context) {
-          const [{ input, episodes, memory, opportunity }, { definition, language }] =
-            await Promise.all([
-              load(api.conversationId),
-              storyFor(api, BigInt(api.conversationId), context),
-            ]);
+          const [
+            { actionId, readerDirection, query, episodes, memory, opportunity },
+            { definition, language },
+          ] = await Promise.all([
+            load(api.conversationId),
+            storyFor(api, BigInt(api.conversationId), context),
+          ]);
           const { title, premise, characters, direction } = definition;
           const story = { title, premise, characters, direction };
-          const { action, actionId } = input;
           // 嵌入检索在事务外进行。每次只将当前分支的正式剧情和记忆投影给模型。
-          const branch = await recall(memory, episodes, action, actionId, context.abortSignal);
+          const branch = await recall(memory, episodes, query, actionId, context.abortSignal);
           return normalizeContext({
             systemPrompt: instructions(language),
             messages: [
               {
                 role: 'user',
-                content: JSON.stringify({ story, branch, opportunity, action }),
+                content: JSON.stringify({ story, branch, opportunity, readerDirection }),
                 timestamp: api.now(),
               },
             ],

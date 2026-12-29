@@ -291,8 +291,8 @@ function createPush(user: string, revision: number, locale: Locale, scene: () =>
     if (data.target === 'book' && screen === 'reader' && data.targetId === bookId) return false;
     return !(
       data.target === 'story' &&
-      screen === 'fiction_reader' &&
-      (!data.targetId || data.targetId === readingStory)
+      screen === 'continuation_reader' &&
+      (!data.targetId || (data.storySaveId || data.targetId) === readingStory)
     );
   }
 

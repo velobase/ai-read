@@ -995,10 +995,12 @@ export function NotesScreen({
 export function SettingsContent({
   importBook,
   openNotes,
+  openContinuations,
   noteCount = 0,
 }: {
   importBook: () => void;
   openNotes: () => void;
+  openContinuations: () => void;
   noteCount?: number;
 }) {
   const { colors, preferences, patch, t, notify } = useApp();
@@ -1046,6 +1048,11 @@ export function SettingsContent({
             label={zh ? '我的笔记' : 'My notes'}
             value={noteCount > 0 ? String(noteCount) : undefined}
             onPress={openNotes}
+          />
+          <MenuRow
+            icon="sparkles-outline"
+            label={t('continuationHistory')}
+            onPress={openContinuations}
           />
           <MenuRow
             icon="globe-outline"

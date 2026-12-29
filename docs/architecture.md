@@ -4,11 +4,11 @@
 
 The Next.js app lives in [apps/web](../apps/web). The Expo app lives in [apps/mobile](../apps/mobile). Both apps use `@/reading` and `@/api-client` to import [reading](../reading) and [api-client](../api-client) directly. Run `npm ci` at the root for Web. Run `npm run mobile:install` for Expo, which uses its own lockfile.
 
-Both apps send [interactive fiction](interactive-fiction.md) requests to the same Web route. It checks the reader and the request, calls [fiction/index.ts](../fiction/index.ts) and streams the response. Pi Durable runs inside that Next.js process.
+Both apps send [AI continuation](ai-continuation.md) requests to the same Web route. It checks the reader and the request, calls [fiction/index.ts](../fiction/index.ts) and streams the response. Pi Durable runs inside that Next.js process.
 
 ```text
 apps/web (browser) ──┐
-                     ├── api-client/fiction.ts ── HTTP /api/stories
+                     ├── api-client/fiction.ts ── HTTP /api/continuations
 apps/mobile ─────────┘                                     │
                                                    apps/web (Node.js)
                                                            │
@@ -50,7 +50,7 @@ Question -> scope selection -> optional multilingual query expansion
 | [apps/web/src/lib](../apps/web/src/lib)                               | Browser storage, sync, imports, translation preferences and locale data                                                                       |
 | [apps/web/src/lib/server](../apps/web/src/lib/server)                 | Session handling, sync, catalog, AI services and EAS Update administration                                                                    |
 | [apps/web/src/proxy.ts](../apps/web/src/proxy.ts)                     | Host and origin checks and security headers                                                                                                   |
-| [apps/web/src/instrumentation.ts](../apps/web/src/instrumentation.ts) | Server initialization and resumption of unfinished story tasks                                                                                |
+| [apps/web/src/instrumentation.ts](../apps/web/src/instrumentation.ts) | Server initialization and resumption of unfinished continuation tasks                                                                                |
 | [apps/mobile/src](../apps/mobile/src)                                 | Expo screens, UI and SQLite adapters                                                                                                          |
 | [apps/mobile/modules](../apps/mobile/modules)                         | Native authentication, documents, PDF and reading                                                                                             |
 | [reading](../reading)                                                 | Reading logic and data formats                                                                                                                |

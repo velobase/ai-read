@@ -1,7 +1,7 @@
 // Deliberately finite labels: never put book IDs, URLs, queries or user data in telemetry.
 export const operations = [
   'api.ai',
-  'api.fiction',
+  'api.continuations',
   'api.sync.read',
   'api.sync.write',
   'api.translations.read',

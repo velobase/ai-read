@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
+import { continuationDirection, naturalPrompt } from '@/api-client/fiction';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  ArrowUp,
+  Sparkles,
   BookMarked,
   ChevronLeft,
   ChevronRight,
@@ -11,31 +12,29 @@ import {
   LoaderCircle,
   Type,
 } from 'lucide-react';
+import { useI18n } from '@/lib/i18n/provider';
 import { useIdentity } from '@/components/auth/identity-provider';
 import { storageKey } from '@/lib/storage-scope';
-import type {
-  FictionCatalog,
-  FictionMove,
-  FictionSave,
-  FictionSession,
-  FictionTurn,
-} from '@/api-client/fiction';
+import { loadSettings } from '@/lib/storage';
+import type { FictionMove, FictionSave, FictionSession, FictionTurn } from '@/api-client/fiction';
 import {
   fiction,
   Issue,
   Loading,
-  lastPathKey,
-  useFictionLocale,
+  readerPath,
+  originalPath,
+  retryMove,
+  useContinuations,
   usePendingRequest,
 } from './common';
 import { Saves } from './saves';
-import styles from './fiction.module.css';
+import styles from './continuation.module.css';
 
 type Stream = { label: string; content: string };
 type Action = { choice: number; text?: never } | { text: string; choice?: never };
 
-function useStory(sessionId: string) {
-  const [data, setData] = useState<{ catalog: FictionCatalog; session: FictionSession }>();
+function useContinuation(sessionId: string) {
+  const [session, setSession] = useState<FictionSession>();
   const [issue, setIssue] = useState<unknown>();
   const [revision, refresh] = useState(0);
   const [stream, setStream] = useState<Stream>();
@@ -46,13 +45,12 @@ function useStory(sessionId: string) {
   useEffect(() => {
     const { signal } = (pending.current = new AbortController());
     setIssue(null);
-    setData(undefined);
+    setSession(undefined);
     setFailed(undefined);
     async function load() {
       try {
         const session = await fiction.read(sessionId, signal);
-        const catalog = await fiction.catalog(session.save.language, signal);
-        if (!signal.aborted) setData({ catalog, session });
+        if (!signal.aborted) setSession(session);
       } catch (error) {
         if (!signal.aborted) setIssue(error);
       } finally {
@@ -64,27 +62,16 @@ function useStory(sessionId: string) {
   }, [sessionId, revision, pending]);
 
   function renamed(save: FictionSave) {
-    if (data?.session.save.headId !== save.headId) {
+    if (session?.save.headId !== save.headId) {
       refresh((n) => n + 1);
       return;
     }
-    setData(
-      (original) =>
-        original && {
-          catalog: original.catalog,
-          session: { ...original.session, save },
-        },
-    );
+    setSession((current) => current && { ...current, save });
   }
 
-  const resuming = data?.session.pending;
-  useEffect(() => {
-    if (resuming) void advance(resuming);
-  }, [resuming]);
-
   async function advance(action: Action | FictionMove) {
-    if (pending.current || !data) return;
-    const { save, turns } = data.session;
+    if (pending.current || !session) return;
+    const { save, turns } = session;
     const last = turns[turns.length - 1];
     const label = action.choice !== undefined ? last.choices[action.choice] : action.text.trim();
     if (!label || save.ended) return;
@@ -108,7 +95,7 @@ function useStory(sessionId: string) {
     setIssue(null);
     setStream({ label, content: '' });
     try {
-      const session = await fiction.advance(
+      const result = await fiction.advance(
         move,
         (content) => {
           if (!signal.aborted) setStream({ label, content });
@@ -116,18 +103,13 @@ function useStory(sessionId: string) {
         signal,
       );
       if (!signal.aborted) {
-        setData({ ...data, session });
+        setSession(result);
         if ('text' in action) setDraft('');
         setFailed(undefined);
       }
     } catch (error) {
       if (!signal.aborted) {
-        // 断网时重新挂接同一提交。只有 Pi 已明确结束且没有存档时才创建新请求。
-        setFailed(
-          error instanceof Error && 'code' in error && error.code === 'turn_failed'
-            ? { ...move, actionId: crypto.randomUUID() }
-            : move,
-        );
+        setFailed(retryMove(move, error));
         setIssue(error);
       }
     } finally {
@@ -144,7 +126,7 @@ function useStory(sessionId: string) {
     if (changed || !failed) refresh((n) => n + 1);
     else void advance(failed);
   }
-  return { data, issue, changed, retry, advance, stream, draft, setDraft, renamed };
+  return { session, issue, changed, retry, advance, stream, draft, setDraft, renamed };
 }
 
 function usePosition(save: FictionSave | undefined, streaming: boolean) {
@@ -165,7 +147,6 @@ function usePosition(save: FictionSave | undefined, streaming: boolean) {
     if (restored.current) return;
     restored.current = true;
     try {
-      sessionStorage.setItem(lastPathKey(save), save.id);
       const offset = sessionStorage.getItem(storageKey('fiction-position:' + id + ':' + headId));
       if (offset !== null) {
         window.scrollTo({ top: Number(offset) });
@@ -204,67 +185,86 @@ function usePosition(save: FictionSave | undefined, streaming: boolean) {
   return { head, incoming };
 }
 
-export function FictionReader({ sessionId }: { sessionId: string }) {
-  const { say } = useFictionLocale();
+export function ContinuationReader({ sessionId }: { sessionId: string }) {
+  const { t } = useI18n();
   const { user, enabled } = useIdentity();
-  const { data, issue, changed, retry, advance, stream, draft, setDraft, renamed } =
-    useStory(sessionId);
+  const { session, issue, changed, retry, advance, stream, draft, setDraft, renamed } =
+    useContinuation(sessionId);
   const [modal, setModal] = useState<{ from?: FictionTurn }>();
   const [font, setFont] = useState(0);
-  const save = data?.session.save;
-  const story = data?.catalog.stories.find((story) => story.id === save?.storyId);
+  useEffect(() => {
+    document.documentElement.dataset.theme = loadSettings().theme;
+  }, []);
+  const save = session?.save;
+  const list = useContinuations(save?.source?.bookId, !!save);
   const { head, incoming } = usePosition(save, !!stream);
-  const latest = data?.session.turns.at(-1);
+  const latest = session?.turns.at(-1);
+  const unfinished = session?.pending;
   const busy = !!stream;
-  const title = story?.title ?? say('互动小说', 'Interactive fiction');
+  const returnTo = readerPath(sessionId);
+  const back = save?.source ? originalPath(save.source) : '/library';
+  const backLabel = save?.source ? t('回到原文') : t('返回书架');
+
   return (
     <main className={styles.reader}>
       <header className={styles.header}>
-        <Link
-          className={styles.iconButton}
-          href={save ? '/fiction?language=' + save.language : '/fiction'}
-          aria-label={say('返回互动小说', 'Back to fiction')}
-        >
-          <ChevronLeft size={23} />
+        <Link className={styles.iconButton} href={back} aria-label={backLabel} title={backLabel}>
+          <ChevronLeft size={23} className="rtl:rotate-180" />
         </Link>
         <div className="min-w-0 flex-1 text-center">
-          <h1 className="truncate font-serif text-lg font-semibold">{title}</h1>
-          {save && <p className="truncate text-xs opacity-70">{save.name}</p>}
+          <h1 className="truncate font-serif text-lg font-semibold" dir="auto">
+            {save?.title || t('AI 续写')}
+          </h1>
+          {save && (
+            <p className="truncate text-xs opacity-70">
+              {t('AI 续写')} · {save.name}
+            </p>
+          )}
         </div>
         <button
           className={styles.iconButton}
           onClick={() => setFont((value) => (value + 1) % 3)}
-          aria-label={say('切换字号', 'Change font size')}
+          aria-label={t('字号')}
         >
           <Type size={18 + 2 * font} />
         </button>
         <button
           className={styles.iconButton}
-          disabled={!data || busy}
+          disabled={!session || busy}
           onClick={() => setModal({})}
-          aria-label={say('分支存档', 'Saved storylines')}
+          aria-label={t('续写存档')}
+          title={t('续写存档')}
         >
           <BookMarked size={20} />
         </button>
       </header>
       <div className={styles.column}>
-        {!data && (issue ? <Issue error={issue} retry={retry} /> : <Loading />)}
-        {data && save && latest && (
+        {!session &&
+          (issue ? <Issue error={issue} retry={retry} returnTo={returnTo} /> : <Loading />)}
+        {session && save && latest && (
           <>
             <article lang={save.language} dir="ltr" className={styles.article} data-size={font}>
-              {story?.cover && (
-                <img
-                  src={story.cover}
-                  className={styles.frontispiece}
-                  width={960}
-                  height={640}
-                  alt=""
-                />
-              )}
-              {data.session.turns.map((turn) => (
+              {session.turns.map((turn) => (
                 <section key={turn.id} ref={turn === latest ? head : undefined}>
-                  {turn.action && <p className={styles.action}>{turn.action}</p>}
-                  <div className={styles.prose}>{turn.content}</div>
+                  {save.source && turn.number === 0 ? (
+                    <details className="text-base">
+                      <summary className="cursor-pointer text-sm" dir="auto">
+                        {t('原文')} · {save.source.chapterTitle}
+                      </summary>
+                      <div dir="auto" className={styles.prose}>
+                        {turn.content}
+                      </div>
+                    </details>
+                  ) : (
+                    <>
+                      {continuationDirection(turn.action) && (
+                        <p dir="auto" className={styles.action}>
+                          {turn.action}
+                        </p>
+                      )}
+                      <div className={styles.prose}>{turn.content}</div>
+                    </>
+                  )}
                   {!turn.ending && (
                     <div className={styles.branch}>
                       <button
@@ -273,9 +273,7 @@ export function FictionReader({ sessionId }: { sessionId: string }) {
                         disabled={busy}
                       >
                         <GitFork size={15} />
-                        {turn === latest
-                          ? say('另存为新分支', 'Save a new branch')
-                          : say('从这里重新选择', 'Try a different choice')}
+                        {t('从这里创建分支')}
                       </button>
                     </div>
                   )}
@@ -283,29 +281,51 @@ export function FictionReader({ sessionId }: { sessionId: string }) {
               ))}
               {stream && (
                 <section ref={incoming} className={styles.incoming}>
-                  <p className={styles.action}>{stream.label}</p>
+                  {continuationDirection(stream.label) && (
+                    <p dir="auto" className={styles.action}>
+                      {stream.label}
+                    </p>
+                  )}
                   <div className={styles.prose}>{stream.content}</div>
                   <p role="status" className={styles.status}>
                     <LoaderCircle className="animate-spin" size={16} />
-                    {say('正在续写…', 'Writing the next passage…')}
+                    {t('正在续写…')}
                   </p>
                 </section>
               )}
             </article>
-            {!!issue && <Issue error={issue} retry={retry} />}
+            {!!issue && (
+              <Issue
+                error={issue}
+                retry={unfinished && !changed ? undefined : retry}
+                returnTo={returnTo}
+              />
+            )}
             {!busy &&
               !changed &&
               (save.ended ? (
                 <div className="my-10 text-center">
-                  <h2 className="mb-6 font-serif text-xl">
-                    {latest.ending || say('全篇完', 'The end')}
-                  </h2>
+                  <h2 className="mb-6 font-serif text-xl">{latest.ending || t('已完结')}</h2>
                   <button className={styles.primary} onClick={() => setModal({})}>
-                    {say('切换存档或从头开始', 'Switch paths or start over')}
+                    {t('续写存档')}
                   </button>
                 </div>
-              ) : data.catalog.canGenerate ? (
+              ) : list.issue ? (
+                <Issue error={list.issue} retry={list.retry} returnTo={returnTo} />
+              ) : !list.data ? (
+                <Loading />
+              ) : list.data.canGenerate && unfinished ? (
+                <button
+                  className={styles.primary}
+                  onClick={() => (issue ? retry() : void advance(unfinished))}
+                >
+                  {t('继续未完成的续写')}
+                </button>
+              ) : list.data.canGenerate ? (
                 <>
+                  <p className="mb-4 text-xs leading-5 text-muted-foreground">
+                    {t('如启用计费，创建存档和每次续写可能消耗积分。')}
+                  </p>
                   <div className={styles.choices} lang={save.language} dir="ltr">
                     {latest.choices.map((choice, index) => (
                       <button
@@ -322,11 +342,12 @@ export function FictionReader({ sessionId }: { sessionId: string }) {
                     className={styles.compose}
                     onSubmit={(event) => {
                       event.preventDefault();
-                      void advance({ text: draft.trim() });
+                      void advance({ text: draft.trim() || naturalPrompt(save.language) });
                     }}
                   >
                     <textarea
                       rows={2}
+                      dir="auto"
                       value={draft}
                       onChange={(event) => setDraft(event.target.value)}
                       onKeyDown={(event) => {
@@ -339,45 +360,46 @@ export function FictionReader({ sessionId }: { sessionId: string }) {
                           event.currentTarget.form?.requestSubmit();
                         }
                       }}
-                      aria-label={say('自由行动', 'Your own action')}
-                      placeholder={say('写下你想做的事…', 'What would you do?')}
+                      aria-label={t('续写方向（可选）')}
+                      placeholder={t('续写方向（可选）')}
                     />
-                    <button
-                      className={styles.send}
-                      disabled={!draft.trim()}
-                      aria-label={say('发送', 'Send')}
-                    >
-                      <ArrowUp size={21} />
+                    <button className={styles.primary}>
+                      <Sparkles size={16} />
+                      {draft.trim() ? t('按提示续写') : t('自然续写')}
                     </button>
                   </form>
                 </>
               ) : enabled && !user ? (
                 <Link
                   className={styles.primary}
-                  href={
-                    '/login?returnTo=' + encodeURIComponent('/fiction?language=' + save.language)
-                  }
+                  href={'/login?returnTo=' + encodeURIComponent(returnTo)}
                 >
-                  {say('登录后继续故事', 'Sign in to continue')}
+                  {t('登录后使用 AI 续写')}
                 </Link>
               ) : (
-                <p>
-                  {say(
-                    '续写服务暂不可用，请稍后再来。',
-                    'Story generation is currently unavailable.',
-                  )}
-                </p>
+                <p>{t('AI 服务暂时不可用，仍可继续本地阅读。')}</p>
               ))}
+            <nav className="mt-6 flex flex-wrap justify-between gap-3">
+              {save.source && (
+                <Link href={back} className={styles.textButton}>
+                  {backLabel}
+                </Link>
+              )}
+              <Link href="/library" className={styles.textButton}>
+                {t('返回书架')}
+              </Link>
+            </nav>
             {modal && (
               <Saves
                 current={save}
                 saves={[
                   save,
-                  ...data.catalog.saves.filter(
+                  ...(list.data?.saves || []).filter(
                     (item) =>
                       item.id !== save.id &&
-                      item.storyId === save.storyId &&
-                      item.language === save.language,
+                      (save.source
+                        ? item.source?.bookId === save.source.bookId
+                        : item.storyId === save.storyId),
                   ),
                 ]}
                 from={modal.from}

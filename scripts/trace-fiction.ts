@@ -21,7 +21,7 @@ const { values, positionals: actions } = parseArgs({
   options: {
     full: { type: 'boolean' },
     interactive: { type: 'boolean', short: 'i' },
-    story: { type: 'string', default: 'rain' },
+    excerpt: { type: 'string' },
     lang: { type: 'string', default: 'zh' },
   },
 });
@@ -42,7 +42,9 @@ async function* inputs() {
   const reader = createInterface({ input: process.stdin, output: process.stdout });
   try {
     for (;;) {
-      const action = (await reader.question('行动或选项 1/2/3，直接回车退出 > ')).trim();
+      const action = (
+        await reader.question('输入「继续」、续写方向或已有选项编号，直接回车退出 > ')
+      ).trim();
       if (!action) return;
       yield action;
     }
@@ -229,7 +231,23 @@ async function play(db: PrismaClient) {
   Object.assign(globalThis, { leafFiction: Promise.resolve(harness) });
   try {
     const engine = storiesFor({ userId: null, guestHash: run }, { canGenerate: true });
-    const initial = await engine.start(values.story, languageOf.parse(values.lang), randomUUID());
+    const language = languageOf.parse(values.lang);
+    const initial = await engine.start(
+      {
+        bookId: run,
+        bookTitle: language === 'zh' ? '末班渡船' : 'The Last Ferry',
+        chapterId: 'chapter-1',
+        chapterTitle: language === 'zh' ? '第一章' : 'Chapter One',
+        paragraphId: 'p1',
+        excerpt:
+          values.excerpt?.trim() ||
+          (language === 'zh'
+            ? '末班渡船离岸后，闻秋发现自己的车票上多了个地址。她走上甲板，想问问卖票的老人。'
+            : 'After the last ferry pulled away, Wen found an unfamiliar address on her ticket. She went up on deck to ask the man who had sold it to her.'),
+      },
+      language,
+      randomUUID(),
+    );
     const session = await engine.open(initial.save.id);
     const save = await db.storySave.findUniqueOrThrow({ where: { id: initial.save.id } });
     const conversation = await conversationOf(save);
@@ -242,7 +260,7 @@ async function play(db: PrismaClient) {
         sessionId: save.id,
         headId: head.id,
         actionId,
-        ...(/^[1-3]$/.test(text) ? { choice: Number(text) - 1 } : { text }),
+        ...(head.choices.length && /^[1-3]$/.test(text) ? { choice: Number(text) - 1 } : { text }),
       };
       const start = performance.now();
       log('action', move, move.choice === undefined ? text : head.choices[move.choice]);
@@ -301,7 +319,7 @@ async function play(db: PrismaClient) {
       );
       if (traceFailed) throw new Error('Pi 任务或响应记录失败，请查看本轮日志');
       assert.equal(state.memory.through, head.number, '记忆未追上已提交的回合');
-      assert.equal(indexed, head.number + 1, '向量索引未覆盖开篇和全部已提交的回合');
+      assert.equal(indexed, head.number, '向量索引未覆盖全部已提交的续写');
       if (head.ending) break;
     }
   } finally {
@@ -317,7 +335,7 @@ async function play(db: PrismaClient) {
 }
 
 async function main() {
-  log('start', { file, story: values.story, language: values.lang }, '真实付费调用 · 日志 ' + file);
+  log('start', { file, language: values.lang }, '真实付费调用 · 日志 ' + file);
   // Web 进程持有 leaf_fiction 的独占锁。仅隔离本次的存档、向量和 Pi 写入。
   const sql = new pg.Client({ connectionString: connection.href });
   await sql.connect();

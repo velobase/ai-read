@@ -58,10 +58,10 @@ function AudienceFields({ a, patch }: { a: Audience; patch: (fields: Partial<Aud
     ['maxInactiveDays', t('未活跃天数上限', 'Max. inactive days')],
     ['minIdleHours', t('闲置小时下限', 'Min. idle hours')],
     ['maxIdleHours', t('闲置小时上限', 'Max. idle hours')],
-    ['minTurns', t('互动轮数下限', 'Min. story turns')],
-    ['maxTurns', t('互动轮数上限', 'Max. story turns')],
+    ['minTurns', t('续写轮数下限', 'Min. continuation turns')],
+    ['maxTurns', t('续写轮数上限', 'Max. continuation turns')],
     ['minReads', t('最少阅读次数', 'Min. reads')],
-    ['minStories', t('最少故事数', 'Min. stories')],
+    ['minStories', t('最少续写数', 'Min. continuations')],
   ] as const;
   return (
     <Block
@@ -225,7 +225,7 @@ function Variants({ items, change }: { items: Variant[]; change: (items: Variant
             title={
               current.target === 'book'
                 ? t('书籍 ID', 'Book ID')
-                : t('故事会话 ID', 'Story session ID')
+                : t('续写存档 ID', 'Continuation save ID')
             }
             value={current.targetId}
             onChange={(targetId) => patch({ targetId })}

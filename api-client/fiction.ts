@@ -1,17 +1,55 @@
 import { reportBillingFailure } from './billing-events';
-import { isPublicCover } from './public-assets';
+import type { Book } from '../reading/types';
 
 export type FictionLanguage = 'zh' | 'en';
-export type FictionStory = {
-  id: string;
-  title: string;
-  genre: string;
-  blurb: string;
-  cover?: string;
+export const naturalPrompt = (language: FictionLanguage) =>
+  language === 'zh' ? '继续' : 'Continue';
+
+export function continuationDirection(action: string | null) {
+  return action && !/^(继续|continue)$/i.test(action.trim()) ? action : null;
+}
+
+export type ContinuationSource = {
+  bookId: string;
+  bookTitle: string;
+  chapterId: string;
+  chapterTitle: string;
+  paragraphId: string;
+  excerpt: string;
 };
+export type ContinuationAnchor = Omit<ContinuationSource, 'excerpt'>;
+
+// Never substitute a whole chapter when pagination has not resolved the current paragraph.
+export function continuationSource(
+  book: Book,
+  chapterIndex: number,
+  paragraphId: string,
+): ContinuationSource | null {
+  const chapter = book.chapters[chapterIndex];
+  if (!chapter) return null;
+  const index = chapter.paragraphs.findIndex((paragraph) => paragraph.id === paragraphId);
+  if (index < 0) return null;
+  const excerpt = chapter.paragraphs
+    .slice(0, index + 1)
+    .map((paragraph) => paragraph.text)
+    .join('\n\n')
+    .trim();
+  if (!excerpt) return null;
+  return {
+    bookId: book.id,
+    bookTitle: book.title,
+    chapterId: chapter.id,
+    chapterTitle: chapter.title,
+    paragraphId,
+    excerpt,
+  };
+}
+
 export type FictionSave = {
   id: string;
   storyId: string;
+  title: string;
+  source?: ContinuationAnchor;
   language: FictionLanguage;
   name: string;
   headId: string;
@@ -33,8 +71,7 @@ export type FictionSession = {
   turns: FictionTurn[];
   pending?: FictionMove & { text: string };
 };
-export type FictionCatalog = {
-  stories: FictionStory[];
+export type ContinuationLibrary = {
   saves: FictionSave[];
   canGenerate: boolean;
 };
@@ -45,8 +82,12 @@ export type FictionMove = {
   actionId: string;
 } & ({ choice: number; text?: never } | { text: string; choice?: never });
 export interface FictionClient {
-  catalog(language: FictionLanguage, signal?: AbortSignal): Promise<FictionCatalog>;
-  start(storyId: string, language: FictionLanguage, signal?: AbortSignal): Promise<FictionSession>;
+  continuations(bookId?: string, signal?: AbortSignal): Promise<ContinuationLibrary>;
+  start(
+    source: ContinuationSource,
+    language: FictionLanguage,
+    signal?: AbortSignal,
+  ): Promise<FictionSession>;
   read(sessionId: string, signal?: AbortSignal): Promise<FictionSession>;
   fork(
     sessionId: string,
@@ -62,7 +103,7 @@ export interface FictionClient {
   ): Promise<FictionSession>;
 }
 
-type FictionFailure = { error: string; message: string };
+type FictionFailure = { error: string; message: string; code?: string };
 type FictionFrame =
   | { type: 'text'; text: string }
   | { type: 'done'; session: FictionSession }
@@ -70,7 +111,7 @@ type FictionFrame =
 
 function failure(body: FictionFailure, status = 0) {
   reportBillingFailure(status, body);
-  return Object.assign(new Error(body.message || body.error), { code: body.error });
+  return Object.assign(new Error(body.message || body.error), { code: body.code || body.error });
 }
 
 // 网络身份和取消由宿主处理。两端都只接收公开正文，以及事务成功后的完整存档。
@@ -99,7 +140,7 @@ export function createFictionClient(
         : 'requestId' in payload
           ? payload.requestId
           : null);
-    const response = await request('/api/stories' + path, {
+    const response = await request('/api/continuations' + path, {
       method: payload ? 'POST' : 'GET',
       signal,
       headers: payload
@@ -119,18 +160,15 @@ export function createFictionClient(
     );
   }
   return {
-    async catalog(language, signal) {
-      const data: FictionCatalog = await (await call('?language=' + language, signal)).json();
-      for (const story of data.stories) {
-        if (!isPublicCover(story.cover, 'fiction')) delete story.cover;
-      }
-      return data;
+    async continuations(bookId, signal) {
+      const query = bookId === undefined ? '' : '?bookId=' + encodeURIComponent(bookId);
+      return (await call(query, signal)).json();
     },
     async read(sessionId, signal) {
       return (await call('?sessionId=' + encodeURIComponent(sessionId), signal)).json();
     },
-    async start(storyId, language, signal) {
-      return createSave({ op: 'start', storyId, language }, signal);
+    async start(source, language, signal) {
+      return createSave({ op: 'start', source, language }, signal);
     },
     async rename(sessionId, name, signal) {
       return (await call('', signal, { op: 'rename', sessionId, name })).json();

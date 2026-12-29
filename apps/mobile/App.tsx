@@ -88,7 +88,7 @@ import {
   type ReadingTarget,
 } from './src/screens/library-screens';
 import { AccountScreen } from './src/screens/account-screen';
-import { FictionScreen } from './src/screens/fiction-screen';
+import { ContinuationScreen, type ContinuationRoute } from './src/screens/continuation-screen';
 import { SearchScreen, type SearchRoute } from './src/screens/search-screen';
 import { initializeAccount, refreshAccount } from './src/adapters/account';
 import { readBookReadingPreferences } from './src/adapters/book-reading-preferences';
@@ -270,10 +270,9 @@ function SlideScreen({
   );
 }
 
-type MainTab = 'library' | 'store' | 'fiction' | 'profile';
+type MainTab = 'library' | 'store' | 'profile';
 type Page = 'search' | 'account' | 'notes' | 'notifications';
-const initialTab: MainTab =
-  __DEV__ && process.env.EXPO_PUBLIC_FICTION_PREVIEW === '1' ? 'fiction' : 'library';
+const initialTab: MainTab = 'library';
 
 function Main() {
   const insets = useSafeAreaInsets();
@@ -287,8 +286,9 @@ function Main() {
   const [books, setBooks] = useState<ShelfBook[]>([]);
   const [boot, setBoot] = useState<'loading' | 'ready' | 'error'>('loading');
   const [tab, setTab] = useState<MainTab>(initialTab);
-  const [fictionReading, setFictionReading] = useState(false);
-  const [storyTarget, setStoryTarget] = useState<{ id: string; request: number; user: string }>();
+  const [continuation, setContinuation] = useState<ContinuationRoute>();
+  const [readingSave, setReadingSave] = useState(false);
+  const notificationRequest = useRef(0);
   const [inboxSettings, setInboxSettings] = useState(false);
   const [visitedTabs, setVisitedTabs] = useState<Record<string, boolean>>({ [initialTab]: true });
   const selectTab = useCallback((next: MainTab) => {
@@ -416,6 +416,7 @@ function Main() {
   useLibrarySync(
     boot === 'ready' &&
       !reader &&
+      !continuation &&
       !detail &&
       !busy &&
       !opening &&
@@ -580,6 +581,7 @@ function Main() {
           setReaderTools(false);
           const { notice, ...value } = result;
           setReader(value);
+          setContinuation(undefined);
           setReaderVisible(true);
           // Never send a private device book identifier with notification events.
           const publicId = catalog.find((book) => book.id === id)?.id;
@@ -604,6 +606,7 @@ function Main() {
   useEffect(() => () => clearTimeout(openingTimer.current), []);
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (continuation) return false;
       if (readerVisible && reader) return false; // Reader owns selection, menus and the final position flush.
       if (detail) {
         setDetail(null);
@@ -620,7 +623,7 @@ function Main() {
       return false;
     });
     return () => subscription.remove();
-  }, [readerVisible, reader, tab, detail, page, selectTab]);
+  }, [continuation, readerVisible, reader, tab, detail, page, selectTab]);
   const importBook = useCallback(
     async (incoming?: PendingDocument) => {
       if (
@@ -710,6 +713,7 @@ function Main() {
       importActive.current ||
       importPanel.sheet !== null ||
       readerVisible ||
+      continuation ||
       !inbox.items.length
     )
       return;
@@ -717,7 +721,7 @@ function Main() {
     if (!next) return;
     handledIncoming.current.add(next.id);
     void importBook(next);
-  }, [boot, busy, importPanel.sheet, readerVisible, inbox.items, importBook]);
+  }, [boot, busy, importPanel.sheet, readerVisible, continuation, inbox.items, importBook]);
   const cancelImport = () => {
     const incoming = importWork.current?.sourceId;
     importPanel.request(null);
@@ -799,6 +803,7 @@ function Main() {
   };
   const openAccount = useCallback(() => {
     if (!library.isCurrent()) return;
+    setContinuation(undefined);
     setReaderVisible(false);
     setReader(null);
     setDetail(null);
@@ -849,12 +854,11 @@ function Main() {
       notify(t('error'));
     }
   };
-  const screen = readerVisible
-    ? 'reader'
-    : detail
-      ? 'book_detail'
-      : page || (tab === 'fiction' && fictionReading ? 'fiction_reader' : tab);
+  const screen = continuation
+    ? readingSave ? 'continuation_reader' : 'continuations'
+    : readerVisible ? 'reader' : detail ? 'book_detail' : page || tab;
   const showInbox = (settings = false) => {
+    setContinuation(undefined);
     if (readerVisible) closeReader();
     setDetail(null);
     setInboxSettings(settings);
@@ -871,6 +875,7 @@ function Main() {
       ++openSequence.current;
       ++detailSequence.current;
       setOpening(false);
+      setContinuation(undefined);
       setPage(null);
       setDetail(null);
       setReaderVisible(false);
@@ -880,8 +885,10 @@ function Main() {
           if (message.targetId) void open(message.targetId);
           break;
         case 'story':
-          setStoryTarget((old) => ({ id: message.storySaveId || message.targetId, request: (old?.request || 0) + 1, user }));
-          selectTab('fiction');
+          setContinuation({
+            target: { id: message.storySaveId || message.targetId, user, request: ++notificationRequest.current },
+          });
+          selectTab('profile');
           break;
         case 'billing':
           selectTab('profile');
@@ -913,7 +920,6 @@ function Main() {
   const tabs: { key: typeof tab; label: TextKey; icon: IconName; activeIcon: IconName }[] = [
     { key: 'library', label: 'library', icon: 'library-outline', activeIcon: 'library' },
     { key: 'store', label: 'bookstore', icon: 'compass-outline', activeIcon: 'compass' },
-    { key: 'fiction', label: 'fiction', icon: 'git-branch-outline', activeIcon: 'git-branch' },
     { key: 'profile', label: 'profile', icon: 'person-outline', activeIcon: 'person' },
   ];
   return (
@@ -967,22 +973,12 @@ function Main() {
                         />
                       </View>
                     )}
-                    {visitedTabs.fiction && (
-                      <View style={{ flex: 1, display: tab === 'fiction' ? 'flex' : 'none' }}>
-                        <FictionScreen
-                          key={storyTarget?.request}
-                          target={storyTarget}
-                          onTargetHandled={() => setStoryTarget((old) => old && { ...old, id: '' })}
-                          active={tab === 'fiction' && !page && !detail && !readerVisible}
-                          onReading={setFictionReading}
-                        />
-                      </View>
-                    )}
                     {visitedTabs.profile && (
                       <View style={{ flex: 1, display: tab === 'profile' ? 'flex' : 'none' }}>
                         <ProfileScreen
                           importBook={() => void importBook()}
                           openNotes={() => showNotes()}
+                          openContinuations={() => setContinuation({})}
                           noteCount={totalNotes}
                         />
                       </View>
@@ -990,7 +986,6 @@ function Main() {
                   </View>
                   <View
                     style={{
-                      display: tab === 'fiction' && fictionReading ? 'none' : 'flex',
                       flexDirection: 'row',
                       paddingTop: 8,
                       paddingBottom: Math.max(4, insets.bottom),
@@ -1140,9 +1135,27 @@ function Main() {
                       value={reader}
                       close={closeReader}
                       onToolsChange={setReaderTools}
+                      onContinue={(source, language) => setContinuation({ source, language })}
                     />
                   )}
                 </SlideScreen>
+                {continuation && (
+                  <View
+                    accessibilityViewIsModal
+                    style={[StyleSheet.absoluteFill, { backgroundColor: colors.background, paddingTop: insets.top }]}
+                  >
+                    <ContinuationScreen
+                      key={continuation.target?.request}
+                      route={continuation}
+                      close={() => setContinuation(undefined)}
+                      onReading={setReadingSave}
+                      openBook={(source) => {
+                        if (continuation.source) setContinuation(undefined);
+                        else void open(source.bookId, source.paragraphId);
+                      }}
+                    />
+                  </View>
+                )}
               </>
             )}
           </View>

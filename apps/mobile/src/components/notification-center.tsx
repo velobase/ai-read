@@ -77,7 +77,7 @@ function NotificationSettings() {
     ['inbox', zh ? '站内消息' : 'In-app messages'],
     ['email', zh ? '电子邮件' : 'Email'],
     ['reading', zh ? '阅读提醒' : 'Reading reminders'],
-    ['story', zh ? '互动小说' : 'Interactive stories'],
+    ['story', zh ? 'AI 续写' : 'AI continuations'],
     ['account', zh ? '账号与服务' : 'Account & service'],
     ['marketing', zh ? '活动与推荐' : 'Events & recommendations'],
   ];
