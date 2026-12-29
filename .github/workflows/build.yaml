@@ -2,7 +2,7 @@ name: Build LeafRead
 
 on:
   push:
-    branches: [main]
+    branches: [prod]
     paths-ignore: ['docs/**', '*.md']
   workflow_dispatch:
 

@@ -1,5 +1,9 @@
 # Project guidance
 
+## 分支协作
+
+- `velobase/ai-read` 的唯一主分支是 `prod`。各会话从最新的 `origin/prod` 开始工作，提交和 PR 统一以 `prod` 为目标。并行工作树可使用独立的本地分支，推送前先整合远端更新，禁止强推覆盖其他会话的提交。
+
 ## 目录与依赖
 
 - 禁止创建 `packages/` 目录、内部 npm 包或 npm、pnpm、Yarn workspace。不要给业务目录单独配置 `package.json`、锁文件、版本号或构建流程。
