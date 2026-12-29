@@ -1,11 +1,12 @@
-import { defineDoc, defineTask, type ConversationId, type Tx } from '@earendil-works/pi-durable';
 import { z } from 'zod';
-import { logException } from '@/logger';
-import { readMemory } from '../memory/world';
-import { runAgent } from '../pi/models';
+import { database as db } from '@/prisma/database';
+import { Prisma } from '@/prisma/generated/client';
+import { withSave, type Memory, type Note } from '../memory/world';
+import { runAgent } from '../provider';
 import { narrativeLanguage, type FictionLanguage } from '../types';
-import { storyFor } from '../stories';
-import { latestScene, pendingAction, recentScenes, sceneContext } from '../scene';
+import { definitionFor, languageOf } from '../stories';
+import { sceneContext, type Episode } from '../scene';
+import type { Save } from '../saves';
 
 function initiativeInstructions(language: FictionLanguage, isContinuation: boolean) {
   if (!isContinuation)
@@ -22,94 +23,66 @@ const suggestion = z.object({
   event: z.string().trim().min(1),
 });
 const proposal = z.object({ opportunity: suggestion.nullable() });
-type Opportunity = z.infer<typeof suggestion>;
-type Trigger = { headId: string; reason: 'quiet' | 'shortcuts' };
 
-// 提议只对当前分支的下一次选择有效。分叉不继承，落入正文后才有资格成为记忆。
-const opportunity = defineDoc<{ headId: string; value: Opportunity | null }>({
-  kind: 'leafread.opportunity',
-  scope: 'conversation',
-  version: 1,
-  history: 'latest',
-  fork: 'initial',
-  initial: () => ({ headId: '', value: null }),
-  checkpointWhen: () => true,
-});
-
-export async function opportunityFor(tx: Tx, id: ConversationId, headId: string) {
-  const doc = await tx.doc(opportunity, id);
-  return doc.headId === headId && doc.value ? { ...doc.value } : null;
+// 提议只对当前分支的下一次选择有效，分叉不继承。
+export async function opportunityFor(saveId: string, headId: string) {
+  const stored = await db.storySuggestion.findUnique({ where: { saveId } });
+  return stored?.headId === headId ? suggestion.nullable().parse(stored.value) : null;
 }
 
-async function eligible(tx: Tx, id: ConversationId, headId: string) {
-  const head = await latestScene(tx, id);
-  return (
-    head.turn.id === headId && !head.turn.ending && (await pendingAction(tx, id))?.headId !== headId
-  );
-}
-
-async function situation(tx: Tx, id: ConversationId, headId: string) {
-  if (!(await eligible(tx, id, headId))) return;
-  const memory = await readMemory(tx, id);
-  const episodes = await recentScenes(tx, id, 4);
-  return { memory, episodes };
-}
-
-export const InitiativeTask = defineTask<Trigger, { phase: 'suggest' }, null>({
-  name: 'leafread.initiative',
-  version: 1,
-  initial: () => ({ phase: 'suggest' }),
-  phases: {
-    async suggest(task, runtime, context) {
-      const id = task.conversationId;
-      const { headId, reason } = task.input;
-      const done = { status: 'terminal', outcome: { status: 'completed', result: null } } as const;
-      try {
-        let state: Awaited<ReturnType<typeof situation>>;
-        await runtime.commit(async (tx) => {
-          state = await situation(tx, id, headId);
-          if (!state) return done;
-        }, context);
-        if (!state) return;
-        const { memory, episodes } = state;
-        const { through } = memory;
-        const { definition, language, isContinuation } = await storyFor(
-          runtime,
-          BigInt(id),
-          context,
-        );
-        const { title, premise, characters, direction } = definition;
-        const recent = episodes.map(({ turn }) => sceneContext(turn, isContinuation));
-        const { opportunity: idea } = await runAgent(
-          'initiative',
-          initiativeInstructions(language, isContinuation),
-          { story: { title, premise, characters, direction }, reason, state: { memory, recent } },
-          proposal,
-          runtime.signal,
-          headId,
-        );
-        await runtime.commit(async (tx) => {
-          if (idea && idea.sourceTurn <= through && (await eligible(tx, id, headId))) {
-            Object.assign(await tx.doc(opportunity, id), { headId, value: idea });
-          }
-          return done;
-        }, context);
-      } catch (error) {
-        logException('fiction.initiative', error, {
-          requestId: headId,
-          taskId: task.id,
-          conversationId: id,
-        });
-        if (runtime.signal.aborted) throw error;
-        const message = error instanceof Error ? error.message : String(error);
-        await runtime.commit(
-          () => ({ status: 'terminal', outcome: { status: 'failed', error: { message } } }),
-          context,
-        );
-      }
+function eligible(tx: Prisma.TransactionClient, saveId: string, head: Episode['turn']) {
+  return tx.storySave.findFirst({
+    where: {
+      id: saveId,
+      turns: { none: { number: { gt: head.number } } },
+      actions: { none: { headId: head.id, state: 'running' } },
     },
-  },
-  async abort(_task, runtime, context) {
-    await runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), context);
-  },
-});
+    select: { id: true },
+  });
+}
+
+export async function suggest(
+  save: Save,
+  episodes: Episode[],
+  memory: Memory,
+  notes: Map<string, Note>,
+  actionId: string,
+) {
+  const { turn: head, actionId: latest } = episodes.at(-1)!;
+  if (latest !== actionId || head.ending || notes.get(head.id)?.pace === 'respite') return;
+  const saveId = save.id;
+  const previous = await db.storySuggestion.findUnique({ where: { saveId } });
+  const since =
+    head.number - (episodes.find((e) => e.turn.id === previous?.headId)?.turn.number ?? 0);
+  const quiet =
+    since >= 3 && episodes.slice(-3).every((e) => notes.get(e.turn.id)?.pace === 'quiet');
+  const shortcuts = since >= 4 && episodes.slice(-4).every((e) => e.shortcut);
+  if ((!quiet && !shortcuts) || !(await eligible(db, saveId, head))) return;
+
+  const isContinuation = save.source !== null;
+  const recent = episodes.slice(-4).map(({ turn }) => sceneContext(turn, isContinuation));
+  const { opportunity } = await runAgent(
+    'initiative',
+    initiativeInstructions(languageOf.parse(save.revision.language), isContinuation),
+    {
+      story: definitionFor(save),
+      reason: quiet ? 'quiet' : 'shortcuts',
+      state: { memory, recent },
+    },
+    proposal,
+    saveId,
+    actionId,
+  );
+  // 无提议也写入回执，重试不会再次调用，之后重新累计节奏。
+  const value =
+    opportunity && opportunity.sourceTurn <= memory.through ? opportunity : Prisma.JsonNull;
+  await withSave(saveId, head.id, async (tx) => {
+    if (!(await eligible(tx, saveId, head))) return;
+    const data = { headId: head.id, value };
+    await tx.storySuggestion.upsert({
+      where: { saveId },
+      create: { saveId, ...data },
+      update: data,
+    });
+  });
+}

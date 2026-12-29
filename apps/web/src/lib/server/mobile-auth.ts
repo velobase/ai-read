@@ -4,11 +4,17 @@ import { nativeAuthConfigured, nativeAuthOrigin } from './auth-config';
 import { database } from '@/prisma/database';
 import { accountBody } from './account-request';
 import { logEvent } from '@/logger';
-import {
-  readMobilePermissions,
-  type MobilePermission,
-} from '@/api-client/library';
+import { readMobilePermissions, type MobilePermission } from '@/api-client/library';
 
+export const mobileSessionDevice = {
+  ios: 'LeafRead · iOS',
+  android: 'LeafRead · Android',
+} as const;
+function sessionPlatform(device: string): 'ios' | 'android' {
+  if (device === mobileSessionDevice.ios) return 'ios';
+  if (device === mobileSessionDevice.android) return 'android';
+  throw new MobileAuthError('invalid_session');
+}
 export type { MobilePermission } from '@/api-client/library';
 function grantedPermissions(value: unknown): MobilePermission[] {
   const permissions = readMobilePermissions(value);
@@ -105,6 +111,7 @@ export async function requireMobileSession(request: Request) {
     user: publicUser(session.user),
     expires: session.expires.toISOString(),
     sessionId: session.id,
+    platform: sessionPlatform(session.device),
     permissions: grantedPermissions(session.permissions),
   };
 }

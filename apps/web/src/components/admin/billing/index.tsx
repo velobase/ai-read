@@ -231,7 +231,7 @@ function Workspace() {
     if (!editor || !live || !draft) return null;
     switch (tab) {
       case 'settings':
-        return <Settings {...editor} payments={live.payments} />;
+        return <Settings {...editor} payments={live.payments} vertexProject={live.vertexProject} />;
       case 'products':
         return <Catalog {...editor} live={live.config} />;
       case 'benefits':

@@ -1,5 +1,5 @@
 import { logException, observedRoute } from '@/logger';
-import { billingFailure, requestPlatform } from '@/lib/server/billing/charging';
+import { billingFailure } from '@/lib/server/billing/charging';
 import { auth } from '@/lib/server/auth';
 import { authEnabled } from '@/lib/server/auth-config';
 import {
@@ -15,9 +15,14 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 async function identity(request: Request) {
-  if (request.headers.has('authorization')) return (await requireMobileSession(request)).user.id;
+  if (request.headers.has('authorization')) {
+    const { user, platform } = await requireMobileSession(request);
+    return { userId: user.id, platform };
+  }
   const userId = authEnabled() ? (await auth())?.user?.id : undefined;
-  return userId && request.headers.get('x-reader-user') === userId ? userId : null;
+  return userId && request.headers.get('x-reader-user') === userId
+    ? { userId, platform: 'web' as const }
+    : null;
 }
 
 // Readers observe durable server work; disconnecting never cancels translation.
@@ -26,7 +31,8 @@ async function handleGET(request: Request) {
   const bookId = params.get('bookId') || '';
   const language = params.get('language') || '';
   try {
-    const userId = await identity(request);
+    const session = await identity(request);
+    const userId = session?.userId;
     if (!userId) return Response.json({ error: 'native_session_required' }, { status: 401 });
     const editionId = params.get('editionId');
     if (editionId && params.has('chapter')) {
@@ -57,7 +63,8 @@ export const GET = observedRoute('api.translations.read', handleGET, '/api/trans
 
 async function handlePOST(request: Request) {
   try {
-    const userId = await identity(request);
+    const session = await identity(request);
+    const userId = session?.userId;
     if (!userId) return Response.json({ error: 'native_session_required' }, { status: 401 });
     if (!request.headers.get('content-type')?.startsWith('application/json'))
       return Response.json({ error: 'translation_request_invalid' }, { status: 415 });
@@ -84,10 +91,9 @@ async function handlePOST(request: Request) {
     if (!input || typeof input !== 'object' || !input.book)
       throw new TranslationRequestError('translation_request_invalid', '缺少书籍。');
     if (input.action === 'visible') {
-      const platform = requestPlatform(request, !request.headers.has('authorization'));
-      return Response.json(await translateVisibleParagraphs(userId, input, platform));
+      return Response.json(await translateVisibleParagraphs(userId, input, session.platform));
     }
-    return Response.json(await ensureTranslation(userId, input));
+    return Response.json(await ensureTranslation(userId, input, session.platform));
   } catch (error) {
     if (error instanceof MobileAuthError) return mobileAuthFailure(error);
     logException('translation.ensure', error);

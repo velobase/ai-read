@@ -1,4 +1,8 @@
 import 'server-only';
+import { registerTelemetry } from 'ai';
+import { OpenTelemetry } from '@ai-sdk/otel';
+import { context } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import {
   TracerProvider,
   BatchSpanProcessor,
@@ -56,7 +60,11 @@ export function registerTracing() {
   shared.bypageTracer = provider;
   // Intentionally private provider: automatic HTTP/SQL instrumentation could capture
   // book IDs, callback URLs, credentials or query text. Only our allowlisted spans export.
-  setTelemetryTracer(provider.getTracer('leafread'));
+  const manager = new AsyncLocalStorageContextManager().enable();
+  if (!context.setGlobalContextManager(manager)) manager.disable();
+  const tracer = provider.getTracer('leafread');
+  setTelemetryTracer(tracer);
+  registerTelemetry(new OpenTelemetry({ tracer, headers: false }));
   process.once('SIGTERM', () => {
     void provider.shutdown().catch((error) => logException('tracing.shutdown', error));
   });

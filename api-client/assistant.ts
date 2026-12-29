@@ -21,7 +21,6 @@ export class CompletionStream {
   done = false;
   push(value: string) {
     this.buffer += value.replace(/\r/g, '');
-    if (this.buffer.length > 1024 * 1024) throw new Error('response_too_large');
     let index: number;
     while ((index = this.buffer.indexOf('\n\n')) >= 0) {
       const event = this.buffer.slice(0, index);
@@ -59,6 +58,5 @@ export class CompletionStream {
       throw new Error('incomplete_response');
     const content = choice?.delta?.content;
     if (typeof content === 'string') this.text += content;
-    if (this.text.length > 100000) throw new Error('response_too_large');
   }
 }

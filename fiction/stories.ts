@@ -1,9 +1,5 @@
 import { z } from 'zod';
-import { database as db } from '@/prisma/database';
-import type { Context } from '@earendil-works/chord/context';
-import type { DocumentReader } from '@earendil-works/pi-durable';
 import type { ContinuationSource } from '@/api-client/fiction';
-import { verifySave } from './binding';
 
 export const languageOf = z.enum(['zh', 'en']);
 const anchor = z.strictObject({
@@ -51,18 +47,5 @@ export function definitionFor(save: {
     premise: source.chapterTitle,
     characters: '',
     direction: '',
-  };
-}
-
-export async function storyFor(runtime: DocumentReader, conversationId: bigint, context: Context) {
-  const save = await db.storySave.findUniqueOrThrow({
-    where: { conversationId },
-    include: { revision: { select: { definition: true, language: true } } },
-  });
-  await verifySave(runtime, save, context);
-  return {
-    isContinuation: save.source !== null,
-    definition: definitionFor(save),
-    language: languageOf.parse(save.revision.language),
   };
 }

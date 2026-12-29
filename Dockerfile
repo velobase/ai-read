@@ -13,12 +13,14 @@ ARG SOURCE_COMMIT
 RUN NEXT_PUBLIC_BUILD_ID="$SOURCE_COMMIT" npm run build
 
 FROM dependencies AS migrate
+COPY scripts/migrate-workflow.mjs ./scripts/migrate-workflow.mjs
 USER node
-CMD ["./node_modules/.bin/prisma", "migrate", "deploy"]
+CMD ["sh", "-c", "node scripts/migrate-workflow.mjs && exec ./node_modules/.bin/prisma migrate deploy"]
 
 FROM node:22-bookworm-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
+ENV WORKFLOW_TARGET_WORLD=@workflow/world-postgres BYPAGE_WORKFLOW_MIGRATED=1
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates openssl && rm -rf /var/lib/apt/lists/*
 COPY --from=build --chown=node:node /app/apps/web/.next/standalone ./
 COPY --from=build --chown=node:node /app/dist/worker/ ./

@@ -1,6 +1,6 @@
 generator client {
-  provider = "prisma-client"
-  output   = "./generated"
+  provider        = "prisma-client"
+  output          = "./generated"
   previewFeatures = ["partialIndexes"]
 }
 
@@ -9,38 +9,38 @@ datasource db {
 }
 
 model User {
-  id                  String    @id @default(uuid())
-  name                String?
-  email               String    @unique
-  emailVerified       DateTime?
-  image               String?
-  isAdmin             Boolean   @default(false)
-  translationPrompt   String    @default("")
-  bio                 String    @default("")
-  color               String    @default("#77a98c")
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
-  accounts            Account[]
-  sessions            Session[]
-  preferences         Json      @default("{}")
-  preferencesVersion  Int       @default(0)
-  preferencesMutation String?
-  books               Book[]
-  aiConnection        AIConnection?
-  translationEditions TranslationEdition[]
+  id                    String                 @id @default(uuid())
+  name                  String?
+  email                 String                 @unique
+  emailVerified         DateTime?
+  image                 String?
+  isAdmin               Boolean                @default(false)
+  translationPrompt     String                 @default("")
+  bio                   String                 @default("")
+  color                 String                 @default("#77a98c")
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  accounts              Account[]
+  sessions              Session[]
+  preferences           Json                   @default("{}")
+  preferencesVersion    Int                    @default(0)
+  preferencesMutation   String?
+  books                 Book[]
+  aiConnection          AIConnection?
+  translationEditions   TranslationEdition[]
   translationSelections TranslationSelection[]
-  storySaves StorySave[]
+  storySaves            StorySave[]
 }
 
 model AIConnection {
-  userId       String   @id
-  baseUrl      String
-  model        String
-  encryptedKey String?
-  translationPrompt String @default("")
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId            String   @id
+  baseUrl           String
+  model             String
+  encryptedKey      String?
+  translationPrompt String   @default("")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 // IDs remain compatible with existing IndexedDB books. Ownership is part of every key.
@@ -149,21 +149,21 @@ model TranslationCache {
 // Published chapters are immutable. Jobs and their checkpoints survive HTTP
 // disconnects and process restarts; a lease fences competing server instances.
 model TranslationEdition {
-  id             String @id
+  id             String                 @id
   userId         String
   bookId         String
   targetLanguage String
   sourceHash     String
   source         Json
   profile        Json
-  glossary       Json @default("[]")
-  state          String @default("idle")
+  glossary       Json                   @default("[]")
+  state          String                 @default("idle")
   error          String?
   leaseToken     String?
   leaseUntil     DateTime?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-  user           User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  user           User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   chapters       TranslationChapter[]
   selections     TranslationSelection[]
 
@@ -172,20 +172,21 @@ model TranslationEdition {
 }
 
 model TranslationChapter {
-  editionId      String
-  chapterIndex   Int
-  sourceHash     String
-  state          String @default("missing")
-  priority       Int @default(0)
-  totalChunks    Int
-  completedChunks Int @default(0)
-  checkpoint     Json @default("[]")
-  paragraphs     Json?
-  attempts       Int @default(0)
-  retryAt        DateTime?
-  error          String?
-  updatedAt      DateTime @updatedAt
-  edition        TranslationEdition @relation(fields: [editionId], references: [id], onDelete: Cascade)
+  platform        String             @default("web")
+  editionId       String
+  chapterIndex    Int
+  sourceHash      String
+  state           String             @default("missing")
+  priority        Int                @default(0)
+  totalChunks     Int
+  completedChunks Int                @default(0)
+  checkpoint      Json               @default("[]")
+  paragraphs      Json?
+  attempts        Int                @default(0)
+  retryAt         DateTime?
+  error           String?
+  updatedAt       DateTime           @updatedAt
+  edition         TranslationEdition @relation(fields: [editionId], references: [id], onDelete: Cascade)
 
   @@id([editionId, chapterIndex])
   @@index([editionId, state, priority])
@@ -196,21 +197,21 @@ model TranslationSelection {
   bookId         String
   targetLanguage String
   editionId      String
-  user           User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   edition        TranslationEdition @relation(fields: [editionId], references: [id], onDelete: Cascade)
 
   @@id([userId, bookId, targetLanguage])
 }
 
 model Account {
-  id                String @id @default(uuid())
-  userId            String
-  type              String
-  provider          String
-  providerAccountId String
-  encryptedAppleRefreshToken String?
+  id                               String  @id @default(uuid())
+  userId                           String
+  type                             String
+  provider                         String
+  providerAccountId                String
+  encryptedAppleRefreshToken       String?
   encryptedNativeAppleRefreshToken String?
-  user              User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user                             User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([provider, providerAccountId])
   @@index([userId])
@@ -242,89 +243,98 @@ model Session {
 
 // Public catalog content is separate from each reader's private library.
 model CatalogBook {
-  id String @id @default(uuid())
-  slug String @unique
-  title String
-  author String
-  description String @default("")
-  language String @default("en")
-  category String @default("Classics")
-  sourceUrl String @default("")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  editions CatalogEdition[]
+  id          String                  @id @default(uuid())
+  slug        String                  @unique
+  title       String
+  author      String
+  description String                  @default("")
+  language    String                  @default("en")
+  category    String                  @default("Classics")
+  sourceUrl   String                  @default("")
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
+  editions    CatalogEdition[]
   publication CatalogPublication?
   collections CatalogCollectionItem[]
 }
+
 model CatalogEdition {
-  id String @id @default(uuid())
-  bookId String
-  state String @default("queued")
-  chapterCount Int @default(0)
-  paragraphCount Int @default(0)
-  characterCount Int @default(0)
-  warnings Json @default("[]")
-  createdAt DateTime @default(now())
-  book CatalogBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  assets CatalogAsset[]
-  job CatalogImportJob?
-  publication CatalogPublication?
+  id             String              @id @default(uuid())
+  bookId         String
+  state          String              @default("queued")
+  chapterCount   Int                 @default(0)
+  paragraphCount Int                 @default(0)
+  characterCount Int                 @default(0)
+  warnings       Json                @default("[]")
+  createdAt      DateTime            @default(now())
+  book           CatalogBook         @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  assets         CatalogAsset[]
+  job            CatalogImportJob?
+  publication    CatalogPublication?
 }
+
 model CatalogAsset {
-  id String @id @default(uuid())
-  editionId String
-  kind String
-  key String @unique
-  mime String
+  id         String         @id @default(uuid())
+  editionId  String
+  kind       String
+  key        String         @unique
+  mime       String
   byteLength Int
-  sha256 String
-  fileName String
-  edition CatalogEdition @relation(fields: [editionId], references: [id], onDelete: Cascade)
+  sha256     String
+  fileName   String
+  edition    CatalogEdition @relation(fields: [editionId], references: [id], onDelete: Cascade)
+
   @@unique([editionId, kind])
 }
+
 model CatalogImportJob {
-  id String @id @default(uuid())
-  editionId String @unique
-  state String @default("queued")
-  error String?
-  attempts Int @default(0)
+  id         String         @id @default(uuid())
+  editionId  String         @unique
+  state      String         @default("queued")
+  error      String?
+  attempts   Int            @default(0)
   leaseToken String?
   leaseUntil DateTime?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  edition CatalogEdition @relation(fields: [editionId], references: [id], onDelete: Cascade)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  edition    CatalogEdition @relation(fields: [editionId], references: [id], onDelete: Cascade)
+
   @@index([state, leaseUntil])
 }
+
 model CatalogPublication {
-  bookId String @id
-  editionId String @unique
-  publishedAt DateTime @default(now())
-  book CatalogBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  edition CatalogEdition @relation(fields: [editionId], references: [id], onDelete: Restrict)
+  bookId      String         @id
+  editionId   String         @unique
+  publishedAt DateTime       @default(now())
+  book        CatalogBook    @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  edition     CatalogEdition @relation(fields: [editionId], references: [id], onDelete: Restrict)
 }
+
 model CatalogCollection {
-  id String @id @default(uuid())
-  title String
-  description String @default("")
-  sortOrder Int @default(0)
-  items CatalogCollectionItem[]
+  id          String                  @id @default(uuid())
+  title       String
+  description String                  @default("")
+  sortOrder   Int                     @default(0)
+  items       CatalogCollectionItem[]
 }
+
 model CatalogCollectionItem {
   collectionId String
-  bookId String
-  sortOrder Int @default(0)
-  collection CatalogCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
-  book CatalogBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  bookId       String
+  sortOrder    Int               @default(0)
+  collection   CatalogCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  book         CatalogBook       @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
   @@id([collectionId, bookId])
 }
 
-// 语言版本只保存公共写作设定，读者的原文留在其私有 Pi 会话中。
+// 语言版本只保存公共写作设定，读者的原文留在其私有存档中。
 model Story {
-  id          String   @id
-  sort        Int
-  cover       String
-  published   Boolean  @default(false)
-  revisions   StoryRevision[]
+  id        String          @id
+  sort      Int
+  cover     String
+  published Boolean         @default(false)
+  revisions StoryRevision[]
 }
 
 model StoryRevision {
@@ -339,35 +349,112 @@ model StoryRevision {
   @@unique([storyId, language], where: { published: true })
 }
 
-model StoryModel {
-  id        String @id
-  baseUrl   String
-  model     String
-  parameters Json @default("{}")
+model AiModel {
+  id         String @id
+  baseUrl    String
+  model      String
+  parameters Json   @default("{}")
 }
 
 model StorySave {
-  id             String        @id @default(uuid())
-  userId         String?
-  guestHash      String?
-  revisionId     String
-  source         Json?
-  name           String
-  conversationId BigInt        @unique
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @default(now())
-  revision       StoryRevision @relation(fields: [revisionId], references: [id], onUpdate: Restrict)
-  user           User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id         String           @id @default(uuid())
+  userId     String?
+  guestHash  String?
+  revisionId String
+  source     Json?
+  name       String
+  origin     String
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @default(now())
+  revision   StoryRevision    @relation(fields: [revisionId], references: [id], onUpdate: Restrict)
+  user       User?            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  turns      StoryTurn[]
+  actions    StoryAction[]
+  suggestion StorySuggestion?
 
   @@index([revisionId])
   @@index([userId, updatedAt])
   @@index([guestHash, updatedAt])
 }
 
-// 可从 Pi 历史重建的索引，正文与角色状态只保存在 Pi Durable。
+// 分支复制切点及以前的回合，保留回合 UUID 以复用记忆和向量。
+model StoryTurn {
+  saveId    String
+  number    Int
+  id        String
+  action    String?
+  content   String
+  choices   String[]
+  ending    String?
+  actionId  String
+  shortcut  Boolean   @default(false)
+  usage     Json?
+  createdAt DateTime  @default(now())
+  save      StorySave @relation(fields: [saveId], references: [id], onDelete: Cascade)
+
+  @@id([saveId, number])
+  @@unique([saveId, id])
+  @@unique([saveId, actionId])
+  @@index([id])
+}
+
+model StoryMemory {
+  turnId String @id
+  note   Json
+}
+
+model StorySuggestion {
+  saveId String    @id
+  headId String
+  value  Json
+  save   StorySave @relation(fields: [saveId], references: [id], onDelete: Cascade)
+}
+
+// 同一回合在各分支共享索引。
 model StoryEmbedding {
   turnId    String
   model     String
   embedding Unsupported("vector")
+
   @@id([turnId, model])
+}
+
+model StoryAction {
+  saveId      String
+  actionId    String
+  headId      String
+  action      String
+  shortcut    Boolean
+  state       String    @default("running")
+  runId       String?   @unique
+  holdId      String?
+  models      Json
+  platform    String
+  traceparent String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  save        StorySave @relation(fields: [saveId], references: [id], onDelete: Cascade)
+
+  @@id([saveId, actionId])
+  @@unique([saveId], where: { state: "running" })
+  @@index([holdId])
+}
+
+model AiRequest {
+  id         String   @id
+  traceId    String
+  action     String
+  subject    String?
+  platform   String
+  provider   String
+  model      String
+  durationMs Int
+  status     String
+  usage      Json?
+  costUsd    Float?
+  createdAt  DateTime @default(now())
+
+  @@index([traceId])
+  @@index([subject])
+  @@index([createdAt])
 }

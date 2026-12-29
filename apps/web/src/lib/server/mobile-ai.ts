@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { authEnabled, nativeAuthConfigured } from './auth-config';
 import { serverAIConfig } from './ai-config';
 import { normalizeAIUrl } from '@/api-client/ai-endpoint';
-import { canUseAI } from '../ai-availability';
+import { modelReady } from './ai-provider';
 import { effectiveTranslationPrompt } from '../translation-prompt';
 import { MobileAuthError, mobileAuthOrigin, requireMobileSession } from './mobile-auth';
 
@@ -44,9 +44,9 @@ export async function mobileAI(request: Request, optional = false) {
   if (enabled && !hasBearer && optional) return { config: null, authenticated: false };
   if (!enabled && hasBearer) throw new MobileAuthError('invalid_session');
   const session = enabled ? await requireMobileSession(request) : null;
-  const config = await serverAIConfig(session?.user.id);
+  const config = await serverAIConfig(session?.user.id, session?.platform);
   return {
-    config: canUseAI(config) ? config : null,
+    config: modelReady(config) ? config : null,
     authenticated: !!session,
     userId: session?.user.id,
   };

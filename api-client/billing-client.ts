@@ -575,6 +575,7 @@ export function billingText(locale: string) {
               : say('转入永久积分', 'Converted to permanent credits'),
           transfer: say('关联游客购买', 'Guest transfer'),
           adjust: say('调整', 'Adjustment'),
+          ai_free: say('AI 免费使用', 'Free AI usage'),
           reserve: say('预扣', 'Reserved'),
           release: say('退回预扣', 'Released'),
         } as Record<string, string>
@@ -607,18 +608,21 @@ export function billingText(locale: string) {
       .map((a) => ({
         id: a.id,
         name: local(a.name),
-        detail: [
-          a.unit === 'token'
-            ? say('按模型实际用量结算', 'Metered by model usage')
-            : credits(a.price) + ' / ' + a.per + ' ' + units[a.unit],
-          a.unit === 'token'
-            ? say('每次最高扣费 ', 'Maximum charge per request ') + credits(a.reserveCredits || 0)
-            : '',
-          a.freeCount ? say('免费 ' + a.freeCount + ' 次', a.freeCount + ' free') : '',
-          a.memberOnly ? say('仅会员', 'Members only') : '',
-        ]
-          .filter(Boolean)
-          .join(' · '),
+        detail: a.freeAI
+          ? say('免费 · 0 积分', 'Free · 0 credits')
+          : [
+              a.unit === 'token'
+                ? say('按模型实际用量结算', 'Metered by model usage')
+                : credits(a.price) + ' / ' + a.per + ' ' + units[a.unit],
+              a.unit === 'token'
+                ? say('每次最高扣费 ', 'Maximum charge per request ') +
+                  credits(a.reserveCredits || 0)
+                : '',
+              a.freeCount ? say('免费 ' + a.freeCount + ' 次', a.freeCount + ' free') : '',
+              a.memberOnly ? say('仅会员', 'Members only') : '',
+            ]
+              .filter(Boolean)
+              .join(' · '),
       }));
   }
   function details(data: BillingSnapshot, o: Offer) {
@@ -642,9 +646,12 @@ export function billingText(locale: string) {
     ]
       .filter(Boolean)
       .join(' · ');
-    const benefits = o.benefits.map(
-      (b) =>
-        actionName(data, b.action) +
+    const benefits = o.benefits.map((b) => {
+      const name = actionName(data, b.action);
+      if (data.actions.some((a) => a.id === b.action && a.freeAI))
+        return name + say(' · 本平台免费', ' · Free on this platform');
+      return (
+        name +
         ' ' +
         [
           b.access === 'unlimited'
@@ -656,8 +663,9 @@ export function billingText(locale: string) {
           b.discountPercent ? b.discountPercent + '% ' + say('优惠', 'off') : '',
         ]
           .filter(Boolean)
-          .join(' '),
-    );
+          .join(' ')
+      );
+    });
     const description = [
       local(o.description),
       ...benefits,

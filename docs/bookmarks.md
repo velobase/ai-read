@@ -17,7 +17,7 @@ A translated bookmark retains the full cached translation key. Web resolves only
 
 ## Account synchronization
 
-The Web account sync protocol adds `bookmark` records with versioned updates and deletion tombstones. Prisma migration `202610230002_bookmarks` creates an independent table with the book's composite foreign key. Server writes validate the shared contract, matching IDs and active per-book count under the existing account transaction lock. Deleting a book tombstones its bookmarks together with the other child records.
+The Web account sync protocol adds `bookmark` records with versioned updates and deletion tombstones. The Prisma baseline includes a separate bookmark table with the book’s composite foreign key. Server writes validate the shared contract, matching IDs and active per-book count under the existing account transaction lock. Deleting a book tombstones its bookmarks together with the other child records.
 
 Concurrent differing label edits keep the pending local version as a separate conflict copy, then accept the remote version. All remote bookmark tombstones across every collection page are applied before additions, so a full collection can receive a replacement. Conflict copies replacing a remotely deleted ID use the resulting count. A genuinely additional conflict at the per-book limit fails visibly rather than discarding a label. Recovery snapshots taken before remote book deletion include bookmarks. Native account library synchronization is still disabled; native bookmarks move across devices through reading packs.
 

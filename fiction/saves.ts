@@ -1,13 +1,9 @@
-import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
-import { Creation, verifySave, type NewSave } from './binding';
 import { createHash, randomUUID } from 'node:crypto';
 import { Prisma } from '@/prisma/generated/client';
 import { database as db } from '@/prisma/database';
 import type { ContinuationSource, FictionSave, FictionSession } from '@/api-client/fiction';
-import { conversationOf, durable, createStory, forkStory, headOf, history } from './pi/harness';
 import { definitionFor, languageOf, publishedStory, sourceFor, type SavedAnchor } from './stories';
-import { scheduleMemory } from './agents/memory';
-import { changed, pendingAction, scenes, type Episode } from './scene';
+import { changed, sceneOf, scenes, type Episode } from './scene';
 import { FictionError, type FictionLanguage, type Owner } from './types';
 import { publicAssetUrl } from '@/lib/server/public-assets';
 import covers from './covers.json';
@@ -23,6 +19,18 @@ const include = {
   revision: { select: { storyId: true, language: true, definition: true } },
 } as const;
 export type Save = Prisma.StorySaveGetPayload<{ include: typeof include }>;
+
+type NewSave = Owner & { id: string; revisionId: string; origin: string };
+
+// 仅供已受理的后台任务按其关联的存档读取。API 入口必须调用 ownedSession。
+export function loadSave(id: string): Promise<Save> {
+  return db.storySave.findUniqueOrThrow({ where: { id }, include });
+}
+
+const withHead = {
+  ...include,
+  turns: { orderBy: { number: 'desc' }, take: 1 },
+} as const;
 
 const unavailable = () =>
   new FictionError('story_missing', 404, '未找到作品或存档。', 'Story or save not found.');
@@ -51,10 +59,11 @@ function save(session: Save, episode: Episode): FictionSave {
 }
 
 async function listSaves(owner: Owner, filter: Prisma.StorySaveWhereInput) {
-  const sessions = await db.storySave.findMany({ where: { ...owner, AND: filter }, include });
-  const saves = await Promise.all(
-    sessions.map(async (session) => save(session, await headOf(session))),
-  );
+  const sessions = await db.storySave.findMany({
+    where: { ...owner, AND: filter },
+    include: withHead,
+  });
+  const saves = sessions.map((session) => save(session, sceneOf(session.turns[0])));
   return saves.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
@@ -104,39 +113,30 @@ async function createSave(
   identity: NewSave,
   name: string,
   source: SavedAnchor | undefined,
-  create: () => Promise<bigint>,
+  initialize: (tx: Prisma.TransactionClient) => Promise<void>,
 ) {
-  const harness = await durable();
-  const { origin, ...save } = identity;
   return db.$transaction(async (tx) => {
-    // 与注销互斥，避免注销结束后才新建此账号的 Pi 数据。
-    if (save.userId) {
+    if (identity.userId) {
       const users = await tx.$queryRaw<
         unknown[]
-      >`SELECT id FROM "User" WHERE id = ${save.userId} FOR KEY SHARE`;
+      >`SELECT id FROM "User" WHERE id = ${identity.userId} FOR KEY SHARE`;
       if (!users.length) throw unavailable();
     }
-    await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${save.id}, 0))`;
-    const receipt = await harness.snapshot(Creation, save.id, context);
-    if (receipt && receipt.origin !== origin) throw changed();
-    const existing = await tx.storySave.findUnique({ where: { id: save.id }, include });
+    // 请求号同时是存档 ID。存档和初始剧情同事务写入，重试只返回原有分支。
+    await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${identity.id}, 0))`;
+    const existing = await tx.storySave.findUnique({ where: { id: identity.id }, include });
     if (existing) {
       if (
-        !receipt ||
-        existing.conversationId !== BigInt(receipt.conversationId) ||
-        existing.revisionId !== receipt.revisionId ||
-        existing.guestHash !== save.guestHash ||
-        existing.userId !== save.userId
+        existing.origin !== identity.origin ||
+        existing.guestHash !== identity.guestHash ||
+        existing.userId !== identity.userId
       )
         throw changed();
       return existing;
     }
-    const conversationId = receipt ? BigInt(receipt.conversationId) : await create();
-    if (receipt) {
-      save.revisionId = receipt.revisionId;
-      await verifySave(harness, { ...save, conversationId }, context);
-    }
-    return tx.storySave.create({ data: { ...save, name, source, conversationId }, include });
+    const created = await tx.storySave.create({ data: { ...identity, name, source }, include });
+    await initialize(tx);
+    return created;
   });
 }
 
@@ -151,20 +151,18 @@ function openSave(
   choices: string[],
   source?: SavedAnchor,
 ) {
-  return createSave(identity, name, source, () =>
-    createStory(
-      identity,
-      {
-        id: randomUUID(),
+  return createSave(identity, name, source, async (tx) => {
+    await tx.storyTurn.create({
+      data: {
+        saveId: identity.id,
         number: 0,
+        id: randomUUID(),
+        actionId: randomUUID(),
         content: opening,
         choices,
-        action: null,
-        ending: null,
       },
-      randomUUID(),
-    ),
-  );
+    });
+  });
 }
 
 export async function startStory(
@@ -232,25 +230,26 @@ export async function ownedSession(owner: Owner, id: string): Promise<Save> {
   return session;
 }
 
-// conversationId 只来自已经校验归属的存档，客户端只持有公开 UUID。
 export function view(session: Save, episodes: Episode[]): FictionSession {
   return { save: save(session, episodes.at(-1)!), turns: episodes.map((e) => e.turn) };
 }
 
-export async function read(session: Save, canGenerate: boolean) {
-  const conversation = await conversationOf(session);
-  return conversation.commit(async (tx) => {
-    const result = view(session, await scenes(tx, conversation.id));
-    // 在同一快照中读取进度和行动。剧情已提交但 Pi 还在结算时，不再挂接旧行动。
-    const input = await pendingAction(tx, conversation.id);
-    // 此时 StorySave 和 Pi 绑定都已持久化，分叉切点缺少的记忆可以安全地异步补齐。
-    if (canGenerate) await scheduleMemory(tx, conversation.id, result.save.number);
-    if (input?.headId === result.save.headId) {
-      const { actionId, headId, action } = input;
-      result.pending = { sessionId: session.id, actionId, headId, text: action };
-    }
-    return result;
-  }, context);
+export async function read(session: Save, _canGenerate: boolean) {
+  return db.$transaction(
+    async (tx) => {
+      const result = view(session, await scenes(tx, session.id));
+      const input = await tx.storyAction.findFirst({
+        where: { saveId: session.id, state: 'running', headId: result.save.headId },
+        select: { actionId: true, headId: true, action: true },
+      });
+      if (input) {
+        const { actionId, headId, action } = input;
+        result.pending = { sessionId: session.id, actionId, headId, text: action };
+      }
+      return result;
+    },
+    { isolationLevel: 'RepeatableRead' },
+  );
 }
 
 export async function fork(
@@ -260,25 +259,33 @@ export async function fork(
   name: string,
   requestId: string,
 ) {
-  const episodes = await history(session);
-  const head = episodes.find(({ turn }) => turn.id === turnId);
-  if (!head) throw unavailable();
   const identity = {
     id: requestId,
     ...owner,
     revisionId: session.revisionId,
     origin: originOf(['fork', session.id, turnId, name]),
   };
-  return createSave(identity, name, sourceFor(session), () =>
-    forkStory(session, head.entryId, identity),
-  );
+  return createSave(identity, name, sourceFor(session), async (tx) => {
+    const head = await tx.storyTurn.findUnique({
+      where: { saveId_id: { saveId: session.id, id: turnId } },
+      select: { number: true },
+    });
+    if (!head) throw unavailable();
+    const copied = await tx.$executeRaw`
+      INSERT INTO "StoryTurn" ("saveId", number, id, action, content, choices, ending,
+                               "actionId", shortcut, usage, "createdAt")
+      SELECT ${requestId}, number, id, action, content, choices, ending,
+             "actionId", shortcut, usage, "createdAt"
+      FROM "StoryTurn" WHERE "saveId" = ${session.id} AND number <= ${head.number}`;
+    if (copied !== head.number + 1) throw changed();
+  });
 }
 
 export async function rename(session: Save, name: string) {
   const updated = await db.storySave.update({
     where: { id: session.id },
     data: { name, updatedAt: new Date() },
-    include,
+    include: withHead,
   });
-  return save(updated, await headOf(updated));
+  return save(updated, sceneOf(updated.turns[0]));
 }

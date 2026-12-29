@@ -4,13 +4,13 @@ For native update channels, the optional Web admin credentials, and rollback ins
 
 Production origin: https://leafread.ai. Application source: `velobase/ai-read` (`prod`). Desired Kubernetes state: `velobase/gitops`, `apps/leafread/overlays/prod`; Argo CD application `leafread-prod`.
 
-Build from the repository root. The Dockerfile installs Web and server dependencies with the root lockfile. Next.js serves the web UI and API and runs the Pi engine in that same process. The runtime image copies `apps/web/.next/standalone/` and starts `node apps/web/server.js`. The migration image uses the root `prisma/` directory. Expo keeps a separate install and build in `apps/mobile`.
+Build from the repository root. The Dockerfile installs Web and server dependencies with the root lockfile. Next.js serves the web UI and API and runs the story worker in the same process. The runtime image copies `apps/web/.next/standalone/` and starts `node apps/web/server.js`. The migration image uses the root `prisma/` directory. Expo keeps a separate install and build in `apps/mobile`.
 
 ## Network
 
 Cloudflare proxies the apex and wildcard A records to the existing GCP shared TCP ingress. Full (strict) TLS validates the origin certificate. The existing GKE Nginx controller routes `leafread.ai` to a ClusterIP service and redirects `www` to the canonical apex. cert-manager renews the certificate for both names. No new public LoadBalancer or external node IP is needed. Private nodes continue using the existing Cloud NAT egress.
 
-The application accepts only its configured `APP_ORIGIN`. Set `AUTH_URL` to the same canonical HTTPS origin: Auth.js route handlers otherwise derive OAuth callbacks from the standalone server’s internal host rather than the forwarded host headers. Ingress probes send that Host header. API responses are not cached; model responses stream without Nginx buffering. Book sync requests retain the application's 64 MiB limit. The pod NetworkPolicy permits DNS, Workload Identity, the private Cloud SQL endpoint and public HTTPS; it blocks other private destinations. Hosted AI endpoints cannot point to loopback. The platform supplies the AI endpoint, model and credentials through server environment variables. Users select reading language and may customize a translation prompt; no user API key is required or accepted.
+The application accepts only its configured `APP_ORIGIN`. Set `AUTH_URL` to the same canonical HTTPS origin: Auth.js route handlers otherwise derive OAuth callbacks from the standalone server’s internal host rather than the forwarded host headers. Ingress probes send that Host header. API responses are not cached; model responses stream without Nginx buffering. Book sync requests retain the application's 64 MiB limit. The pod NetworkPolicy permits DNS, Workload Identity, the private Cloud SQL endpoint and public HTTPS; it blocks other private destinations. Hosted AI endpoints cannot point to loopback. The server selects the provider and handles credentials. Readers can choose a language and edit translation instructions.
 
 ## Public assets
 
@@ -28,13 +28,23 @@ Keep Prisma CLI, Client and the PostgreSQL adapter on the same 7.10.1 release. T
 
 LeafRead uses its own `leafread` database on the existing private Cloud SQL PostgreSQL instance. `leafread_migrator` owns only this database and applies migrations; `leafread_app` has application DML privileges. Neither account can create databases or roles. PostgreSQL connections pass through a loopback Cloud SQL Auth Proxy sidecar using GKE Workload Identity. No database listener is exposed publicly by this deployment.
 
-AI continuation and interactive fiction share one Pi Durable Harness in the web process. Use one serving replica, a direct or session-pooled connection and the vector extension in the existing database. The fiction schema migration creates `leaf_fiction` and grants `leafread_app` USAGE and CREATE there on the production `leafread` database. Custom roles need the same schema-local privileges. Chord creates its own tables and views under that role. Keep `public` and `leaf_fiction` in the same backup and restore them together.
-
-A rolling update briefly overlaps two processes. The new process retries the exclusive writer lock in the background and resumes Pi when the old process releases it. AI continuation may be unavailable during handoff. The general readiness endpoint must allow the old pod to terminate. Check the fiction writer separately after handoff. For changes that require an incompatible database migration, drain the previous writer before applying it.
-
 Kubernetes Secrets `leafread-runtime` and `leafread-migration` are provisioned outside Git in namespace `leafread-prod`. Runtime requires `DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, and `AUTH_GOOGLE_SECRET`. The production session secret differs from local development. Google OAuth registers `https://leafread.ai/api/auth/callback/google`; existing local callbacks remain supported. Never bake `.env` or runtime credentials into images.
 
 The shared Cloud SQL instance's existing backup policy is not changed by this application release. It currently has automatic instance backups disabled. Before relying on this deployment as the sole copy of reading data, configure database backups; browser exports remain available. An image rollback does not roll back PostgreSQL or browser data.
+
+## Prisma baseline
+
+The single `initial` migration defines the application schema for a fresh PostgreSQL database with pgvector. **Do not run `prisma migrate deploy` or the migration image directly against a database with the earlier migration history.** Provision an empty application database for the first deployment. Normal releases can apply subsequent migrations to databases already initialized from this baseline.
+
+Use a direct PostgreSQL connection in `DATABASE_URL`. For local development, run `npm run db:migrate` on the empty database, then `npm run dev`. The local database role must be able to create schemas because the server initializes Workflow storage on startup.
+
+For production, run the [Dockerfile migration image](../Dockerfile) with the database owner. It runs [`node scripts/migrate-workflow.mjs`](../scripts/migrate-workflow.mjs) before `prisma migrate deploy`. The script creates Workflow and Graphile Worker storage and grants the application role the required schema, table, sequence and function access and queue policies. On the `leafread` database the runtime role defaults to `leafread_app`. Set `BYPAGE_WORKFLOW_RUNTIME_ROLE` on the migration job for a different application role. Use a database without an existing `pgboss` schema.
+
+## Workflow runtime
+
+[Next.js instrumentation](../apps/web/src/instrumentation.ts) registers [Workflow 5 Postgres World](../apps/web/src/lib/server/story-worker.ts) and awaits `world.start()` when the database is configured. The production runtime image sets `BYPAGE_WORKFLOW_MIGRATED=1` to skip schema initialization after the migration job. The application role needs no additional DDL privileges. Leave the flag unset locally for automatic Workflow initialization. Back up Workflow storage and business tables together.
+
+By default each web process consumes jobs. Set `WORKFLOW_POSTGRES_WORKER_CONCURRENCY` to tune per-process concurrency. Set `WORKFLOW_POSTGRES_SKIP_WORKERS=1` only on processes that should enqueue without consuming, leaving a compatible worker running against the same database. Allow loopback access to the Next.js port. Keep `/.well-known/workflow/` private at ingress. The worker sends authenticated local POSTs to `/.well-known/workflow/v1/flow`. Readers continue to use `/api/continuations` over NDJSON.
 
 ## Release and rollback
 
@@ -47,11 +57,13 @@ To roll back, promote a previous compatible application commit through the same 
 
 For the initial bootstrap only, register `argocd/leafread-prod-application.json` with Argo CD after provisioning namespace, credentials and Workload Identity. Subsequent app releases change GitOps state, not live Deployment image fields.
 
-## Platform translation configuration
+## Platform AI
 
-`AI_BASE_URL`, `AI_MODEL` and `AI_API_KEY` configure the platform service. Credentials stay on the server and are never returned to either client. `serverAIConfig` resolves those values with the authenticated user's `User.translationPrompt`. `PUT /api/account/ai` accepts only `translationPrompt`; `/api/config` returns public model metadata and readiness. Client-supplied providers and keys do not override the platform.
+Vercel AI SDK 7 uses an OpenAI-compatible service for the platform defaults. Set `AI_BASE_URL`, `AI_MODEL` and `AI_API_KEY` on the server. The URL and model seed missing `reading` and `fiction` rows in `AiModel`. Update model IDs and generation parameters in the database after initialization. The trusted URL must match the credential's server configuration. Optional role rows include `fiction-memory`, `fiction-initiative` and `fiction-embedding`. Configure `OPENROUTER_API_KEY` for embeddings if the platform credential does not target OpenRouter.
 
-Existing AIConnection rows and encryption secrets remain intact as stored account data. The encryption key is also used by account credential lifecycle services and must be preserved. No paid model request is part of deployment validation.
+For mobile DeepSeek, set `VERTEX_AI_PROJECT_ID` (or `GOOGLE_VERTEX_PROJECT`) and give the runtime identity access to the selected Vertex AI MaaS model in the global location. The server uses `@ai-sdk/google-vertex/maas` with Google Application Default Credentials. The project indicator in `/admin/billing` shows configuration only. See [mobile AI pricing](billing-payments.md#移动端-ai) for per-platform routing, access and rates.
+
+`PUT /api/account/ai` accepts only `translationPrompt`, stored on `User`. Keep existing account records and encryption secrets for credential lifecycle operations. No provider credentials are returned to clients. Deployment validation does not issue paid model requests.
 
 ## Public support identity
 
@@ -59,9 +71,9 @@ Use `leafread-support@googlegroups.com` for all public support links and the Goo
 
 ## Reading translation
 
-Web and native readers ensure a persistent whole-book task on opening a book. Reading modes affect display only; changing pages, selecting Original or leaving does not cancel server execution. Both clients show saved progress and complete paragraphs. Deployment validation does not issue model requests.
+Web and native readers queue the current chapter and the next one. Visible paragraphs may be translated immediately. Each new or retried chapter stores the requesting platform for background model selection and billing.
 
-The runtime registers the persistent translation worker alongside the catalog worker in Next.js instrumentation. Task state, leases, checkpoints and results use the existing PostgreSQL translation tables. `POST /api/translations` ensures or retries account-owned book tasks; `GET /api/translations` reads progress and saved complete paragraphs. Browser disconnection and app backgrounding do not stop execution. Preserve existing tables, migrations, editions, checkpoints and user translations. No new Redis service or queue infrastructure is required. See [persistent book translation](chapter-translations.md).
+The runtime registers the persistent translation worker alongside the catalog worker in Next.js instrumentation. Task state, leases, checkpoints and results use the existing PostgreSQL translation tables. `POST /api/translations` ensures or retries account-owned book tasks; `GET /api/translations` reads progress and saved complete paragraphs. Browser disconnection and app backgrounding do not stop execution. No new Redis service or queue infrastructure is required. See [persistent book translation](chapter-translations.md).
 
 ## Administrator media
 

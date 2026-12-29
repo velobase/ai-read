@@ -28,10 +28,11 @@ export function handler(admin: boolean) {
         request.headers.get('origin') !== new URL(process.env.APP_ORIGIN || request.url).origin
       )
         throw new BillingError('origin', '无效请求来源', 403);
+      const session = native ? await requireMobileSession(request) : null;
       actor = admin
         ? (await administrator())?.id
-        : native
-          ? (await requireMobileSession(request)).user.id
+        : session
+          ? session.user.id
           : mobileGuest
             ? guestHash(request)
             : (await auth())?.user?.id;
@@ -45,7 +46,7 @@ export function handler(admin: boolean) {
       return reply(
         admin
           ? await adminBilling(actor, body)
-          : await store(request, actor, native || mobileGuest, body),
+          : await store(request, actor, mobileGuest ? null : (session?.platform ?? 'web'), body),
       );
     } catch (error) {
       logException(admin ? 'billing.admin' : 'billing.request', error, { requestId, actor });

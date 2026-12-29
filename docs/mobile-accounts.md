@@ -1,6 +1,6 @@
 # Native account connection
 
-Profile offers Apple and Google sign-in. The same provider identity opens the same account on the web, iOS and Android. The first sign-in grants access to that account's AI configuration. Separate approval enables sync of account books, reading progress, notes and bookmarks. Neither action uploads device books automatically.
+Profile offers Apple and Google sign-in. The same provider identity opens the same account on the web, iOS and Android. Sign-in grants access to the platform's AI service. Separate approval enables sync of account books, reading progress, notes and bookmarks. Neither action uploads device books automatically.
 
 The App starts with the existing device library. The account screen offers explicit library authorization/opening and a return to device storage. Account databases and attachments are scoped by canonical server origin plus stable user ID; the device database is preserved. This is implemented functionality, with real account authorization, sync round trips and multi-account switching still awaiting runtime verification. The [native sync design](native-sync-design.md) details the storage, outbox, recovery and verification boundaries.
 
@@ -18,7 +18,7 @@ Android uses the system browser and the existing Auth.js callbacks for both prov
 
 ## Mobile sessions
 
-Mobile sessions have `kind=mobile`, an exact origin and an initial `account_ai` permission. The database holds a hash of the bearer token. The JS account store receives public identity fields. Only the request-scoped header function returns an authorization header, conditional on matching the origin and expected session ID. Native credential requests disable redirects and cookies. The web device list can revoke a mobile session.
+Mobile sessions have `kind=mobile`, an exact origin and an initial `account_ai` permission. The server assigns iOS or Android when issuing a session and uses this value for [model selection and billing](billing-payments.md#移动端-ai). Sessions with an unknown platform require a new sign-in. The database holds a hash of the bearer token. The JS account store receives public identity fields. Only the request-scoped header function returns an authorization header, conditional on matching the origin and expected session ID. Native credential requests disable redirects and cookies. The web device list can revoke a mobile session.
 
 On foregrounding, `/api/mobile/v1/auth/native/refresh` checks the existing credential and renews it for up to 30 days, with a maximum of 180 days from initial sign-in. An expired or revoked session requires a fresh sign-in. Both platforms use `DELETE /api/mobile/v1/auth/native/session` for sign-out.
 

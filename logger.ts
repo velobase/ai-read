@@ -2,6 +2,7 @@ import 'server-only';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import {
+  context as otelContext,
   ROOT_CONTEXT,
   SpanKind,
   SpanStatusCode,
@@ -35,6 +36,27 @@ const state: State = (globalState.bypageTelemetry ??= {
 
 export function setTelemetryTracer(tracer: Tracer) {
   state.tracer = tracer;
+}
+
+// Only persist a parent produced by this server, never arbitrary inbound tracing headers.
+export function traceParent() {
+  const ctx = state.context.getStore();
+  if (!ctx) return;
+  return ['00', ctx.traceId, ctx.spanId, ctx.span?.spanContext().traceFlags ? '01' : '00'].join(
+    '-',
+  );
+}
+export function withTraceParent<T>(parent: string | null, run: () => T) {
+  const match = parent?.match(/^00-([a-f0-9]{32})-([a-f0-9]{16})-(00|01)$/);
+  if (!match) return run();
+  const [, traceId, spanId, flags] = match;
+  const span = trace.wrapSpanContext({
+    traceId,
+    spanId,
+    traceFlags: Number(flags),
+    isRemote: true,
+  });
+  return state.context.run({ traceId, spanId, span }, run);
 }
 
 export function errorKind(error: unknown) {
@@ -154,7 +176,9 @@ export function beginOperation(operation: Operation, request?: RequestAttributes
   return {
     traceId: context.traceId,
     run<T>(callback: () => T): T {
-      return state.context.run(context, callback);
+      return state.context.run(context, () =>
+        span ? otelContext.with(trace.setSpan(otelContext.active(), span), callback) : callback(),
+      );
     },
     finish(outcome: Outcome = 'ok', status?: number, error?: unknown) {
       if (finished) return;

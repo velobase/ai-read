@@ -100,6 +100,18 @@ export async function runTranslationBatch() {
     return claimed.count ? job : null;
   });
   if (!candidate) return false;
+  // Keep the lease alive even for long generations. Never renew a different worker's lease.
+  const heartbeat = setInterval(() => {
+    void database.translationEdition
+      .updateMany({
+        where: { id: candidate.id, leaseToken: token },
+        data: { leaseUntil: new Date(Date.now() + LEASE_MS) },
+      })
+      .catch((error) =>
+        logException('translation.worker.heartbeat', error, { editionId: candidate.id }),
+      );
+  }, LEASE_MS / 3);
+  heartbeat.unref();
   let chapterIndex: number | undefined;
   let charge: Charge | undefined, usage: Usage | undefined;
   let attempts = 0;
@@ -188,13 +200,17 @@ export async function runTranslationBatch() {
       });
       if (!stillOwned.count)
         throw new Error('Translation worker lease expired before provider request');
-      const config = await serverAIConfig(edition.userId);
+      const platform =
+        chapter.platform === 'ios' || chapter.platform === 'android' ? chapter.platform : 'web';
+      const config = await serverAIConfig(edition.userId, platform);
       // Credentials/endpoints always come from the platform; preserve this job's prose style.
       const profile = edition.profile as TranslationProfile;
       config.translationPrompt = profile.translationPrompt;
       charge = await reserve({
         user: edition.userId,
         action: 'reading.translate',
+        platform,
+        billing: config.billing,
         model: config.model,
         key:
           'batch:' +
@@ -365,6 +381,7 @@ export async function runTranslationBatch() {
       });
     });
   } finally {
+    clearInterval(heartbeat);
     await database.translationEdition.updateMany({
       where: { id: candidate.id, leaseToken: token },
       data: { leaseToken: null, leaseUntil: null },
@@ -377,7 +394,7 @@ const shared = globalThis as unknown as { translationWorkerStarted?: boolean };
 export function startTranslationWorker() {
   if (shared.translationWorkerStarted || !process.env.DATABASE_URL) return;
   shared.translationWorkerStarted = true;
-  // Database claims cap global work at two books and one request per book.
+  // The database enforces global and per-user limits across processes.
   const loop = async () => {
     let found = false;
     try {

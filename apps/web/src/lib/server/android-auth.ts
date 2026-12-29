@@ -5,7 +5,7 @@ import { cookies } from 'next/headers';
 import { database } from '@/prisma/database';
 import { auth, hashSession } from './auth';
 import { authProviders, nativeAuthConfigured, sessionCookieName } from './auth-config';
-import { MobileAuthError, mobileAuthOrigin } from './mobile-auth';
+import { MobileAuthError, mobileSessionDevice, mobileAuthOrigin } from './mobile-auth';
 
 const audience = 'leafread-android-authorization-v1';
 const opaque = /^[A-Za-z0-9_-]{43}$/;
@@ -123,7 +123,7 @@ export async function exchangeAndroid(request: Request, body: Record<string, unk
         expires: new Date(now.getTime() + month),
         kind: 'mobile',
         permissions: ['account_ai'],
-        device: 'LeafRead · Android',
+        device: mobileSessionDevice.android,
       },
       include: {
         user: {

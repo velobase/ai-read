@@ -8,7 +8,7 @@ import {
 } from '@/api-client/billing';
 import { database } from '@/prisma/database';
 import { logException } from '@/logger';
-import { BillingError } from './config';
+import { BillingError, freeMobileAI } from './config';
 import {
   balance,
   credits,
@@ -26,28 +26,6 @@ import {
 import { qualify, tasks, dateKey } from './rewards';
 
 export type Usage = { input: number; output: number; cache: number };
-export function usageOf(data: unknown): Usage | undefined {
-  const u = data as {
-    prompt_tokens?: number;
-    completion_tokens?: number;
-    prompt_tokens_details?: { cached_tokens?: number };
-    input?: number;
-    output?: number;
-    cacheRead?: number;
-    cacheWrite?: number;
-  };
-  if (!u || typeof u !== 'object') return;
-  const input = u.prompt_tokens ?? u.input,
-    output = u.completion_tokens ?? u.output;
-  if (typeof input !== 'number' || typeof output !== 'number') return;
-  const cache = u.prompt_tokens_details?.cached_tokens ?? u.cacheRead ?? 0;
-  const result = {
-    input: Math.max(0, input + (u.cacheWrite ?? 0) - (u.prompt_tokens === undefined ? 0 : cache)),
-    output,
-    cache,
-  };
-  if (Object.values(result).every((n) => Number.isSafeInteger(n) && n >= 0)) return result;
-}
 export function billingFailure(error: unknown) {
   if (error instanceof BillingError)
     return Response.json(
@@ -76,15 +54,18 @@ export function requestPlatform(request: Request, cookieSession = false): Platfo
   const client = request.headers.get('x-bypage-client');
   return client === 'ios' || client === 'android' ? client : 'web';
 }
-type Unit = { characters?: number; images?: number; seconds?: number; usage?: Usage };
+type Unit = { characters?: number; images?: number; seconds?: number };
 type RequestCharge = Unit & {
   user: string;
   action: string;
   key: string;
-  platform?: Platform;
+  platform: Platform;
   model?: string;
+};
+type Reservation = RequestCharge & {
   guestIp?: string;
   replayable?: boolean;
+  billing?: Awaited<ReturnType<typeof getConfig>>;
 };
 type Quote = {
   rule: BillingAction;
@@ -92,6 +73,10 @@ type Quote = {
   model?: ModelPrice;
   version: number;
   providerModel: string;
+  platform: Platform;
+  freeAI: boolean;
+  billingEnabled: boolean;
+  units: Unit;
 };
 type Row = {
   id: string;
@@ -102,7 +87,7 @@ type Row = {
   parts: Part[];
   quote: Quote;
 };
-function price(q: Quote, u: Unit, reserving = false) {
+function price(q: Quote, u: Unit & { usage?: Usage }, reserving = false) {
   const { rule, model, ratio } = q;
   let quantity = 1;
   if (rule.unit === 'character') quantity = u.characters ?? 0;
@@ -135,7 +120,7 @@ function price(q: Quote, u: Unit, reserving = false) {
       : (quantity * rule.price) / rule.per;
   const credits = Math.ceil(due * ratio);
   if (!Number.isSafeInteger(credits) || credits < 0) throw new Error('Invalid charge ' + credits);
-  return { credits, cost, usd };
+  return { credits, listCredits: Math.ceil(due), cost, usd };
 }
 async function rateLimit(tx: Tx, key: string, max: number) {
   if (!max) return;
@@ -154,28 +139,30 @@ export async function guestCanGenerate(id: string, platform?: Platform) {
   >`SELECT 1 FROM billing_purchase WHERE wallet=${id} AND amount>refunded LIMIT 1`;
   return !!paid || (await memberships(database, id)).length > 0;
 }
-export async function reserve(input: RequestCharge): Promise<Charge | undefined> {
-  const { user, action, key } = input;
+export async function reserve(input: Reservation, transaction?: Tx): Promise<Charge | undefined> {
+  const { user, action, key, platform, model, characters, images, seconds } = input;
   if (!user || !process.env.DATABASE_URL) return;
-  const { config: c, version } = await getConfig();
-  const active = billingEnabled(c, input.platform);
-  if (!active) return;
+  const { config: c, version } = input.billing ?? (await getConfig());
+  const active = billingEnabled(c, platform);
+  const freeAI = freeMobileAI(c, platform, user, action);
+  if (!active && !freeAI) return;
+  const units = { characters, images, seconds };
   const rule = c.actions.find((r) => r.id === action);
   if (!rule) throw new BillingError('action_missing', '计费项目未配置', 503, action);
-  const result = await transact(async (tx) => {
+  const run = async (tx: Tx) => {
     const profile = await lockWallet(tx, user);
     const [prior] = await tx.$queryRaw<
       Row[]
     >`SELECT id,state,action FROM billing_hold WHERE wallet=${user} AND key=${key}`;
     if (prior && prior.state !== 'released') {
-      if (prior.action === action && prior.state === 'settled' && input.replayable) return 'replay';
+      if (prior.action === action && prior.state === 'settled' && input.replayable)
+        return 'replay' as const;
       throw new BillingError('request_conflict', '本次操作已受理，请刷新后重试', 409, action);
     }
     const guest = user.startsWith('guest:');
-    const plans = await memberships(tx, user);
+    const plans = freeAI ? [] : await memberships(tx, user);
     await welcome(tx, profile, c, active);
     if (!guest) await tasks(tx, profile, c, '', active);
-    const wallet = await balance(tx, user);
     const [paid] = guest
       ? await tx.$queryRaw<
           unknown[]
@@ -185,9 +172,10 @@ export async function reserve(input: RequestCharge): Promise<Charge | undefined>
     if (freeGuest && !rule.guest)
       throw new BillingError('login_required', '请登录后继续', 403, action);
     const benefit = plans[0]?.plan.benefits.find((b) => b.action === action);
-    if (benefit?.access === 'deny' || (rule.memberOnly && !plans.length))
+    if (!freeAI && (benefit?.access === 'deny' || (rule.memberOnly && !plans.length)))
       throw new BillingError('membership_required', '此功能需要会员权益', 402, action);
-    let ratio = rule.enabled ? 1 - (benefit?.discountPercent || 0) / 100 : 0;
+    // Waive before assigning a quota so neither member nor welcome uses are consumed.
+    let ratio = rule.enabled && !freeAI ? 1 - (benefit?.discountPercent || 0) / 100 : 0;
     let quota = '';
     if (benefit?.access === 'unlimited') ratio = 0;
     if (
@@ -222,18 +210,22 @@ export async function reserve(input: RequestCharge): Promise<Charge | undefined>
       rule,
       ratio,
       version,
-      model: c.models.find((m) => m.model === input.model),
-      providerModel: input.model || '',
+      platform,
+      freeAI,
+      billingEnabled: active,
+      units,
+      model: c.models.find((m) => m.model === model),
+      providerModel: model || '',
     };
     const amount = price(q, input, true).credits;
-    if (wallet.available < amount) {
+    if (amount && (await balance(tx, user)).available < amount) {
       if (
         c.firstPurchaseSeconds &&
         (!c.firstPurchaseActions.length || c.firstPurchaseActions.includes(action)) &&
         !profile.first_offer
       )
         await tx.$executeRaw`UPDATE billing_wallet SET first_offer=now()+make_interval(secs=>${c.firstPurchaseSeconds}::float8) WHERE id=${user} AND NOT EXISTS(SELECT 1 FROM billing_purchase WHERE wallet=${user} AND amount>0)`;
-      return 'short';
+      return 'short' as const;
     }
     const id = randomUUID();
     const parts = amount
@@ -249,11 +241,28 @@ export async function reserve(input: RequestCharge): Promise<Charge | undefined>
       await tx.$executeRaw`DELETE FROM billing_hold WHERE id=${prior.id} AND state='released'`;
     await tx.$executeRaw`INSERT INTO billing_hold(id,wallet,key,action,amount,parts,quota,state,quote) VALUES(${id},${user},${key},${action},${amount},${JSON.stringify(parts)}::jsonb,${quota},'open',${JSON.stringify(q)}::jsonb)`;
     return { id };
-  });
+  };
+  const result = await (transaction ? run(transaction) : transact(run));
   if (result === 'short')
     throw new BillingError('insufficient_credits', '积分不足，请补充后继续', 402, action);
   if (result === 'replay') return;
-  return new Charge(result.id, input);
+  return new Charge(result.id, { user, action, key, platform, model, ...units });
+}
+
+// Workflow retries use the original quote, even if rates or platform settings have changed.
+export async function resumeCharge(id: string): Promise<Charge | undefined> {
+  const [row] = await database.$queryRaw<
+    { wallet: string; action: string; key: string; quote: Quote }[]
+  >`SELECT wallet,action,key,quote FROM billing_hold WHERE id=${id} AND state='open'`;
+  if (!row) return;
+  return new Charge(id, {
+    user: row.wallet,
+    action: row.action,
+    key: row.key,
+    platform: row.quote.platform,
+    model: row.quote.providerModel,
+    ...row.quote.units,
+  });
 }
 
 export class Charge {
@@ -270,26 +279,35 @@ export class Charge {
     }, 60000);
     this.timer.unref();
   }
-  async finish(ok: boolean, usage?: Usage, ended?: string, tx?: Tx, actual?: Unit) {
+  detach() {
     clearInterval(this.timer);
+    return this.id;
+  }
+  async finish(ok: boolean, usage?: Usage, ended?: string, tx?: Tx, actual?: Unit) {
+    this.detach();
     const run = async (db: Tx) => {
       const p = await lockWallet(db, this.input.user);
       const [row] = await db.$queryRaw<
         Row[]
       >`SELECT id,wallet,amount::float8,action,state,parts,quote FROM billing_hold WHERE id=${this.id} AND wallet=${p.id} FOR UPDATE`;
       if (!row || row.state !== 'open') return;
-      const measured = price(row.quote, { ...this.input, ...actual, usage });
+      const units = { ...row.quote.units, ...actual };
+      const measured = price(row.quote, { ...units, usage });
       const charged = ok ? Math.min(row.amount, measured.credits) : 0;
       const settlement = credits(db, false, row.parts);
       if (ok) await settlement.consume({ businessId: row.id, actualAmount: charged });
       else await settlement.unfreeze({ businessId: row.id });
       const usageRecord = {
+        units,
         usage,
         measured,
         missingUsage: !usage && row.quote.rule.unit === 'token',
       };
       await db.$executeRaw`UPDATE billing_hold SET charged=${charged},state=${ok ? 'settled' : 'released'},usage=${JSON.stringify(usageRecord)}::jsonb WHERE id=${row.id}`;
-      if (ok && row.action === 'fiction.turn') {
+      // A zero hold has no credit buckets. Record one successful use without changing the balance.
+      if (ok && row.quote.freeAI)
+        await db.$executeRaw`INSERT INTO billing_ledger(wallet,bucket,amount,kind,action,ref) VALUES(${p.id},'',0,'ai_free',${row.action},${row.id})`;
+      if (ok && row.action === 'fiction.turn' && row.quote.billingEnabled) {
         const { config } = await getConfig(db);
         if (await progress(db, p.id, 'turn', this.input.key)) {
           await db.$executeRaw`UPDATE billing_wallet SET turns=turns+1 WHERE id=${p.id}`;

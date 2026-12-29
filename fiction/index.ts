@@ -1,7 +1,7 @@
 import 'server-only';
 import type { ContinuationSource, FictionLanguage, FictionMove } from '@/api-client/fiction';
-import { advance } from './turns';
-import { storyModel } from './pi/models';
+import { advance, type Access } from './turns';
+import { storyModels } from './provider';
 import {
   catalog,
   continuations,
@@ -16,21 +16,20 @@ import { FictionError, type Owner } from './types';
 
 export { FictionError, type Owner } from './types';
 export { sourceOf } from './stories';
-export { resumeStories } from './pi/harness';
 export { eraseAccountStories } from './erasure';
-export { storyModel };
-
-// The host authenticates the reader. Keep database records and Pi handles inside the engine.
-export function storiesFor(owner: Owner, { canGenerate }: { canGenerate: boolean }) {
+export function storiesFor(owner: Owner, access: Access) {
+  const { canGenerate, platform, billing } = access;
+  let resolved: ReturnType<typeof storyModels> | undefined;
+  const models = () => (resolved ??= storyModels(billing, platform, !!owner.userId));
   return {
     async catalog(language: FictionLanguage) {
-      return catalog(owner, language, canGenerate && Boolean(await storyModel()));
+      return catalog(owner, language, canGenerate && Boolean(await models()));
     },
     async startStory(storyId: string, language: FictionLanguage, requestId: string) {
       return read(await startStory(owner, storyId, language, requestId), canGenerate);
     },
     async continuations(bookId?: string) {
-      return continuations(owner, bookId, canGenerate && Boolean(await storyModel()));
+      return continuations(owner, bookId, canGenerate && Boolean(await models()));
     },
     async start(source: ContinuationSource, language: FictionLanguage, requestId: string) {
       if (!canGenerate)
@@ -40,7 +39,7 @@ export function storiesFor(owner: Owner, { canGenerate }: { canGenerate: boolean
           '请登录后续写。',
           'Sign in to continue writing.',
         );
-      if (!(await storyModel()))
+      if (!(await models()))
         throw new FictionError(
           'model_unavailable',
           503,
@@ -58,11 +57,7 @@ export function storiesFor(owner: Owner, { canGenerate }: { canGenerate: boolean
         async fork(turnId: string, name: string, requestId: string) {
           return read(await fork(owner, save, turnId, name, requestId), canGenerate);
         },
-        advance: (
-          move: FictionMove,
-          onText: (text: string) => void,
-          onUsage?: Parameters<typeof advance>[4],
-        ) => advance(canGenerate, save, move, onText, onUsage),
+        advance: async (move: FictionMove) => advance(access, save, move, await models()),
       };
     },
   };

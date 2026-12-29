@@ -2,8 +2,8 @@ import 'server-only';
 import { orderHistory } from './order-history';
 import { abandonPayment } from './orders';
 import { z } from 'zod';
-import { billingEnabled, type BillingSnapshot } from '@/api-client/billing';
-import { BillingError } from './config';
+import { billingEnabled, type BillingSnapshot, type Platform } from '@/api-client/billing';
+import { BillingError, freeMobileAI } from './config';
 import { guestHash } from './charging';
 import { catalog, quote, type Client } from './catalog';
 import { lockWallet, welcome, operation, getConfig, history, transact } from './ledger';
@@ -43,11 +43,18 @@ const requestSchema = z.object({
   wallId: z.string().default(''),
   variant: z.string().default(''),
 });
-export async function store(request: Request, id: string, mobile: boolean, body: unknown) {
+export async function store(
+  request: Request,
+  id: string,
+  sessionPlatform: Platform | null,
+  body: unknown,
+) {
   const q = requestSchema.parse(body);
   const { platform, op } = q;
-  if ((platform === 'web') === mobile)
+  // Only a mobile guest can lack a session. Signed-in users must match their session's platform.
+  if (sessionPlatform === null ? platform === 'web' : platform !== sessionPlatform)
     throw new BillingError('platform', '请使用当前平台的支付渠道', 403);
+  const mobile = platform !== 'web';
   if (op === 'orders') return transact((tx) => orderHistory(tx, id, body));
   const guest = id.startsWith('guest:');
   if (guest && ['invite', 'claim', 'exchange', 'linkGuest'].includes(op))
@@ -189,7 +196,19 @@ export async function store(request: Request, id: string, mobile: boolean, body:
       inviteCode: guest ? '' : p.invite,
       invited: !!p.invited_by,
       tasks: visibleTasks,
-      actions: config.actions,
+      actions: config.actions.map((a) =>
+        freeMobileAI(config, platform, id, a.id)
+          ? {
+              ...a,
+              freeAI: true,
+              enabled: true,
+              memberOnly: false,
+              price: 0,
+              reserveCredits: 0,
+              freeCount: 0,
+            }
+          : a,
+      ),
       ...(await history(tx, id, q.cursor)),
       serverTime: new Date().toISOString(),
     };

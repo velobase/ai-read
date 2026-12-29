@@ -29,7 +29,9 @@ PDF conversion uses Mozilla PDF.js / pdfjs-dist (Apache-2.0), with its worker, C
 
 The iOS host uses React Native, Expo and Expo modules (MIT), React Native Safe Area Context (MIT), @xmldom/xmldom (MIT), and Ionicons via @expo/vector-icons (MIT). Their installed notices and exact versions are retained in `apps/mobile/package-lock.json` and the dependency directories. Apple PDFKit, Vision and speech APIs are system frameworks, not bundled third-party implementations.
 
-Optional OpenTelemetry tracing uses @opentelemetry/api, resources, sdk-trace and exporter-trace-otlp-http (Apache-2.0); dependency licenses remain with the installed server distribution.
+Server model calls use [Vercel AI SDK](https://github.com/vercel/ai) (`ai`, `@ai-sdk/google-vertex`, `@ai-sdk/openai-compatible` and `@ai-sdk/otel`). Story tasks use [Workflow](https://github.com/vercel/workflow) (`workflow` and `@workflow/world-postgres`). Both projects are distributed under Apache-2.0.
+
+Optional OpenTelemetry tracing uses @opentelemetry/api, context-async-hooks, resources, sdk-trace and exporter-trace-otlp-http (Apache-2.0). Dependency licenses remain with the installed server distribution.
 
 ## Velobase credits
 

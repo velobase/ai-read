@@ -10,7 +10,12 @@ import {
   encryptAppleToken,
   nativeAppleClientId,
 } from './apple-auth';
-import { MobileAuthError, mobileAuthOrigin, requireMobileSession } from './mobile-auth';
+import {
+  MobileAuthError,
+  mobileSessionDevice,
+  mobileAuthOrigin,
+  requireMobileSession,
+} from './mobile-auth';
 
 const appleKeys = createRemoteJWKSet(new URL('https://appleid.apple.com/auth/keys'), {
   timeoutDuration: 8000,
@@ -256,7 +261,7 @@ export async function nativeProviderSignIn(request: Request, body: Record<string
           kind: 'mobile',
           origin,
           permissions: ['account_ai'],
-          device: 'LeafRead · iOS',
+          device: mobileSessionDevice.ios,
         },
         include: { user: { select: userFields } },
       });

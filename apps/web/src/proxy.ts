@@ -6,6 +6,22 @@ export function proxy(request: NextRequest) {
   const authority = request.headers.get('host');
   const configured = process.env.APP_ORIGIN ? new URL(process.env.APP_ORIGIN) : null;
   const localHosts = [`127.0.0.1:${port}`, `localhost:${port}`];
+  if (request.nextUrl.pathname.startsWith('/.well-known/workflow/')) {
+    // Node proxy runs in the worker's process. A Next.js dev reload can replace process.env.
+    const worker = (globalThis as typeof globalThis & { storyWorkerToken?: string })
+      .storyWorkerToken;
+    if (
+      request.nextUrl.pathname !== '/.well-known/workflow/v1/flow' ||
+      request.method !== 'POST' ||
+      !worker ||
+      !localHosts.includes(authority ?? '') ||
+      request.headers.get('x-bypage-worker') !== worker
+    )
+      return new NextResponse(null, { status: 404 });
+    const headers = new Headers(request.headers);
+    headers.delete('x-bypage-worker');
+    return NextResponse.next({ request: { headers } });
+  }
   const hostAllowed =
     authority &&
     (configured && !localHosts.includes(configured.host)

@@ -1,5 +1,6 @@
 import { TRANSLATION_SOURCE_SCHEME, translationChapterFingerprint } from '@/reading';
 import 'server-only';
+import type { Platform } from '@/api-client/billing';
 import { reserve, digest } from './billing/charging';
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@/prisma/generated/client';
@@ -249,6 +250,7 @@ async function hydrateSharedCatalogWindow(
 export async function ensureTranslation(
   userId: string,
   input: { book: Book; language: string; chapter: number; action?: 'ensure' | 'retry' },
+  platform: Platform,
 ): Promise<TranslationManifest> {
   if (
     typeof input.language !== 'string' ||
@@ -274,7 +276,7 @@ export async function ensureTranslation(
     throw new TranslationRequestError('translation_request_invalid', '章节不存在。');
   const language = input.language.trim();
   const identity = await translationSource(source);
-  const config = await serverAIConfig(userId);
+  const config = await serverAIConfig(userId, platform);
   const profile = {
     baseUrl: config.baseUrl,
     model: config.model,
@@ -313,6 +315,7 @@ export async function ensureTranslation(
             chapters: {
               create: source.chapters.map((chapter, index) => ({
                 chapterIndex: index,
+                platform,
                 sourceHash: identity.chapters[index],
                 state: windowIndices.includes(index) ? 'queued' : 'missing',
                 totalChunks: chapter.paragraphs.length,
@@ -356,7 +359,7 @@ export async function ensureTranslation(
             chapterIndex: { in: windowIndices },
             state: 'error',
           },
-          data: { state: 'queued', attempts: 0, retryAt: null, error: null },
+          data: { state: 'queued', platform, attempts: 0, retryAt: null, error: null },
         });
       }
       // Activate only the sliding window [chapter, chapter + 1]; keep unread chapters 'missing'.
@@ -366,7 +369,7 @@ export async function ensureTranslation(
           chapterIndex: { in: windowIndices },
           state: 'missing',
         },
-        data: { state: 'queued', attempts: 0, retryAt: null, error: null },
+        data: { state: 'queued', platform, attempts: 0, retryAt: null, error: null },
       });
       // Priority affects the next claim only; it never touches a running request/lease.
       await tx.translationChapter.updateMany({
@@ -469,7 +472,7 @@ const VISIBLE_MAX_CHARS = 3200;
 export async function translateVisibleParagraphs(
   userId: string,
   input: { book: Book; language: string; chapter: number; paragraphIds: string[] },
-  platform?: 'ios' | 'android' | 'web',
+  platform: Platform,
 ): Promise<ChapterTranslation> {
   if (
     !Array.isArray(input.paragraphIds) ||
@@ -479,12 +482,16 @@ export async function translateVisibleParagraphs(
   )
     throw new TranslationRequestError('translation_request_invalid', '翻译段落参数不正确。');
 
-  const manifest = await ensureTranslation(userId, {
-    book: input.book,
-    language: input.language,
-    chapter: input.chapter,
-    action: 'ensure',
-  });
+  const manifest = await ensureTranslation(
+    userId,
+    {
+      book: input.book,
+      language: input.language,
+      chapter: input.chapter,
+      action: 'ensure',
+    },
+    platform,
+  );
   const editionId = manifest.selectedId;
   if (!editionId)
     throw new TranslationRequestError('translation_start_failed', '翻译任务暂不可用。', 503);
@@ -526,10 +533,11 @@ export async function translateVisibleParagraphs(
   }
 
   if (missing.length) {
-    const config = await serverAIConfig(userId);
+    const config = await serverAIConfig(userId, platform);
     const charge = await reserve({
       user: userId,
       platform,
+      billing: config.billing,
       action: 'reading.translate',
       model: config.model,
       key:

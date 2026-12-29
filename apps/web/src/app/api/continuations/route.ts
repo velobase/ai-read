@@ -4,14 +4,15 @@ import { auth } from '@/lib/server/auth';
 import { authEnabled } from '@/lib/server/auth-config';
 import { requireMobileSession, MobileAuthError, mobileAuthFailure } from '@/lib/server/mobile-auth';
 import { logException, observedRoute } from '@/logger';
-import { FictionError, sourceOf, storiesFor, storyModel, type Owner } from '@/fiction';
+import { FictionError, sourceOf, storiesFor, type Owner } from '@/fiction';
 import {
   billingFailure,
   guestCanGenerate,
   requestPlatform,
   reserve,
-  type Usage,
 } from '@/lib/server/billing/charging';
+import { getConfig } from '@/lib/server/billing/ledger';
+import type { Platform } from '@/api-client/billing';
 import type { FictionSession } from '@/api-client/fiction';
 
 export const runtime = 'nodejs';
@@ -35,11 +36,14 @@ const command = z.union([
   z.strictObject({ ...move, text: z.string().trim().min(1) }),
 ]);
 
-async function identify(req: Request): Promise<Owner> {
-  if (req.headers.has('authorization'))
-    return { userId: (await requireMobileSession(req)).user.id, guestHash: null };
+async function identify(req: Request): Promise<{ owner: Owner; platform: Platform }> {
+  if (req.headers.has('authorization')) {
+    const { user, platform } = await requireMobileSession(req);
+    return { owner: { userId: user.id, guestHash: null }, platform };
+  }
   const userId = authEnabled() ? (await auth())?.user?.id : undefined;
-  if (userId && userId === req.headers.get('x-reader-user')) return { userId, guestHash: null };
+  if (userId && userId === req.headers.get('x-reader-user'))
+    return { owner: { userId, guestHash: null }, platform: 'web' };
   const guest = id.safeParse(req.headers.get('x-fiction-guest'));
   if (userId || req.headers.has('x-reader-user') || !guest.success)
     throw new FictionError(
@@ -48,7 +52,10 @@ async function identify(req: Request): Promise<Owner> {
       '请重新打开书架或登录。',
       'Reopen your library or sign in again.',
     );
-  return { userId: null, guestHash: createHash('sha256').update(guest.data).digest('hex') };
+  return {
+    owner: { userId: null, guestHash: createHash('sha256').update(guest.data).digest('hex') },
+    platform: requestPlatform(req),
+  };
 }
 
 function failure(error: unknown, zh: boolean) {
@@ -72,16 +79,20 @@ function failure(error: unknown, zh: boolean) {
   return { status: value.status, body: { error: value.code, message: zh ? value.zh : value.en } };
 }
 
-function stream(zh: boolean, run: (send: (text: string) => void) => Promise<FictionSession>) {
+function stream(
+  zh: boolean,
+  run: (send: (text: string) => void, signal: AbortSignal) => Promise<FictionSession>,
+) {
   const encoder = new TextEncoder();
   let closed = false;
+  const subscription = new AbortController();
   const body = new ReadableStream({
     async start(controller) {
       const send = (frame: object) => {
         if (!closed) controller.enqueue(encoder.encode(JSON.stringify(frame) + '\n'));
       };
       try {
-        const session = await run((text) => send({ type: 'text', text }));
+        const session = await run((text) => send({ type: 'text', text }), subscription.signal);
         send({ type: 'done', session });
       } catch (error) {
         const info =
@@ -102,6 +113,7 @@ function stream(zh: boolean, run: (send: (text: string) => void) => Promise<Fict
     // 客户端退到后台后仍将已经开始的回合保存，重试同一行动不会重复续写。
     cancel() {
       closed = true;
+      subscription.abort();
     },
   });
   return new Response(body, {
@@ -117,14 +129,21 @@ async function handle(req: Request) {
   const search = new URL(req.url).searchParams;
   let zh = !req.headers.get('accept-language')?.startsWith('en');
   try {
-    const owner = await identify(req);
-    const platform = requestPlatform(req, !req.headers.has('authorization') && !!owner.userId);
+    const { owner, platform } = await identify(req);
+    const billing = await getConfig();
     const localPreview =
       process.env.NODE_ENV === 'development' &&
       !authEnabled() &&
       /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(process.env.APP_ORIGIN ?? '');
     const user = owner.userId || 'guest:' + owner.guestHash;
     const stories = storiesFor(owner, {
+      platform,
+      billing,
+      localPreview,
+      guestIp:
+        req.headers.get('x-forwarded-for')?.split(',').at(-2)?.trim() ||
+        req.headers.get('x-real-ip') ||
+        'unknown',
       canGenerate: !!owner.userId || localPreview || (await guestCanGenerate(user, platform)),
     });
     if (req.method === 'GET') {
@@ -151,6 +170,7 @@ async function handle(req: Request) {
         : await reserve({
             user,
             platform,
+            billing,
             action: 'fiction.start',
             key: 'start:' + data.requestId,
             replayable: true,
@@ -173,39 +193,7 @@ async function handle(req: Request) {
     if (data.op === 'fork')
       return Response.json(await session.fork(data.turnId, data.name, data.requestId));
     if (data.op === 'rename') return Response.json(await session.rename(data.name));
-    const hold = localPreview
-      ? undefined
-      : await reserve({
-          user,
-          platform,
-          action: 'fiction.turn',
-          key: 'turn:' + data.sessionId + ':' + data.actionId,
-          replayable: true,
-          model: (await storyModel())?.modelId,
-          characters: Array.from('text' in data ? data.text : ' ').length,
-          guestIp:
-            req.headers.get('x-forwarded-for')?.split(',').at(-2)?.trim() ||
-            req.headers.get('x-real-ip') ||
-            'unknown',
-        });
-    return stream(zh, async (send) => {
-      try {
-        let usage: Usage | undefined;
-        const result = await session.advance(data, send, (u) => {
-          usage = u;
-        });
-        const last = result.turns.at(-1);
-        await hold?.finish(
-          true,
-          usage,
-          last?.ending ? result.save.storyId + ':' + last.ending : undefined,
-        );
-        return result;
-      } catch (error) {
-        await hold?.cancel();
-        throw error;
-      }
-    });
+    return stream(zh, await session.advance(data));
   } catch (error) {
     const bill = billingFailure(error);
     if (bill) return bill;

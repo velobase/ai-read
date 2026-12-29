@@ -17,10 +17,7 @@ export async function deleteAccount(identity: {
   sessionToken?: string;
   kind: 'web' | 'mobile';
 }) {
-  // Prisma 回滚不会中断等待中的 JS 回调，排空等待独立沿用注销事务原有的期限。
   const timeout = 30_000;
-  const deadline = AbortSignal.timeout(timeout);
-  let resume: (() => void) | undefined;
   try {
     await database.$transaction(
       async (tx) => {
@@ -65,8 +62,8 @@ export async function deleteAccount(identity: {
             throw new AccountDeletionError(503, 'account_deletion_retry');
           }
         }
-        const { eraseAccountStories } = await import('@/fiction');
-        resume = await eraseAccountStories(tx, identity.userId, deadline);
+        const { eraseAccountStories } = await import('@/fiction/erasure');
+        await eraseAccountStories(tx, identity.userId);
         // FK cascades remove books and all child reading data, credentials, sessions and pending grants.
         await tx.user.delete({ where: { id: identity.userId } });
       },
@@ -75,8 +72,6 @@ export async function deleteAccount(identity: {
   } catch (error) {
     logException('account.delete', error, { userId: identity.userId });
     throw error;
-  } finally {
-    resume?.();
   }
 }
 export function accountDeletionFailure(error: unknown) {

@@ -13,12 +13,14 @@ import {
   validModelRates,
   validActionRate,
 } from '@/lib/billing-constraints';
-import type {
-  BillingConfig,
-  Copy,
-  Audience,
-  BillingProduct,
-  BillingAction,
+import {
+  mobileAIActions,
+  type BillingConfig,
+  type Copy,
+  type Audience,
+  type BillingProduct,
+  type BillingAction,
+  type Platform,
 } from '@/api-client/billing';
 
 export class BillingError extends Error {
@@ -35,6 +37,27 @@ export class BillingError extends Error {
 }
 export function deny(message: string): never {
   throw new BillingError('invalid_configuration', message);
+}
+
+export function vertexProject() {
+  return (
+    process.env.VERTEX_AI_PROJECT_ID?.trim() || process.env.GOOGLE_VERTEX_PROJECT?.trim() || ''
+  );
+}
+
+export function freeMobileAI(
+  config: BillingConfig,
+  platform: Platform,
+  user: string,
+  action: string,
+) {
+  return (
+    (platform === 'ios' || platform === 'android') &&
+    config.mobileAI[platform].free &&
+    !!user &&
+    !user.startsWith('guest:') &&
+    mobileAIActions.includes(action)
+  );
 }
 // JSONB rejects NUL and lone UTF-16 surrogates. Reject them during review.
 const plainText = z
@@ -60,6 +83,10 @@ const platformSwitches = z.strictObject({
   ios: z.boolean(),
   android: z.boolean(),
   web: z.boolean(),
+});
+const mobileAI = z.strictObject({
+  model: z.enum(['default', 'gcp-deepseek']),
+  free: z.boolean(),
 });
 const trigger = z.enum(['store', 'manual', 'low', 'membership', 'insufficient']);
 const limit = z
@@ -113,6 +140,16 @@ const product = z.strictObject({
 const schema = z.strictObject({
   enabled: z.boolean(),
   platforms: platformSwitches.optional(),
+  mobileAI: z.strictObject({ ios: mobileAI, android: mobileAI }),
+  deepseek: z.strictObject({
+    model: word.regex(
+      /^deepseek-ai\/deepseek-[a-z0-9.-]+-maas$/,
+      '请输入 Vertex AI 的 DeepSeek 模型 ID',
+    ),
+    contextWindow: z.int().positive(),
+    maxTokens: z.int().positive(),
+    reasoningEffort: z.enum(['none', 'low', 'medium', 'high']),
+  }),
   currency,
   firstPurchaseSeconds: n.max(MAX_SECONDS),
   firstPurchaseActions: z.array(id),
@@ -241,6 +278,8 @@ export function normalizeConfig(raw: BillingConfig): BillingConfig {
   return {
     ...raw,
     platforms,
+    mobileAI: raw.mobileAI ?? initialConfig.mobileAI,
+    deepseek: raw.deepseek ?? initialConfig.deepseek,
     enabled: platforms.ios || platforms.android || platforms.web,
   };
 }
@@ -255,6 +294,11 @@ export function validateConfig(raw: unknown, previous: BillingConfig): BillingCo
       parsed.error.issues.map((i) => i.path.join('.') + ' ' + i.message),
     );
   const c = normalizeConfig(parsed.data as BillingConfig);
+  if (
+    Object.values(c.mobileAI).some((p) => p.free || p.model === 'gcp-deepseek') &&
+    !vertexProject()
+  )
+    deny('启用 GCP DeepSeek 或移动端免费 AI 前，请在服务端配置 VERTEX_AI_PROJECT_ID。');
   for (const list of [c.tasks, c.actions, c.campaigns, c.walls])
     unique(
       'ID',
@@ -450,6 +494,16 @@ const seededActions: BillingAction[] = [
 export const initialConfig: BillingConfig = {
   enabled: false,
   platforms: { ios: false, android: false, web: false },
+  mobileAI: {
+    ios: { model: 'default', free: false },
+    android: { model: 'default', free: false },
+  },
+  deepseek: {
+    model: 'deepseek-ai/deepseek-v4.1-flash-1017-maas',
+    contextWindow: 1048576,
+    maxTokens: 1048576,
+    reasoningEffort: 'none',
+  },
   currency: 'USD',
   firstPurchaseSeconds: 600,
   firstPurchaseActions: ['fiction.turn'],

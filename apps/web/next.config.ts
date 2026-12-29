@@ -1,3 +1,4 @@
+import { withWorkflow } from 'workflow/next';
 import type { NextConfig } from 'next';
 import path from 'node:path';
 import { staticAssetPrefix } from './src/lib/static-assets.ts';
@@ -10,17 +11,17 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   outputFileTracingRoot: root,
   turbopack: { root },
-  serverExternalPackages: [
-    'pdfjs-dist',
-    '@earendil-works/pi-durable',
-    '@earendil-works/pi-ai',
-    '@earendil-works/chord',
-    'chord-postgres',
-  ],
-  outputFileTracingIncludes: { '/*': ['../../node_modules/pdfjs-dist/legacy/build/*.mjs'] },
+  serverExternalPackages: ['pdfjs-dist', 'ai', '@ai-sdk/otel', '@workflow/world-postgres'],
+  outputFileTracingIncludes: {
+    '/*': [
+      '../../node_modules/pdfjs-dist/legacy/build/*.mjs',
+      '../../node_modules/@workflow/world-postgres/src/drizzle/migrations/**/*',
+    ],
+  },
   experimental: { proxyClientMaxBodySize: '32mb' },
   poweredByHeader: false,
   devIndicators: false,
 };
 
-export default nextConfig;
+process.env.WORKFLOW_TARGET_WORLD = '@workflow/world-postgres';
+export default withWorkflow(nextConfig);

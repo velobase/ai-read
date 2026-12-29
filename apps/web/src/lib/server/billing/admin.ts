@@ -1,7 +1,7 @@
 import 'server-only';
 import { z } from 'zod';
 import type { AdminConfig, AdminWallet, BillingHistory, BillingConfig } from '@/api-client/billing';
-import { BillingError, normalizeConfig, validateConfig } from './config';
+import { BillingError, normalizeConfig, validateConfig, vertexProject } from './config';
 import {
   balance,
   debit,
@@ -44,9 +44,14 @@ async function state(tx: Tx, candidate?: BillingConfig): Promise<AdminConfig> {
   return {
     config: candidate ? normalizeConfig(candidate) : config,
     version,
+    vertexProject: vertexProject(),
     payments: { web, ios, android },
     experiments,
-    history: records.map((r) => ({ ...r, config: normalizeConfig(r.config), at: r.at.toISOString() })),
+    history: records.map((r) => ({
+      ...r,
+      config: normalizeConfig(r.config),
+      at: r.at.toISOString(),
+    })),
   };
 }
 

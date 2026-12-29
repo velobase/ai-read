@@ -7,6 +7,7 @@ import {
 } from '@/lib/billing-constraints';
 import {
   billingEnabled,
+  mobileAIActions,
   type AdminConfig,
   type BillingAction,
   type BillingConfig,
@@ -38,9 +39,12 @@ export function Settings({
   value,
   change,
   payments,
-}: Editor<BillingConfig> & { payments: AdminConfig['payments'] }) {
+  vertexProject,
+}: Editor<BillingConfig> & Pick<AdminConfig, 'payments' | 'vertexProject'>) {
   const t = useAdminLanguage();
   const field = fields(value, change);
+  const mobile = fields(value.mobileAI, field('mobileAI').change);
+  const standard = t('平台默认模型', 'Platform default');
   function togglePlatform(platform: Platform, enabled: boolean) {
     const nextPlatforms = {
       ios: billingEnabled(value, 'ios'),
@@ -94,6 +98,61 @@ export function Settings({
             'For restricted access, turn off global sandbox and enter user IDs only. Payment credentials are managed on the server.',
           )}
         </p>
+      </Section>
+      <Section
+        title={t('移动端 AI 模型与免费使用', 'Mobile AI models & free access')}
+        hint={t(
+          '仅适用于已登录的原生 App 用户，覆盖阅读问答、选文解释、关键词检索、翻译和故事续写。免费时固定使用 GCP DeepSeek，每次按 0 积分记账，无需会员且不消耗免费次数或会员额度。Web、访客和其他付费项目不受影响。',
+          'Applies to signed-in app users for reading Q&A, explanations, search terms, translation and story continuations. Free access uses GCP DeepSeek and records each use at 0 credits. It requires no membership and uses no free or member quotas. Web, guests and other paid features are unaffected.',
+        )}
+      >
+        <div className="b-pair">
+          {platforms.map(([platform, name]) => {
+            if (platform === 'web') return null;
+            const policy = value.mobileAI[platform];
+            const edit = fields(policy, mobile(platform).change);
+            const regular = policy.model === 'default' ? standard : 'GCP DeepSeek';
+            return (
+              <div key={platform} className="b-box b-stack">
+                <Select
+                  label={t(`${name} 模型`, `${name} model`)}
+                  choices={[
+                    ['default', standard],
+                    ['gcp-deepseek', 'GCP DeepSeek'],
+                  ]}
+                  disabled={policy.free}
+                  value={policy.free ? 'gcp-deepseek' : policy.model}
+                  change={edit('model').change}
+                />
+                <Check
+                  label={t(`${name} 用户免费使用 AI`, `Free AI for ${name} users`)}
+                  {...edit('free')}
+                />
+                {policy.free && (
+                  <p className="admin-note">
+                    {t(
+                      `关闭免费后使用${regular}。`,
+                      `Turning off free access restores ${regular}.`,
+                    )}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {vertexProject ? (
+          <p className="admin-note">
+            {t('Vertex AI 项目', 'Vertex AI project')} · {vertexProject} ·{' '}
+            {t('尚未验证访问权限', 'Access has not been verified')}
+          </p>
+        ) : (
+          <p className="admin-warning">
+            {t(
+              '启用 GCP DeepSeek 或免费 AI 前，请在服务端配置 VERTEX_AI_PROJECT_ID。',
+              'Set VERTEX_AI_PROJECT_ID on the server before enabling GCP DeepSeek or free AI.',
+            )}
+          </p>
+        )}
       </Section>
       <ChannelStatus config={value} payments={payments} />
       <Section
@@ -176,14 +235,7 @@ export function Actions({ value, change }: Editor<BillingConfig>) {
         return (
           <>
             <p className="admin-note">
-              {[
-                'fiction.start',
-                'fiction.turn',
-                'reading.assistant',
-                'reading.explain',
-                'reading.terms',
-                'reading.translate',
-              ].includes(item.id)
+              {mobileAIActions.includes(item.id)
                 ? t('已接入业务调用', 'Integrated action')
                 : t(
                     '扩展项目，仅在业务接入该 ID 后生效。',
@@ -284,6 +336,57 @@ const blankModel = (): ModelPrice => ({
 });
 
 export function Models({ value, change }: Editor<BillingConfig>) {
+  const t = useAdminLanguage();
+  const edit = fields(value.deepseek, fields(value, change)('deepseek').change);
+  return (
+    <>
+      <Section
+        title="GCP DeepSeek · Vertex AI"
+        hint={t(
+          '在「基础设置」按平台选择模型。上下文窗口和最大输出仅描述模型能力，不会给请求设置长度上限。请在下方使用相同的模型 ID 维护成本与售价。',
+          'Select the model per platform in Settings. Context window and maximum output describe model capabilities and do not set request limits. Use the same model ID below to set costs and selling prices.',
+        )}
+      >
+        <div className="b-pair">
+          <Field label={t('模型 ID', 'Model ID')} mono required {...edit('model')} />
+          <Select
+            label={t('推理强度', 'Reasoning effort')}
+            choices={[
+              ['none', t('关闭', 'None')],
+              ['low', t('低', 'Low')],
+              ['medium', t('中', 'Medium')],
+              ['high', t('高', 'High')],
+            ]}
+            {...edit('reasoningEffort')}
+          />
+          <Num
+            label={t('上下文窗口（Token）', 'Context window (tokens)')}
+            min={1}
+            max={Number.MAX_SAFE_INTEGER}
+            {...edit('contextWindow')}
+          />
+          <Num
+            label={t('最大输出（Token）', 'Maximum output (tokens)')}
+            min={1}
+            max={Number.MAX_SAFE_INTEGER}
+            {...edit('maxTokens')}
+          />
+        </div>
+        {!value.models.some((rate) => rate.model === value.deepseek.model) && (
+          <p className="admin-warning">
+            {t(
+              '未配置模型费率，无法核算成本。按 Token 收费时将使用计费项目的单价。',
+              'Model costs are unavailable until rates are configured. Token charges use the action rate.',
+            )}
+          </p>
+        )}
+      </Section>
+      <ModelRates value={value} change={change} />
+    </>
+  );
+}
+
+function ModelRates({ value, change }: Editor<BillingConfig>) {
   const t = useAdminLanguage();
   const field = fields(value, change);
   const rates = [

@@ -22,7 +22,9 @@ export async function getConfig(tx: Tx = database) {
   const [r] = await tx.$queryRaw<
     { version: number; config: BillingConfig }[]
   >`SELECT version,config FROM billing_config ORDER BY version DESC LIMIT 1`;
-  return r ? { version: r.version, config: normalizeConfig(r.config) } : { version: 0, config: initialConfig };
+  return r
+    ? { version: r.version, config: normalizeConfig(r.config) }
+    : { version: 0, config: initialConfig };
 }
 export type Profile = {
   id: string;
@@ -63,7 +65,9 @@ export async function lockWallet(tx: Tx, id: string) {
     throw new BillingError('guest_linked', '游客账号已合并，请重新登录', 401);
   const abandoned = await tx.$queryRaw<
     { id: string; parts: Part[] }[]
-  >`UPDATE billing_hold SET state='released',charged=0 WHERE wallet=${id} AND state='open' AND touched<now()-interval '1 hour' RETURNING id,parts`;
+  >`UPDATE billing_hold SET state='released',charged=0 WHERE wallet=${id} AND state='open' AND touched<now()-interval '1 hour'
+    AND NOT EXISTS (SELECT 1 FROM "StoryAction" WHERE "holdId"=billing_hold.id AND state='running')
+    RETURNING id,parts`;
   for (const a of abandoned) await credits(tx, false, a.parts).unfreeze({ businessId: a.id });
   const stale = await tx.$queryRaw<
     Bucket[]

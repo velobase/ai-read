@@ -45,7 +45,7 @@ Local reading works without an account. Profile offers Google sign-in directly. 
 
 The shared `sameReadingLanguage` check compares language and writing script, rather than requiring identical locale tags. For example, `zh`, `zh-CN` and `zh-Hans` are equivalent for reading; `zh-TW` / `zh-Hant` remain a different script. Unknown or automatic source languages do not count as a match. When the source and target match, the native reader displays the original and does not request translation. It preserves the user's saved reading-language choices for other books and keeps AI questions available.
 
-Translation demand follows the visible reading position, requesting missing nearby paragraphs and a small lookahead instead of a chapter or whole-book job. Moving changes that demand. Leaving the reader, selecting Original, backgrounding, account/configuration changes, target-language changes and source-language changes interrupt unneeded work. Each model request has a 120-second timeout. Retry skips saved paragraphs and can resume compatible completed chunks; interrupted output never appears as a completed translation. Returning to an active bilingual or translation-only reading context can automatically resume missing nearby text. There is no preparation card, task progress banner or explicit batch-continuation workflow.
+The server translates requested visible text and queues the current and following chapters. Closing the reader stops observation. Queued work continues and publishes complete paragraphs. The authenticated session determines the platform for [mobile AI models and free access](billing-payments.md#移动端-ai).
 
 Language equivalence controls whether translation is needed; it does not rename saved language keys or alias translation-cache lookups. Existing translations and note `translationKey` values remain unchanged. Original text is never written into the translation cache to make a same-language passage appear translated, and successfully completed paragraphs remain available after cancellation or failure.
 
@@ -80,12 +80,12 @@ apps/mobile/                     Expo app composition and native UI
 reading/                         Shared import, navigation, validation and progress
 api-client/                      Shared HTTP clients and response types
 apps/web/src/app/                Next.js pages and HTTP route handlers
-fiction/                         Server-side Pi runtime and continuation tasks
+fiction/                         Story workflows, agents and persistence
 prisma/                          Database connection, schema and migrations
 logger.ts                        Server logging
 ```
 
-Mobile imports `reading/` and `api-client/` directly. [AI continuation and interactive fiction](ai-continuation.md) use the Web API at `/api/continuations`. The Next.js process runs the Pi engine and owns database access. Web Docker builds skip Expo.
+Mobile imports `reading/` and `api-client/` directly. [AI continuation and interactive fiction](ai-continuation.md) use the Web API at `/api/continuations`. Next.js streams NDJSON to the app and consumes Workflow tasks in PostgreSQL. Web Docker builds skip Expo.
 
 ## Current boundaries
 

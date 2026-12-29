@@ -1,6 +1,13 @@
+import { continuationDirection } from '@/api-client/fiction';
+import { recall } from '../memory/recall';
+import { readMemory } from '../memory/world';
+import { definitionFor, languageOf } from '../stories';
+import type { Save } from '../saves';
+import type { Episode } from '../scene';
+import { opportunityFor } from './director';
 import { narrativeLanguage, type FictionLanguage } from '../types';
 
-export function instructions(language: FictionLanguage, isContinuation: boolean) {
+function instructions(language: FictionLanguage, isContinuation: boolean) {
   if (!isContinuation)
     return `Write a turn of an interactive literary novel in ${narrativeLanguage(language)}. Write content first, in plain paragraphs separated by blank lines. Start with what the reader just did and what it changes for the people here. Keep the viewpoint, tense, setting and individual voices. Let new reader-created abilities, relationships, secrets or customs emerge naturally within the fiction. Give the reader the next important decision.
 
@@ -25,4 +32,29 @@ The records are current through branch.through. Apply subsequent unrecorded pass
 An optional opportunity is a private suggestion about a possible development. It has not happened. Ignore it if unsupported, out of character, inconsistent with the direction or intrusive during a deliberate pause.
 
 After the prose, offer exactly three distinct, specific directions for the next passage in choices. Use short unnumbered phrases in the same language and perspective, outside the prose. Avoid generic prompts and questions to the reader. Set ending to null unless the work has reached a natural conclusion, in which case provide a short ending title and an empty choices array.`;
+}
+
+export async function writerPrompt(
+  save: Save,
+  episodes: Episode[],
+  move: { action: string; shortcut: boolean; actionId: string },
+) {
+  const head = episodes.at(-1)!.turn;
+  const [{ memory, notes }, opportunity] = await Promise.all([
+    readMemory(episodes),
+    opportunityFor(save.id, head.id),
+  ]);
+  const isContinuation = save.source !== null;
+  const intent = isContinuation
+    ? { readerDirection: continuationDirection(move.action) }
+    : { action: move.action };
+  const summary =
+    move.shortcut && head.number > 1 && memory.through === head.number
+      ? notes.get(head.id)?.sceneSummary
+      : undefined;
+  const branch = await recall(memory, episodes, intent, summary, move.actionId);
+  return {
+    system: instructions(languageOf.parse(save.revision.language), isContinuation),
+    prompt: JSON.stringify({ story: definitionFor(save), branch, opportunity, ...intent }),
+  };
 }

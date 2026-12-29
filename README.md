@@ -15,7 +15,7 @@ A local-first, self-hostable ebook reader with bilingual reading and source-grou
 - Preview EPUB footnotes, follow internal links and return to the reading location. Supplementary notes stay separate from chapter text. See [EPUB references](docs/epub-references.md).
 - Choose original, bilingual or translation-only reading in Reading language. Changes apply immediately and the mode and target language are remembered per book; new users start with the original.
 - Read saved translations immediately and fill missing nearby paragraphs automatically. Bilingual reading keeps the original visible; translation-only reading uses placeholders while text arrives.
-- Translate through the existing OpenAI-compatible connection. Original mode and leaving the reader stop further translation demand.
+- Translate on the server. Queued chapters continue in the background when the reader closes.
 - Ask questions in your preferred language, with streamed answers and clickable paragraph references.
 - Limit context to the current chapter, all chapters up to the furthest opened chapter, or the whole book.
 - Use query expansion and local lexical retrieval when a book exceeds the context budget.
@@ -36,7 +36,7 @@ Book details also let you correct the original language, including PDF/TXT impor
 - [apps/mobile](apps/mobile) contains the Expo app and native reading modules.
 - [reading](reading) holds the import, navigation and progress code shared by both apps.
 - [api-client](api-client) holds HTTP clients and data types for both apps.
-- [fiction](fiction) runs [AI continuation and interactive fiction](docs/ai-continuation.md) inside the Next.js server. Pi Durable handles saves and background tasks. The story agents use pi-ai and retrieve past scenes with pgvector.
+- [fiction](fiction) runs [AI continuation and interactive fiction](docs/ai-continuation.md) inside the Next.js server. Workflow 5 runs story tasks in PostgreSQL. Vercel AI SDK 7 handles model calls and pgvector supports scene retrieval.
 - [prisma](prisma) holds the database schema, migrations and connection. [logger.ts](logger.ts) writes server logs.
 - [public](public) holds the static files served by Next.js.
 
@@ -68,42 +68,19 @@ The local launcher binds to loopback and validates Host and Origin. For the host
 
 ## Connect a model
 
-Open **AI connection settings** in the reading companion, then enter:
-
-1. A base URL ending in `/v1` (or the appropriate API prefix for your provider).
-2. An exact model ID supported by that provider.
-3. An API key, if required. Signed-in accounts save keys encrypted on the server. In local mode without accounts, manually entered keys stay in page memory and clear on reload.
-
-Account changes take effect on the next request without a release or restart. Leaving the key blank keeps the saved key; changing its endpoint requires a new key or explicit removal.
-
-The integration calls `POST {baseUrl}/chat/completions` with standard `messages`. It uses SSE streaming for translations and answers, and a non-streamed request for query expansion. No provider SDK or specific model is required. The provider must support the Chat Completions protocol, including `data: [DONE]` at the end of a stream.
-
-For local mode without accounts, you can alternatively configure a trusted service in `.env`:
-
-```sh
-cp .env.example .env
-```
+Configure a trusted OpenAI-compatible endpoint in the server’s `.env` and restart the server. A local Ollama deployment can use `http://localhost:11434/v1` with an installed model. Story generation and translation require structured output support.
 
 ```dotenv
 AI_BASE_URL=https://your-provider.example/v1
 AI_MODEL=your-model-id
 AI_API_KEY=your-key
-PORT=4173
 ```
 
-Restart the server after changing `.env`. The server key is never returned to the browser and is only used with its configured endpoint. Choosing a different endpoint in the UI requires a separate key if that endpoint needs one.
+With PostgreSQL configured, the URL and model initialize the `reading` and `fiction` rows in `AiModel`. Subsequent model settings come from the database. Keep credentials on the server. Readers can edit [translation instructions](docs/translation-prompts.md). Saved paragraphs and note anchors are preserved.
 
-Both AI settings screens also offer editable translation prompts with Natural, Academic and Close-to-source starting points. Use `{{to}}` and `{{from}}` for language variables; source text and adjacent context are supplied automatically. New requests use the current prompt; existing saved translations remain unchanged. See [prompt behavior](docs/translation-prompts.md).
+For [mobile AI](docs/billing-payments.md#移动端-ai), configure the [Vertex AI project and runtime identity](docs/deployment.md#platform-ai). In `/admin/billing`, select the default model or GCP DeepSeek independently for iOS and Android. Enabling free access forces DeepSeek and logs eligible requests at 0 credits for signed-in app users. Web and guest policies are unchanged. Provider charges can still apply.
 
-For a locally running Ollama service with an installed model:
-
-```dotenv
-AI_BASE_URL=http://localhost:11434/v1
-AI_MODEL=your-installed-model
-AI_API_KEY=
-```
-
-No API key, credits, hosted AI subscription, or model weights are bundled. Requests may incur costs with your provider. Bilingual and translation-only reading reuse saved text, then translate the current passage and a small nearby lookahead. Completed paragraphs are saved automatically. Switching to original text, leaving the reader or hiding the page stops unneeded work; reopening an active translated reading context can resume missing passages from compatible saved chunks. There is no whole-book preparation or background translation task. Existing saved editions and note keys remain readable. See [translation while reading](docs/chapter-translations.md).
+To enable story workflows locally, connect directly to an empty PostgreSQL database with pgvector and run `npm run db:migrate` before starting the server. The [Prisma baseline](docs/deployment.md#prisma-baseline) requires a fresh database. Do not deploy it over the previous migration history.
 
 Questions follow the current reading position unless an explicit selection takes priority. Reading translation and chat run independently. A long-context question may issue an additional query-expansion request. Answer generation can be stopped at any time.
 
@@ -111,9 +88,9 @@ Questions follow the current reading position unless an explicit selection takes
 
 Books are parsed in the browser. The raw EPUB/TXT/PDF file is not uploaded. Extracted text, supported EPUB illustrations, reading positions, notes, translations, and chat history are saved in IndexedDB. Signed-in accounts also synchronize parsed text, covers and supported illustrations, shelf state, positions, notes, completed chat turns, translations, and reading preferences to the deployment’s PostgreSQL database. Guest books stay local until explicitly copied to an account. When you confirm AI continuation, the server saves the book and chapter identifiers, titles, source text through the current paragraph of that chapter, prompts and generated passages under the current user or guest identity. The original book is unchanged. Preferences (excluding keys) are stored in localStorage. Fonts are bundled locally. Optional anonymous PostHog analytics require deployment configuration and a browser opt-in under Settings → Diagnostics & privacy; analytics is off by default. Session diagnostics stay in memory. Server metrics report operation names, durations and outcomes. Protected server logs can contain full exceptions and upstream responses. See [observability](docs/observability.md).
 
-Using AI sends the selected text, relevant source passages, book title, question, and eligible recent conversation to your selected provider through the local proxy. Context remains text-only: retaining an illustration does not send its pixels to the model or translate text inside the image. The provider's own data policies apply. An entire short book may fit in the selected context; larger books use excerpts. The AI proxy does not log request bodies or credentials; completed conversations and translations are persisted by account sync.
+Using AI sends the selected text, relevant source passages, book title, question, and eligible recent conversation to the provider selected by the server. Context remains text-only: retaining an illustration does not send its pixels to the model or translate text inside the image. The provider's own data policies apply. An entire short book may fit in the selected context; larger books use excerpts. Protected translation logs can include source passages and results. The server saves completed paragraphs and account conversations.
 
-Clearing browser data deletes the local library. Keep original files and use **Me → Data & backup** to export parsed books, local covers, supported EPUB illustrations, notes, and reading positions. Restore preserves existing text and positions, merges new note IDs, and can add compatible missing illustrations. The standard backup excludes API keys, AI conversations and translation caches; [portable reading packs](docs/mobile.md#move-reading-between-web-and-ios) also carry translations already saved on the device. Neither format includes raw EPUB/TXT/PDF files. Retained original PDFs are stored separately for the local page viewer and are excluded from account sync and exports. Account provider settings are stored separately in PostgreSQL with encrypted keys, and are excluded from browser exports. The server never returns saved keys to the browser. Interface language remains device-local.
+Clearing browser data deletes the local library. Keep original files and use **Me → Data & backup** to export parsed books, local covers, supported EPUB illustrations, notes, and reading positions. Restore preserves existing text and positions, merges new note IDs, and can add compatible missing illustrations. The standard backup excludes API keys, AI conversations and translation caches; [portable reading packs](docs/mobile.md#move-reading-between-web-and-ios) also carry translations already saved on the device. Neither format includes raw EPUB/TXT/PDF files. Retained original PDFs are stored separately for the local page viewer and are excluded from account sync and exports. Model credentials stay on the server. Interface language remains device-local.
 
 Sync runs after edits, on focus/reconnect, and periodically while the page is visible. An already open page can read local books and save edits offline; offline PWA startup is not implemented. Position is a chapter/paragraph anchor with an approximate fraction within the paragraph. Percentages use original-text length and can decrease when rereading; “finished” is a manual shelf status. Remote progress never moves an active reader. Stale offline progress yields to the cloud version, with a local recovery export; conflicting note edits keep a separate copy. Sync needs PostgreSQL, not Redis. Devices must use the same deployment and account.
 
@@ -155,4 +132,4 @@ See [architecture and roadmap](docs/architecture.md) for implementation details 
 
 ## Accounts
 
-Google OAuth, account profiles and revocable database sessions use Auth.js, Prisma and PostgreSQL. See [account setup and data boundaries](docs/authentication.md). The original guest library remains intact; signed-in readers get separate browser-local libraries and an explicit guest-library import. Apply the additive sync migration with `npm run db:migrate` after configuring the database. Parsed books and reading data synchronize within each account; raw EPUB files and API keys do not. The launcher still binds to loopback; production hosting needs HTTPS, a domain and a managed database.
+Google OAuth, account profiles and revocable database sessions use Auth.js, Prisma and PostgreSQL. See [account setup and data boundaries](docs/authentication.md). The original guest library remains intact; signed-in readers get separate browser-local libraries and an explicit guest-library import. Parsed books and reading data synchronize within each account; raw EPUB files and API keys do not. The launcher still binds to loopback; production hosting needs HTTPS, a domain and a managed database.

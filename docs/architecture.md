@@ -4,7 +4,7 @@
 
 The Next.js app lives in [apps/web](../apps/web). The Expo app lives in [apps/mobile](../apps/mobile). Both apps use `@/reading` and `@/api-client` to import [reading](../reading) and [api-client](../api-client) directly. Run `npm ci` at the root for Web. Run `npm run mobile:install` for Expo, which uses its own lockfile.
 
-Both apps send [AI continuation and interactive fiction](ai-continuation.md) requests to the same Web route. It checks the reader and the request, calls [fiction/index.ts](../fiction/index.ts) and streams the response. Pi Durable runs inside that Next.js process.
+Both apps send [AI continuation and interactive fiction](ai-continuation.md) requests to the same Web route. It checks the reader and the request, calls [fiction/index.ts](../fiction/index.ts) and streams the response. The Next.js process consumes Workflow 5 jobs through Postgres World. The clients receive NDJSON.
 
 ```text
 apps/web (browser) ──┐
@@ -14,10 +14,10 @@ apps/mobile ─────────┘                                     �
                                                            │
                                                    fiction/index.ts
                                                            │
-                                           PostgreSQL (public, leaf_fiction)
+                                           PostgreSQL (business data and Workflow)
 ```
 
-The [writer](../fiction/agents/writer.ts) generates the current turn. The [memory agent](../fiction/agents/memory.ts) records what happened in the background. When a story stalls, the [director](../fiction/agents/director.ts) can suggest a new event. Pi manages these tasks and branches in the `leaf_fiction` schema. Each story save links a reader and a story revision to a Pi conversation.
+The [writer](../fiction/agents/writer.ts) generates the current turn. The [memory agent](../fiction/agents/memory.ts) records what happened in the background. When a story stalls, the [director](../fiction/agents/director.ts) can suggest a new event. Each `StorySave` identifies the reader, story revision and source. A branch copies the selected prefix of `StoryTurn` rows. Each `StoryAction` links one Workflow run to the model snapshot, platform and billing hold. PostgreSQL stores notes, suggestions and vector embeddings.
 
 ## Browser reader
 
@@ -55,7 +55,7 @@ Question -> scope selection -> optional multilingual query expansion
 | [apps/mobile/modules](../apps/mobile/modules)                         | Native authentication, documents, PDF and reading                                                                                             |
 | [reading](../reading)                                                 | Reading logic and data formats                                                                                                                |
 | [api-client](../api-client)                                           | Shared HTTP clients, [AI endpoint validation](../api-client/ai-endpoint.ts) and [event definitions](../api-client/telemetry.ts)               |
-| [fiction](../fiction)                                                 | Story saves, Pi tasks, prompts and memory                                                                                                     |
+| [fiction](../fiction)                                                 | Story saves, workflows, prompts and memory                                                                                                     |
 | [prisma](../prisma)                                                   | [Schema](../prisma/schema.prisma), migrations and [database connection](../prisma/database.ts). Prisma generates `prisma/generated/client.ts` |
 | [logger.ts](../logger.ts)                                             | Server logs                                                                                                                                   |
 | [public](../public)                                                   | Static files, story art and PDF.js assets. Next.js serves this directory through the `apps/web/public` link                                   |
@@ -93,7 +93,7 @@ Guest database `ai-read` and existing data are preserved. Signed-in identities u
 - `sync-recovery`: local snapshots retained before a conflicting progress update or remote book deletion.
 - The old `glossaries` store is left untouched for data preservation; it has no active UI, prompt or sync role.
 
-Local content and pending sync mutations commit in the same IndexedDB transaction. Shelf metadata and non-secret preferences remain in scoped localStorage and are reconciled on startup. Writes resolve after their transaction completes. Cross-tab signals carry no book content or credentials. Signed-in AI connections live in PostgreSQL, with API keys encrypted by AES-256-GCM using a server-only master key. Local mode without accounts keeps manually entered keys in memory until reload. Interface language stays device-local. The shelf’s hide action preserves reading assets.
+Local content and pending sync mutations commit in the same IndexedDB transaction. Shelf metadata and non-secret preferences remain in scoped localStorage and are reconciled on startup. Writes resolve after their transaction completes. Cross-tab signals carry no book content or credentials. The server manages model credentials. Interface language stays device-local. The shelf’s hide action preserves reading assets.
 
 The data page exports the existing versioned backup of parsed books, covers, notes and positions. Restore validates the complete input, preserves existing books/positions and merges missing note IDs. The recovery export uses the same format. Conversations, translation caches, original files and keys are not in that export, even though conversations and translations synchronize separately. Recovery storage retains its extra chat/translation data locally.
 
@@ -101,12 +101,11 @@ Guest profiles stay local; signed-in profile edits use the account API. Auth.js 
 
 ## Simplified ER and account sync
 
-The reading entities and account AI connection below reuse the existing authentication tables (`Account` and `Session` are omitted). Chapters and paragraphs remain inside `Book.content`; there is no glossary, translation-revision, device or change-log table. No Redis is required.
+The reading entities below reuse the authentication tables. The diagram omits `Account`, `Session` and background job tables. Chapters and paragraphs live in `Book.content`.
 
 ```mermaid
 erDiagram
     User ||--o{ Book : owns
-    User ||--o| AIConnection : configures
     Book ||--o| ReadingProgress : resumes
     Book ||--o{ Note : contains
     Book ||--o{ ChatTurn : discusses
@@ -115,14 +114,6 @@ erDiagram
         string id PK
         json preferences
         int preferencesVersion
-    }
-    AIConnection {
-        string userId PK,FK
-        string baseUrl
-        string model
-        string encryptedKey
-        string translationPrompt
-        datetime updatedAt
     }
     Book {
         string userId PK,FK
@@ -168,7 +159,7 @@ erDiagram
     }
 ```
 
-`AIConnection` is updated through the authenticated account API, separately from offline reading sync. Requests bind the browser's account scope to its server session. Keys are encrypted before storage and never returned by configuration APIs. Each AI request reads the current row, so provider/model/key changes require no deployment. The selected account connection is authoritative over stale browser values. See [credential storage](deployment.md#user-ai-connections).
+The authenticated account API updates `User.translationPrompt` separately from offline reading sync. [Platform AI settings](deployment.md#platform-ai) come from `AiModel` and the published billing configuration. Signed-in native sessions carry the platform that determines the model and applicable credit rules.
 
 `prisma/schema.prisma` is the exact field definition. Each reading record also has a mutation ID, update time and deletion marker. Composite keys and foreign keys include the owner, retaining compatible local book and paragraph IDs. A book’s parsed content is immutable while active; shelf status, pinning, grouping and hiding live in `shelfState`. All account data is stored in PostgreSQL, including parsed text and covers. The raw EPUB/TXT file is not uploaded.
 
@@ -190,11 +181,11 @@ Store `{ chapter, paragraph, offset, farthest }`, not device-specific page numbe
 
 Display position as original-text characters before the anchor divided by total original-text characters, independent of translated text and chapter lengths. Re-reading can decrease this percentage. Reaching the visible end can display 100%; it does not mark the book finished. Shelf completion is manual. `farthest` is only the maximum opened chapter used for AI context scope, not evidence that all preceding text was read.
 
-Apply the additive migration with `npm run db:migrate` after configuring PostgreSQL. Static compilation does not verify cross-device, offline or conflict behavior; those flows remain for user validation.
+Initialize a fresh PostgreSQL database using the [Prisma baseline](deployment.md#prisma-baseline). Static compilation does not verify cross-device, offline or conflict behavior; those flows remain for user validation.
 
 ### Note locations and import validation
 
-New notes optionally store an `anchor` containing UTF-16 start/end offsets and the original/translation source. Translated anchors also identify the translation cache entry. Rendering verifies that the stored quote still matches that exact location. These anchors persist in PostgreSQL and reading backups; older notes remain supported, but ambiguous repeated quotes without an anchor are not guessed. The additive `202610170003_note_anchor` migration adds the nullable field without rewriting old notes.
+New notes optionally store an `anchor` containing UTF-16 start/end offsets and the original/translation source. Translated anchors also identify the translation cache entry. Rendering verifies that the stored quote still matches that exact location. These anchors persist in PostgreSQL and reading backups; older notes remain supported, but ambiguous repeated quotes without an anchor are not guessed.
 
 Import, backup restore and cloud sync share the book text limit and reading-position validation. TXT and EPUB paragraphs split on Unicode code points, keeping supplementary characters intact; selection offsets still use UTF-16 to match DOM ranges and JavaScript string slicing.
 
@@ -212,9 +203,7 @@ Catalog keys and placeholders were checked statically. UI interaction, cross-tab
 
 ## Translation
 
-Translations are persistent book editions with immutable completed chapters. Opening a chapter queues it and the next chapter; users can prepare the entire book from book details or the reader's Translation panel. Requests contain consecutive passages with chapter context, fixed style instructions, and an accumulated glossary. Ordered segment validation and atomic chapter publication keep incomplete results out of the reading surface.
-
-Account jobs run in a leased PostgreSQL queue on the long-lived Node server, independently of browser connections. Local jobs use IndexedDB checkpoints and Web Locks and survive route changes. Completed chapter artifacts are downloaded once and reused locally. Changes to general AI settings do not replace an existing edition; explicit retranslation creates a separate version and preserves older note anchors. Complete legacy paragraph-cache chapters remain readable.
+A signed-in reader can request visible paragraphs immediately and queue the current and following chapters. PostgreSQL leases and checkpoints let the worker continue after disconnection. Only complete paragraphs become visible. The platform that queued each chapter determines the background model and billing policy.
 
 See [persistent book translations](chapter-translations.md) for lifecycle, deployment, storage, retry behavior, and limitations, and [editable translation prompts](translation-prompts.md) for configuration. No translation-quality or integration behavior has been verified through live model calls.
 
@@ -230,13 +219,9 @@ Recent conversation is included only in complete user/assistant pairs whose supp
 
 ## Provider proxy
 
-The server supports `ask`, `translate`, and `terms` actions; it constructs system instructions itself. Endpoint redirects are rejected. Only HTTPS is accepted for remote providers; HTTP is allowed for loopback providers. A server-configured secret is used only for the normalized server-configured endpoint, never an arbitrary browser-selected endpoint.
+The [server model adapter](../apps/web/src/lib/server/ai-provider.ts) uses Vercel AI SDK 7 with the platform's OpenAI-compatible endpoint or Google Vertex AI MaaS. Only trusted endpoints receive their matching credentials. The reading assistant streams SSE answers, extracts search terms with a separate request and honors client cancellation. Translation uses structured batches. Story workflows run independently of the reader connection.
 
-The default server binds to `127.0.0.1`. When accounts are configured, AI calls require a valid database session. Hosted APP_ORIGIN configurations fail closed if auth is incomplete. Public hosting still requires TLS, a managed PG deployment, quotas, provider destination policy and secret management.
-
-Requests have a 512 KB input limit, a source-content cap, a two-minute provider timeout, and a four-request concurrency ceiling. Streams are limited to 8 MB. Browser cancellation closes the HTTP response and aborts the upstream request. Full request/response bodies and secrets are not logged.
-
-Protocol reference: [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create).
+Provider operations share the server’s OpenTelemetry pipeline and record model, usage, duration and available cost data in `AiRequest`. See [observability](observability.md#ai-requests) for log contents and [deployment](deployment.md#platform-ai) for configuration.
 
 ## Next directions
 

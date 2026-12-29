@@ -411,8 +411,8 @@ export function Review({
     >
       <p className="admin-note">
         {t(
-          '确认后将对 iOS、Android 和 Web 生效。',
-          'The confirmed changes will apply to iOS, Android and Web.',
+          '确认后，下列变更将按各自的平台设置生效。',
+          'Once confirmed, changes take effect on the platforms selected below.',
         )}
       </p>
       <ChannelStatus config={config} payments={live.payments} review />
@@ -430,6 +430,23 @@ export function Review({
               : t(`将关闭 ${name} 计费。`, `${name} billing will be disabled.`)}
           </p>
         ))}
+      {platforms.map(([key, name]) => {
+        if (key === 'web' || live.config.mobileAI[key].free === config.mobileAI[key].free)
+          return null;
+        return (
+          <p className="admin-warning" key={key}>
+            {config.mobileAI[key].free
+              ? t(
+                  `${name} 已登录用户将免费使用 GCP DeepSeek，每次按 0 积分记账。`,
+                  `Signed-in ${name} users will use GCP DeepSeek at 0 credits per request.`,
+                )
+              : t(
+                  `${name} 将关闭免费 AI，恢复该平台的模型和计费规则。`,
+                  `Free AI will end on ${name}. The platform's model and billing rules will apply.`,
+                )}
+          </p>
+        );
+      })}
       <Diff
         from={live.config}
         to={config}

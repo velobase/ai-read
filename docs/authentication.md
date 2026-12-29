@@ -14,6 +14,8 @@
 
 `prisma/schema.prisma` 包含 `User`、`Account`、`Session`：用户 UUID 独立于邮箱；登录身份由 `(provider, providerAccountId)` 唯一确定，不按邮箱自动合并账户。Google 必须返回已验证邮箱。没有密码登录、密码哈希、隐含管理员或凭空生成的账号。
 
+**以下初始化命令仅用于空数据库。** Prisma 使用单一 `initial` 基线，禁止对旧版数据库直接执行 `migrate deploy`。本地启动时服务会自动初始化 Workflow，生产环境由迁移任务预建并授权，详见[部署说明](deployment.md#prisma-baseline)。
+
 本地开发使用 `compose.yaml` 的独立 PostgreSQL 17 容器，端口 `127.0.0.1:54341`，数据存在 Docker 命名卷。没有复用其他项目的数据库或创建付费 Cloud SQL。线上可替换 `DATABASE_URL`，需单独准备托管数据库、TLS 和备份。
 
 ```sh

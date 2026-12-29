@@ -1,6 +1,6 @@
 # Public bookstore and platform translation
 
-The public catalog is separate from users' private book libraries. `/admin` requires a web session whose User.isAdmin is true. Public browsing and book download do not require an account. Translation requires a signed-in account and uses the server's AI_BASE_URL, AI_MODEL and AI_API_KEY. No user-supplied provider or key is accepted by the hosted service; personal translation instructions remain editable.
+The public catalog is separate from users' private book libraries. `/admin` requires a web session whose User.isAdmin is true. Public browsing and book download do not require an account. Translation requires a signed-in account and follows [platform model and pricing rules](billing-payments.md#移动端-ai). No user-supplied provider or key is accepted by the hosted service; personal translation instructions remain editable.
 
 ```mermaid
 erDiagram
@@ -37,11 +37,11 @@ Run `NODE_OPTIONS=--conditions=react-server npx tsx scripts/publish-classics.ts`
 
 ## Mobile translation
 
-Downloaded books enter the existing local library. Web and native use the same authenticated `/api/translations` endpoint, edition records, chapter queue and server worker. Readers choose a chapter or the whole book once. A database lease and chunk checkpoints allow work to continue through screen changes, backgrounding and app closure. Pausing is an explicit server action; opening an app does not resume a paused or failed task.
+Downloaded books enter the existing local library. Web and native use the same authenticated `/api/translations` endpoint, edition records, chapter queue and server worker. The server handles requests for visible paragraphs and queues the current chapter and its successor. A database lease and checkpoints allow work to continue through screen changes, backgrounding and app closure.
 
-The source snapshot belongs to the translation edition and the signed-in user, independently of library synchronization. Starting translation submits only reading text and metadata, never images, PDF originals, notes or bookmarks. Existing editions and checkpoints are preserved by the migration. Deleting the account cascades through its source snapshots, editions and selections.
+The source snapshot belongs to the translation edition and the signed-in user, independently of library synchronization. Starting translation submits only reading text and metadata, never images, PDF originals, notes or bookmarks. Deleting the account cascades through its source snapshots, editions and selections.
 
-Native caches manifests by account and library, downloads complete validated chapters, and atomically stores immutable published paragraph versions. Source hashes prevent mismatched editions; account and library guards prevent late writes after switching. Completed downloads remain readable offline and old saved notes keep their exact translation keys. New editions replace the displayed one only after explicit selection. There is no foreground paragraph runner, batch cap, old mobile translation endpoint or billing.
+Native caches manifests by account and library, downloads complete validated chapters, and atomically stores immutable published paragraph versions. Source hashes prevent mismatched editions; account and library guards prevent late writes after switching. Completed downloads remain readable offline and old saved notes keep their exact translation keys.
 
 The iOS storefront requires the updated app binary. Existing native translation endpoints use the platform configuration as soon as the server deploys. Keys stay server-side. Complete exceptions, upstream error responses and request correlation remain in protected logs; privacy disclosures describe this processing.
 

@@ -128,9 +128,24 @@ export type Wall = {
   variants: Variant[];
 };
 export type PlatformBilling = Record<Platform, boolean>;
+export const mobileAIActions: readonly string[] = [
+  'reading.assistant',
+  'reading.explain',
+  'reading.terms',
+  'reading.translate',
+  'fiction.start',
+  'fiction.turn',
+];
 export type BillingConfig = {
   enabled: boolean;
   platforms: PlatformBilling;
+  mobileAI: Record<'ios' | 'android', { model: 'default' | 'gcp-deepseek'; free: boolean }>;
+  deepseek: {
+    model: string;
+    contextWindow: number;
+    maxTokens: number;
+    reasoningEffort: 'none' | 'low' | 'medium' | 'high';
+  };
   currency: string;
   firstPurchaseSeconds: number;
   firstPurchaseActions: string[];
@@ -207,7 +222,7 @@ export type BillingSnapshot = {
   wallet: Wallet;
   member: Member | null;
   offers: Offer[];
-  actions: BillingAction[];
+  actions: (BillingAction & { freeAI?: boolean })[];
   tasks: TaskView[];
   inviteCode: string;
   invited: boolean;
@@ -226,6 +241,7 @@ export type BillingHistory = {
 };
 export type AdminConfig = {
   config: BillingConfig;
+  vertexProject: string;
   version: number;
   history: BillingHistory[];
   payments: Record<Platform, boolean>;

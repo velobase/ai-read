@@ -130,7 +130,7 @@ Private screenshots outside source control: `real-book-verification/ios-account-
 
 ## Independent reading bookmarks (2026-10-23)
 
-The Web production build, shared package types, mobile TypeScript and iOS JavaScript export passed. The additive `202610230002_bookmarks` migration was applied to local PostgreSQL; IndexedDB upgrades by adding its version 5 store and native SQLite adds its table without resetting books. No Swift changes were required in this iteration, so the existing successfully built native host was reloaded through React Native's development menu. No automated tests or model calls were run.
+The Web production build, shared package types, mobile TypeScript and iOS JavaScript export passed. The local PostgreSQL bookmark table was created. IndexedDB upgrades by adding its version 5 store and native SQLite adds its table without resetting books. No Swift changes were required in this iteration, so the existing successfully built native host was reloaded through React Native's development menu. No automated tests or model calls were run.
 
 Focused manual CUA observations:
 

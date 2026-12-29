@@ -1,12 +1,13 @@
-import { defineTask, type ConversationId, type Tx } from '@earendil-works/pi-durable';
+import { database as db } from '@/prisma/database';
 import { logException } from '@/logger';
-import { InitiativeTask } from './director';
-import { noteByTurn, noteSchema, openWorld, readMemory, remember } from '../memory/world';
-import { runAgent } from '../pi/models';
+import { suggest } from './director';
+import { readMemory, noteSchema, storeNote } from '../memory/world';
+import { runAgent } from '../provider';
 import { narrativeLanguage, type FictionLanguage } from '../types';
-import { scheduleIndex } from '../memory/recall';
-import { storyFor } from '../stories';
-import { latestScene, pendingAction, recentScenes, sceneContext } from '../scene';
+import { indexScenes } from '../memory/recall';
+import { definitionFor, languageOf } from '../stories';
+import { scenes, sceneContext } from '../scene';
+import { loadSave } from '../saves';
 
 function memoryInstructions(language: FictionLanguage, isContinuation: boolean) {
   const intro = isContinuation
@@ -29,129 +30,43 @@ Classify pace by what actually changed in this turn. quiet = routine, idle or re
 ${profile}`;
 }
 
-const background = { ownership: { kind: 'conversation' }, background: true } as const;
-const done = { status: 'terminal', outcome: { status: 'completed', result: null } } as const;
-
-async function nextScene(tx: Tx, id: ConversationId) {
-  const memory = await readMemory(tx, id);
-  const recent = await recentScenes(tx, id, 4, memory.through + 1);
-  const scene = recent.at(-1)!;
-  if (scene.turn.number === memory.through) return;
-  const prior = recent.at(-2)?.turn;
-  if (prior?.number !== memory.through) throw new Error('剧情存档和记忆所在回合不一致。');
-  return {
-    memory,
-    scene,
-    shortcuts: recent.length === 4 && recent.every((entry) => entry.shortcut),
-    previous: prior,
-  };
-}
-
-type Checkpoint = { phase: 'record'; through: number; failures: number };
-const name = 'leafread.memoryTask';
-
-// 同一会话始终只有一个记事任务。按正式剧情顺序推进，每次只交付一回合。
-export const MemoryTask = defineTask<null, Checkpoint, null>({
-  name,
-  version: 1,
-  initial: () => ({ phase: 'record', through: -1, failures: 0 }),
-  phases: {
-    async record(task, runtime, context) {
-      const id = task.conversationId;
-      const checkpoint = task.state.checkpoint;
-      let work: Awaited<ReturnType<typeof nextScene>>;
-      try {
-        await runtime.commit(async (tx) => {
-          work = await nextScene(tx, id);
-          if (!work) return done;
-        }, context);
-        if (!work) return;
-        const { memory, scene, previous, shortcuts } = work;
-        const { turn, origin } = scene;
-        const { definition, language, isContinuation } = await storyFor(
-          runtime,
-          BigInt(id),
-          context,
-        );
-
-        // Pi asOf 可能早于后台记事完成。只复用可见条目在原会话的对应增量。
-        const cached =
-          origin !== id && (await runtime.snapshot(noteByTurn, origin, turn.id, context));
-        const note =
-          (cached && cached.note) ||
-          (await runAgent(
-            'memory',
-            memoryInstructions(language, isContinuation),
-            {
-              characters: definition.characters,
-              memory,
-              previous: sceneContext(previous, isContinuation),
-              turn: {
-                ...sceneContext(turn, isContinuation),
-                ending: turn.ending,
-              },
-            },
-            noteSchema,
-            runtime.signal,
-            turn.id,
-          ));
-        await runtime.commit(async (tx) => {
-          const head = await latestScene(tx, id);
-          const caughtUp = head.turn.id === turn.id;
-          const action = await pendingAction(tx, id);
-          const reason = await remember(tx, id, turn.number, note, shortcuts);
-          (await tx.doc(noteByTurn, id, turn.id, null)).note = note;
-          await scheduleIndex(tx, id, scene);
-
-          // 回放继承的历史不触发事件。正在续写、已结局或还有积压时也不打扰。
-          if (reason && caughtUp && id === origin && !turn.ending && action?.headId !== turn.id) {
-            const state = await openWorld(tx, id);
-            state.quiet = 0;
-            state.lastInitiative = turn.number;
-            await tx.createTask(InitiativeTask, { headId: turn.id, reason } as const, background);
-          }
-          return caughtUp
-            ? done
-            : {
-                status: 'running',
-                checkpoint: { phase: 'record', through: turn.number, failures: 0 },
-              };
-        }, context);
-      } catch (error) {
-        logException('fiction.memory', error, {
-          requestId: work?.scene.turn.id,
-          taskId: task.id,
-          conversationId: id,
-        });
-        if (runtime.signal.aborted) throw error;
-        // 暂时故障交给 Pi 定时唤醒。持续失败保留进度，后续读档或续写从缺口重接。
-        if (checkpoint.failures < 2) {
-          await runtime.sleepUntil(
-            runtime.now() + 5000 * 2 ** checkpoint.failures,
-            { ...checkpoint, failures: checkpoint.failures + 1 },
-            context,
-          );
-          return;
-        }
-        const message = error instanceof Error ? error.message : String(error);
-        await runtime.commit(
-          () => ({ status: 'terminal', outcome: { status: 'failed', error: { message } } }),
-          context,
-        );
-      }
-    },
-  },
-  async abort(_task, runtime, context) {
-    await runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), context);
-  },
-});
-
-// 新剧情和任务的创建同事务。Pi 表读取必须早于 appendEntry/createTask。
-export async function scheduleMemory(tx: Tx, id: ConversationId, head: number) {
-  if ((await openWorld(tx, id)).through >= head) return;
-  const [worker] = (await tx.scanTasks({ conversationId: id, kind: name, order: 'descending' }, 1))
-    .items;
-  if (!worker || worker.state.status === 'terminal') {
-    await tx.createTask(MemoryTask, null, { ...background, conversationId: id });
+// 每个存档串行补记。每轮独立提交，宕机重试从第一个缺口继续，模型调用期间不占用数据库事务。
+export async function recordMemory(saveId: string, actionId: string) {
+  const save = await loadSave(saveId);
+  const episodes = await scenes(db, saveId);
+  const { notes, memory, append } = await readMemory(episodes);
+  const { characters } = definitionFor(save);
+  const isContinuation = save.source !== null;
+  const instructions = memoryInstructions(languageOf.parse(save.revision.language), isContinuation);
+  for (const scene of episodes.slice(memory.through + 1)) {
+    const { turn } = scene;
+    let note = notes.get(turn.id);
+    if (!note) {
+      const previous = episodes[turn.number - 1].turn;
+      const result = await runAgent(
+        'memory',
+        instructions,
+        {
+          characters,
+          memory,
+          previous: sceneContext(previous, isContinuation),
+          turn: { ...sceneContext(turn, isContinuation), ending: turn.ending },
+        },
+        noteSchema,
+        saveId,
+        actionId,
+      );
+      note = await storeNote(saveId, turn.id, result);
+    }
+    append(scene, note);
   }
+
+  // 向量服务故障时仍可使用叙事记忆，下次推进会补齐缺失的索引。
+  const [index, initiative] = await Promise.allSettled([
+    indexScenes(saveId, episodes, notes, isContinuation, actionId),
+    suggest(save, episodes, memory, notes, actionId),
+  ]);
+  if (index.status === 'rejected')
+    logException('fiction.indexScene', index.reason, { saveId, actionId });
+  if (initiative.status === 'rejected') throw initiative.reason;
 }
