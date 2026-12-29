@@ -1,3 +1,4 @@
+import { appName } from '../i18n';
 import * as Crypto from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -178,7 +179,7 @@ export async function shareNotesExport(
   lease.assertCurrent();
   const directory = new Directory(Paths.cache, 'bypage-exports', lease.handle.attachmentScope);
   directory.create({ intermediates: true, idempotent: true });
-  const file = new File(directory, `LeafRead-notes-${Crypto.randomUUID()}.md`);
+  const file = new File(directory, `${appName('en')}-notes-${Crypto.randomUUID()}.md`);
   try {
     file.create();
     await file.write(markdown);
@@ -186,7 +187,7 @@ export async function shareNotesExport(
     await Sharing.shareAsync(file.uri, {
       mimeType: 'text/markdown',
       UTI: 'net.daringfireball.markdown',
-      dialogTitle: 'LeafRead',
+      dialogTitle: appName('en'),
     });
   } finally {
     try {

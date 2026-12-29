@@ -1,3 +1,4 @@
+import { appName } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
@@ -187,7 +188,7 @@ export function LibrarySyncPanel() {
     directory.create({ intermediates: true, idempotent: true });
     const file = new File(
       directory,
-      `LeafRead-${portable ? 'reading-pack' : 'recovery'}-${Crypto.randomUUID()}.json`,
+      `${appName('en')}-${portable ? 'reading-pack' : 'recovery'}-${Crypto.randomUUID()}.json`,
     );
     try {
       file.create();
@@ -196,7 +197,7 @@ export function LibrarySyncPanel() {
       await Sharing.shareAsync(file.uri, {
         mimeType: 'application/json',
         UTI: 'public.json',
-        dialogTitle: 'LeafRead',
+        dialogTitle: appName('en'),
       });
     } finally {
       try {

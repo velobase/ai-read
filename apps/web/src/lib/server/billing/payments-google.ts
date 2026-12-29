@@ -129,6 +129,7 @@ const encode = encodeURIComponent;
 const packageName = () => process.env.GOOGLE_PLAY_PACKAGE_NAME!.trim();
 let auth: JWT | undefined;
 async function publisher(path: string, method = 'GET'): Promise<unknown> {
+  requireProvider('android');
   if (!auth) {
     const keys = z
       .object({ client_email: z.email(), private_key: id })

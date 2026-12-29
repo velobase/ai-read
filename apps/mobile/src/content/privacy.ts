@@ -1,3 +1,4 @@
+import { appName } from '../i18n';
 export const supportUrl = 'https://leafread.ai/bypage/support.html';
 export const privacyUpdated = '2026-12-30';
 
@@ -5,11 +6,11 @@ export const privacyContent = {
   'zh-CN': [
     [
       '适用范围',
-      '本政策适用于 UTOPIX, LLC 发布的叶子阅读 iOS 和 Android 应用。基础阅读无需账号。App 使用 leafread.ai 官方服务提供账号、在线 AI 与可选书库同步，不支持自定义服务器。仅登录不会上传本机书籍或笔记；登录后打开需要翻译的书籍会按下述流程上传正文。诊断不会自动上传。',
+      '本政策适用于 UTOPIX, LLC 发布的叶子阅读 iOS 应用和 LIF Android 应用。基础阅读无需账号。App 使用 leafread.ai 官方服务提供账号、在线 AI 与可选书库同步，不支持自定义服务器。仅登录不会上传本机书籍或笔记；登录后打开需要翻译的书籍会按下述流程上传正文。诊断不会自动上传。',
     ],
     [
       '本机阅读数据',
-      '你通过系统文件选择器或“在 叶子阅读 中打开”选择的 EPUB、PDF、TXT 和阅读包在设备上解析。正文、插图、阅读进度、书签、笔记、保存的译文与对话存储在应用的本机数据库中。PDF 原页副本保存在应用私有目录，并排除在设备备份之外。其他本机数据可能随你的 iOS 设备备份设置备份。Android 版关闭了应用自动备份。PDF 文字识别在设备上完成；朗读使用系统语音能力。',
+      `你通过系统文件选择器或“在 ${appName('zh-CN')} 中打开”选择的 EPUB、PDF、TXT 和阅读包在设备上解析。正文、插图、阅读进度、书签、笔记、保存的译文与对话存储在应用的本机数据库中。PDF 原页副本保存在应用私有目录，并排除在设备备份之外。其他本机数据可能随你的 iOS 设备备份设置备份。Android 版关闭了应用自动备份。PDF 文字识别在设备上完成；朗读使用系统语音能力。`,
     ],
     [
       '官方账号与在线服务',
@@ -37,17 +38,17 @@ export const privacyContent = {
     ],
     [
       '隐私承诺与联系',
-      '叶子阅读不包含广告，不进行跨应用跟踪，不出售阅读数据。内测版使用 PostHog 记录应用内页面访问、操作事件和会话回放，发送到 leaf.leafread.ai。回放可能包含屏幕上显示的书籍、笔记和输入内容，遮挡和采样由内测项目设置控制。正式版不启用此功能。我们不要求通讯录、定位、相册或麦克风权限来阅读。政策更新会在此页面显示日期。隐私问题与删除请求请联系 leafread-support@googlegroups.com。',
+      `${appName('zh-CN')}不包含广告，不进行跨应用跟踪，不出售阅读数据。内测版使用 PostHog 记录应用内页面访问、操作事件和会话回放，发送到 leaf.leafread.ai。回放可能包含屏幕上显示的书籍、笔记和输入内容，遮挡和采样由内测项目设置控制。正式版不启用此功能。我们不要求通讯录、定位、相册或麦克风权限来阅读。政策更新会在此页面显示日期。隐私问题与删除请求请联系 leafread-support@googlegroups.com。`,
     ],
   ],
   en: [
     [
       'Scope',
-      'This policy covers the LeafRead iOS and Android apps published by UTOPIX, LLC. Basic reading requires no account. The app uses the official leafread.ai service for accounts, online AI and optional library sync. Custom servers are not supported. Signing in alone does not upload device books or notes. Opening a book that needs translation after sign-in uploads its text as described below. Diagnostics are not uploaded automatically.',
+      'This policy covers LeafRead for iOS and LIF for Android published by UTOPIX, LLC. Basic reading requires no account. The app uses the official leafread.ai service for accounts, online AI and optional library sync. Custom servers are not supported. Signing in alone does not upload device books or notes. Opening a book that needs translation after sign-in uploads its text as described below. Diagnostics are not uploaded automatically.',
     ],
     [
       'Reading data on your device',
-      'EPUB, PDF, TXT and reading packs you select through the system document picker or Open in LeafRead are parsed on your device. Text, illustrations, positions, bookmarks, notes, saved translations and conversations are stored in the app’s local database. Retained original PDFs are stored in the private app directory and excluded from device backups. Other local data may be backed up according to your iOS settings. Android app backup is disabled. PDF text recognition runs on-device; read aloud uses system speech capabilities.',
+      `EPUB, PDF, TXT and reading packs you select through the system document picker or Open in ${appName('en')} are parsed on your device. Text, illustrations, positions, bookmarks, notes, saved translations and conversations are stored in the app’s local database. Retained original PDFs are stored in the private app directory and excluded from device backups. Other local data may be backed up according to your iOS settings. Android app backup is disabled. PDF text recognition runs on-device; read aloud uses system speech capabilities.`,
     ],
     [
       'Official account and online services',
@@ -75,7 +76,7 @@ export const privacyContent = {
     ],
     [
       'Privacy choices and contact',
-      'LeafRead has no ads or cross-app tracking and does not sell reading data. Internal preview builds use PostHog for screen views, interaction events and session replay through leaf.leafread.ai. Replays may include visible books, notes and input. The preview project controls masking and sampling. Public builds disable this feature. Reading does not require Contacts, Location, Photos or Microphone permission. Policy updates are dated on this page. For privacy questions and deletion requests, contact leafread-support@googlegroups.com.',
+      `${appName('en')} has no ads or cross-app tracking and does not sell reading data. Internal preview builds use PostHog for screen views, interaction events and session replay through leaf.leafread.ai. Replays may include visible books, notes and input. The preview project controls masking and sampling. Public builds disable this feature. Reading does not require Contacts, Location, Photos or Microphone permission. Policy updates are dated on this page. For privacy questions and deletion requests, contact leafread-support@googlegroups.com.`,
     ],
   ],
 } as const;

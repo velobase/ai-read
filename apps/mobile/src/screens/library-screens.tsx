@@ -1028,7 +1028,7 @@ export function SettingsContent({
       });
   };
   const readingTitle = zh ? '外观与阅读' : 'Appearance & reading';
-  const aboutTitle = zh ? '关于叶子阅读' : 'About LeafRead';
+  const aboutTitle = zh ? `关于${t('about')}` : `About ${t('about')}`;
   const cardStyle = {
     backgroundColor: colors.surface,
     borderRadius: 16,

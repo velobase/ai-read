@@ -1,3 +1,4 @@
+import { appName } from '../i18n';
 import * as DocumentPicker from 'expo-document-picker';
 import { Platform } from 'react-native';
 import { File, Paths } from 'expo-file-system';
@@ -192,7 +193,7 @@ async function shareJSON(value: unknown, name: string, lease?: LibraryLease) {
     await Sharing.shareAsync(file.uri, {
       mimeType: 'application/json',
       UTI: 'public.json',
-      dialogTitle: 'LeafRead',
+      dialogTitle: appName('en'),
     });
     lease?.assertCurrent();
   } finally {
@@ -204,6 +205,7 @@ export const shareLibrary = (lease: LibraryLease, bookId?: string) =>
     lease.assertCurrent();
     const pack = await exportLibrary(lease.handle, bookId);
     lease.assertCurrent();
-    await shareJSON(pack, 'LeafRead-reading-pack', lease);
+    await shareJSON(pack, `${appName('en')}-reading-pack`, lease);
   });
-export const shareDiagnostics = () => shareJSON(diagnosticSnapshot(), 'LeafRead-diagnostics');
+export const shareDiagnostics = () =>
+  shareJSON(diagnosticSnapshot(), `${appName('en')}-diagnostics`);

@@ -1,3 +1,4 @@
+import { appName } from '../i18n';
 import {
   createContext,
   useContext,
@@ -490,8 +491,8 @@ function WalletContent({ controller: c }: { controller: BillingController }) {
                             void Share.share({
                               message:
                                 say(
-                                  '来叶子阅读和我一起读书，邀请码 ',
-                                  'Read with me on LeafRead. Invite code ',
+                                  `来${appName('zh-CN')}和我一起读书，邀请码 `,
+                                  `Read with me on ${appName('en')}. Invite code `,
                                 ) +
                                 d.inviteCode +
                                 ' · ' +

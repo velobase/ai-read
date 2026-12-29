@@ -1,3 +1,4 @@
+import { appName } from '../i18n';
 import * as Crypto from 'expo-crypto';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -65,12 +66,12 @@ export async function shareAssistantAnswer(
         ]
       : []),
     zh
-      ? '由叶子阅读导出。AI 可能出错，请核对原文。'
-      : 'Exported from LeafRead. AI can make mistakes; check the source text.',
+      ? `由${appName('zh-CN')}导出。AI 可能出错，请核对原文。`
+      : `Exported from ${appName('en')}. AI can make mistakes; check the source text.`,
   ].join('\n\n');
   // Reject rather than truncate an answer or silently omit sources.
   if (new TextEncoder().encode(body).byteLength > 1024 * 1024) throw new Error('export_too_large');
-  const file = new File(Paths.cache, `LeafRead-answer-${Crypto.randomUUID()}.md`);
+  const file = new File(Paths.cache, `${appName('en')}-answer-${Crypto.randomUUID()}.md`);
   try {
     file.create();
     await file.write(body);

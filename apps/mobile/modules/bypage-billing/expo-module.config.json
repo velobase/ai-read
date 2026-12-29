@@ -1,5 +1,5 @@
 {
   "platforms": ["apple", "android"],
   "apple": { "modules": ["ByPageBillingModule"] },
-  "android": { "modules": ["com.velobase.bypage.billing.ByPageBillingModule"] }
+  "android": { "modules": ["ai.leafread.app.billing.ByPageBillingModule"] }
 }

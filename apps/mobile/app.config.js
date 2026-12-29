@@ -1,8 +1,9 @@
 // Native builds receive only these public, explicitly selected values.
-const { projectId, owner, slug } = require('../../expo-project.json');
+const { projectId, owner, slug, androidPackage } = require('../../expo-project.json');
 const environment = process.env.BYPAGE_MOBILE_ENV || 'development';
 if (!['development', 'production'].includes(environment))
   throw new Error('Invalid BYPAGE_MOBILE_ENV');
+const { androidName } = require('./brand.json');
 const officialOrigin = 'https://leafread.ai';
 const bookTypes = ['application/pdf', 'application/epub+zip', 'text/plain', 'application/json'];
 // Only local development builds can use a loopback backend. There is no
@@ -55,11 +56,11 @@ module.exports = {
     fallbackToCacheTimeout: 0,
   },
   locales: {
-    en: { ios: { CFBundleDisplayName: 'LeafRead' }, android: { app_name: 'LeafRead' } },
-    'zh-Hans': { ios: { CFBundleDisplayName: '叶子阅读' }, android: { app_name: '叶子阅读' } },
-    'zh-Hant': { ios: { CFBundleDisplayName: '葉子閱讀' }, android: { app_name: '葉子閱讀' } },
+    en: { ios: { CFBundleDisplayName: 'LeafRead' }, android: { app_name: androidName } },
+    'zh-Hans': { ios: { CFBundleDisplayName: '叶子阅读' }, android: { app_name: androidName } },
+    'zh-Hant': { ios: { CFBundleDisplayName: '葉子閱讀' }, android: { app_name: androidName } },
   },
-  scheme: ['bypage', 'com.velobase.bypage'],
+  scheme: 'bypage',
   orientation: 'default',
   userInterfaceStyle: 'automatic',
   ios: {
@@ -134,8 +135,10 @@ module.exports = {
     },
   },
   android: {
-    package: 'com.velobase.bypage',
-    versionCode: 6,
+    package: androidPackage,
+    scheme: androidPackage,
+    icon: './assets/lif.png',
+    versionCode: 8,
     ...(googleServicesFile ? { googleServicesFile } : {}),
     allowBackup: false,
     blockedPermissions: [
@@ -158,12 +161,13 @@ module.exports = {
   },
   plugins: [
     './plugins/with-google-signin',
+    ['./plugins/with-android-brand', { name: androidName }],
     [
       'expo-notifications',
       {
         mode: environment,
         icon: './assets/notification.png',
-        color: '#245E46',
+        color: '#6148F8',
         defaultChannel: 'account',
       },
     ],

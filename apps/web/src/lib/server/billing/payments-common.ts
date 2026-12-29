@@ -4,6 +4,7 @@ import { database } from '@/prisma/database';
 import { randomUUID } from 'node:crypto';
 import type { BillingConfig, Platform, PurchaseEvent } from '@/api-client/billing';
 import { logException } from '@/logger';
+import project from '../../../../../../expo-project.json';
 import { BillingError } from './config';
 import { applyPurchase, type Tx } from './ledger';
 
@@ -22,7 +23,7 @@ export function paymentStatus() {
       process.env.APPLE_STORE_PRIVATE_KEY?.trim()
     ),
     android: !!(
-      process.env.GOOGLE_PLAY_PACKAGE_NAME?.trim() &&
+      process.env.GOOGLE_PLAY_PACKAGE_NAME?.trim() === project.androidPackage &&
       process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON?.trim() &&
       process.env.GOOGLE_PLAY_TOKEN_KEY?.trim() &&
       process.env.GOOGLE_PLAY_RTDN_AUDIENCE?.trim() &&

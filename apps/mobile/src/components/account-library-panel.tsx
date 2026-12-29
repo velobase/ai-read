@@ -1,3 +1,4 @@
+import { appName } from '../i18n';
 import { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { useApp } from '../context';
@@ -121,7 +122,9 @@ export function AccountLibraryPanel() {
         ))}
       {!libraryAccountAvailable() && !granted && (
         <Text style={{ color: colors.muted, lineHeight: 22 }}>
-          {zh ? '请更新叶子阅读后开启同步。' : 'Update LeafRead to enable library sync.'}
+          {zh
+            ? `请更新${appName('zh-CN')}后开启同步。`
+            : `Update ${appName('en')} to enable library sync.`}
         </Text>
       )}
       {!!error && (

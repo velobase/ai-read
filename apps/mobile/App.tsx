@@ -44,7 +44,7 @@ import {
   palettes,
   type Preferences,
 } from './src/context';
-import { translate, type TextKey } from './src/i18n';
+import { appName, translate, type TextKey } from './src/i18n';
 import {
   listBooks,
   addBook,
@@ -139,7 +139,7 @@ class RecoveryBoundary extends Component<{ children: ReactNode }, { failed: bool
           gap: 20,
         }}
       >
-        <Text style={{ fontSize: 24, color: '#245E46' }}>叶子阅读</Text>
+        <Text style={{ fontSize: 24, color: '#245E46' }}>{appName('zh-CN')}</Text>
         <Text style={{ color: '#242B2B', textAlign: 'center', lineHeight: 24 }}>
           Unable to display this page. Your saved library is still on this device.{'\n'}
           页面暂时无法显示，本机书架仍保留。

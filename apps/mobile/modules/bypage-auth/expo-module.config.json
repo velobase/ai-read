@@ -5,6 +5,6 @@
     "appDelegateSubscribers": ["ByPageAuthAppDelegateSubscriber"]
   },
   "android": {
-    "modules": ["com.velobase.bypage.auth.ByPageAuthModule"]
+    "modules": ["ai.leafread.app.auth.ByPageAuthModule"]
   }
 }

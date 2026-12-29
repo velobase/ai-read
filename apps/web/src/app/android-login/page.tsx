@@ -6,7 +6,9 @@ import { useSearchParams } from 'next/navigation';
 import { useIdentity } from '@/components/auth/identity-provider';
 import { useI18n } from '@/lib/i18n/provider';
 import { Button } from '@/components/ui/button';
+import project from '../../../../../expo-project.json';
 
+const { androidPackage } = project;
 const opaque = /^[A-Za-z0-9_-]{43}$/;
 
 export default function AndroidLogin() {
@@ -77,7 +79,7 @@ export default function AndroidLogin() {
         return;
       }
       // The URI is fixed to our app. A browser may require another tap after the POST.
-      const uri = `intent://signin/complete?state=${state}&code=${result.code}#Intent;scheme=com.velobase.bypage.auth;package=com.velobase.bypage;end`;
+      const uri = `intent://signin/complete?state=${state}&code=${result.code}#Intent;scheme=${androidPackage}.auth;package=${androidPackage};end`;
       setIntent(uri);
       window.location.assign(uri);
     } catch (cause) {
@@ -92,21 +94,21 @@ export default function AndroidLogin() {
     <main className="login-page">
       <section className="login-card">
         <h1 className="mb-6 text-2xl font-semibold tracking-tight">
-          {zh ? '登录叶子阅读安卓版' : 'Sign in to LeafRead for Android'}
+          {zh ? '登录 LIF 安卓版' : 'Sign in to LIF for Android'}
         </h1>
         {!valid ? (
           <p role="alert">{failure}</p>
         ) : intent ? (
           <Button asChild className="h-12 w-full rounded-full">
-            <a href={intent}>{zh ? '返回叶子阅读' : 'Return to LeafRead'}</a>
+            <a href={intent}>{zh ? '返回 LIF' : 'Return to LIF'}</a>
           </Button>
         ) : user ? (
           <>
             <p className="mb-3 break-all font-medium">{user.email}</p>
             <p className="mb-6 text-sm leading-6 text-muted-foreground">
               {zh
-                ? '允许本机的叶子阅读使用此账号和在线翻译。书库同步需要单独开启。仅在你刚从应用发起登录时继续。'
-                : 'Allow LeafRead on this device to use your account and online translation. Library sync needs separate approval. Continue only if you started this sign-in from the app.'}
+                ? '允许本机的 LIF 使用此账号和在线翻译。书库同步需要单独开启。仅在你刚从应用发起登录时继续。'
+                : 'Allow LIF on this device to use your account and online translation. Library sync needs separate approval. Continue only if you started this sign-in from the app.'}
             </p>
             <Button
               className="h-12 w-full rounded-full"

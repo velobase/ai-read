@@ -3,11 +3,11 @@ plugins {
   id 'expo-module-gradle-plugin'
 }
 
-group = 'com.velobase.bypage'
+group = 'ai.leafread.app'
 version = '1.0.0'
 
 android {
-  namespace 'com.velobase.bypage.auth'
+  namespace 'ai.leafread.app.auth'
 }
 
 dependencies {

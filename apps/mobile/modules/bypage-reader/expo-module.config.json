@@ -1,5 +1,5 @@
 {
   "platforms": ["apple", "android"],
   "apple": { "modules": ["ByPageReaderModule"] },
-  "android": { "modules": ["com.velobase.bypage.reader.ByPageReaderModule"] }
+  "android": { "modules": ["ai.leafread.app.reader.ByPageReaderModule"] }
 }

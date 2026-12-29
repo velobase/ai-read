@@ -39,7 +39,7 @@
 ## Google Play Billing
 
 1. 在 Play Console 开通支付，发布与安装包签名和包名对应的测试轨道或正式版本。配置一次性商品、订阅基础方案与地区价格。后台 Android 映射填写纯商品 ID，订阅的基础方案 ID 单独填写。一次购买只支持一个商品、一件，订阅不支持附加项。
-2. 在 Google Cloud 启用 Google Play Developer API，并在 Play Console 授予专用服务账号对应应用的订单与财务读取、订单和订阅管理权限。设置 `GOOGLE_PLAY_PACKAGE_NAME` 和完整的单行服务账号 JSON `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`。`GOOGLE_PLAY_TOKEN_KEY` 是独立随机的 32 字节密钥，使用 Base64 编码，供服务端保存后续验单必需的 purchase token。跨实例保持一致，轮换前须先迁移已加密令牌。
+2. 在 Google Cloud 启用 Google Play Developer API，并在 Play Console 授予专用服务账号对应应用的订单与财务读取、订单和订阅管理权限。Web 和 worker 都设置 `GOOGLE_PLAY_PACKAGE_NAME=ai.leafread.app`，与 `expo-project.json` 中的 `androidPackage` 一致。配置完整的单行服务账号 JSON `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`。`GOOGLE_PLAY_TOKEN_KEY` 是独立随机的 32 字节密钥，使用 Base64 编码，供服务端保存后续验单必需的 purchase token。跨实例保持一致，轮换前须先迁移已加密令牌。
 3. 创建 Pub/Sub 主题，给 Play 通知发布账号授予主题发布权限。在 Play Console 打开实时开发者通知，订阅一次性商品、订阅和作废交易。建立启用 OIDC 身份验证的 **推送** 订阅，使用有封装的 JSON 消息，地址为 `/api/billing/webhooks/google`。给 Pub/Sub 服务代理签发身份令牌的权限。
 4. `GOOGLE_PLAY_RTDN_AUDIENCE` 填与推送配置完全一致的 audience，建议使用完整 HTTPS 回调 URL。`GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT` 填推送身份的服务账号邮箱。`GOOGLE_PLAY_RTDN_SUBSCRIPTION` 使用完整的 `projects/项目ID/subscriptions/订阅ID`。代理保留 `Authorization` 请求头。
 

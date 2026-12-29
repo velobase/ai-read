@@ -1,14 +1,14 @@
-# LeafRead for iOS and Android
+# LeafRead for iOS and LIF for Android
 
 Native EPUB, PDF and TXT reading with device-local storage, original PDF page comparison, notes, bookmarks, page transitions and optional account services at `https://leafread.ai`.
 
 From `apps/mobile`, run `npm ci`, then `npm run ios` for a local development build. The app imports [reading](../../reading) and [api-client](../../api-client) directly from the repository root. `npm run typecheck` performs static validation. Do not run automated tests unless the user explicitly requests them.
 
-Production builds use the EAS `production` profile. EAS manages the increasing iOS build number remotely. Keep `com.velobase.bypage` and the existing EAS project identity unchanged when updating the visible LeafRead / 叶子阅读 brand. Credentials are managed outside the repository. See [Mobile updates](../../docs/mobile-updates.md) for preview builds, promotion, and rollback.
+Production builds use the EAS `production` profile. EAS manages the increasing iOS build number remotely. iOS retains the bundle identifier `com.velobase.bypage`. LIF on Android uses `ai.leafread.app` from [expo-project.json](../../expo-project.json) for the application ID, browser sign-in return and Google Play verification. Both platforms keep the existing EAS project identity. Credentials are managed outside the repository. See [Mobile updates](../../docs/mobile-updates.md) for preview builds, promotion, and rollback.
 
 ## Android internal builds
 
-Set `BYPAGE_GOOGLE_SERVICES_JSON` to the path of the Firebase Android client file for `com.velobase.bypage`. Use the same file for prebuild and Android OTA fingerprint resolution. Keep the file outside the repository. Never package a service account.
+Set `BYPAGE_GOOGLE_SERVICES_JSON` to the path of the Firebase Android client file for `ai.leafread.app`. Use the same file for prebuild and Android OTA fingerprint resolution. Keep the file outside the repository. Never package a service account.
 
 Use JDK 21 and the Android SDK. From this directory, supply the public PostHog project token in `BYPAGE_ANDROID_POSTHOG_KEY` from the build environment. Never use a personal API token. Use the same preview environment for both the binary and its OTA updates.
 
@@ -19,7 +19,7 @@ npm run prebuild:android -- --clean
 (cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a)
 ```
 
-The generated project is disposable. To replace an installed internal build, supply its signing keystore through Gradle signing properties and use `adb -s DEVICE install -r android/app/build/outputs/apk/release/app-release.apk`. Never uninstall to resolve a signing mismatch. Keep the preview flag and project token out of public builds.
+Changing the Android application ID installs a separate app with its own storage. Keep earlier installations and their local books and guest data intact. To update an internal build of the same application ID, supply its signing keystore through Gradle signing properties and use `adb -s DEVICE install -r android/app/build/outputs/apk/release/app-release.apk`. Never uninstall to resolve a signing mismatch. Keep the preview flag and project token out of public builds.
 
 ## Notifications
 

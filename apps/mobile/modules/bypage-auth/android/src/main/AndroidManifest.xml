@@ -11,7 +11,7 @@
   </queries>
   <application>
     <activity
-      android:name="com.velobase.bypage.auth.AuthReturnActivity"
+      android:name="ai.leafread.app.auth.AuthReturnActivity"
       android:theme="@android:style/Theme.Translucent.NoTitleBar"
       android:exported="true"
       android:excludeFromRecents="true"
@@ -21,7 +21,7 @@
         <category android:name="android.intent.category.DEFAULT" />
         <category android:name="android.intent.category.BROWSABLE" />
         <data
-          android:scheme="com.velobase.bypage.auth"
+          android:scheme="${applicationId}.auth"
           android:host="signin"
           android:path="/complete" />
       </intent-filter>

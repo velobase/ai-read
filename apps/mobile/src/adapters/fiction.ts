@@ -1,3 +1,4 @@
+import { appName } from '../i18n';
 import { createFictionClient, saveRequests, type FictionClient } from '@/api-client';
 import { fetch as nativeFetch } from 'expo/fetch';
 import { randomUUID } from 'expo-crypto';
@@ -45,5 +46,7 @@ export async function withFictionClient<T>(
 
 export function fictionError(error: unknown, zh: boolean): string {
   if (error instanceof Error && 'code' in error && error.message) return error.message;
-  return zh ? '没能连接到叶子阅读，请稍后重试。' : 'Could not reach LeafRead. Please try again.';
+  return zh
+    ? `没能连接到${appName('zh-CN')}，请稍后重试。`
+    : `Could not reach ${appName('en')}. Please try again.`;
 }

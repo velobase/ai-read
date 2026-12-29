@@ -1,5 +1,9 @@
 import { Platform } from 'react-native';
+import { androidName } from '../brand.json';
 import { version } from '../package.json';
+
+export const appName = (locale: Locale) =>
+  Platform.OS === 'android' ? androidName : locale === 'zh-CN' ? '叶子阅读' : 'LeafRead';
 
 const appVersion = `${Platform.OS === 'android' ? 'Android' : 'iOS'} ${version}`;
 
@@ -48,8 +52,7 @@ const zh = {
   readerPositionCaptureError: '暂时无法保存当前位置，请稍后再跳转。',
   inboxTitle: '待导入文件',
   inboxCount: '{n} 个文件等待导入 · 查看',
-  inboxHint:
-    '从“文件”或其他应用用 叶子阅读 打开的文件会保留在这里。预览并确认后才会加入书架；取消预览可稍后继续。移除只清理本机待导入副本。',
+  inboxHint: `从“文件”或其他应用用 ${appName('zh-CN')} 打开的文件会保留在这里。预览并确认后才会加入书架；取消预览可稍后继续。移除只清理本机待导入副本。`,
   inboxPreview: '预览导入',
   inboxRemove: '移除',
   inboxEmpty: '没有待导入文件。',
@@ -79,7 +82,7 @@ const zh = {
   bookmarkTemporaryMode: '正在临时查看这段文字的版本，切换阅读模式或语言可恢复你的设置。',
   account: '账号与同步',
   notifications: '消息中心',
-  accountConnect: '登录 叶子阅读',
+  accountConnect: `登录 ${appName('zh-CN')}`,
   accountPurpose: '跨设备继续阅读，让书籍与笔记随你同行。',
   accountVerified: '已使用 Google 登录',
   accountCached: '登录信息已保存在本机',
@@ -114,7 +117,7 @@ const zh = {
   accountLoginError: '登录未完成，请检查网络后重试。',
   accountLinkRequired: '这个邮箱已使用另一种方式注册。请使用原来的 Apple 或 Google 登录方式。',
   accountStorageError: '无法访问本机安全凭证，请重试。',
-  accountBuildRequired: '请更新叶子阅读后使用账号登录。',
+  accountBuildRequired: `请更新${appName('zh-CN')}后使用账号登录。`,
   accountExpired: '登录已失效，请重新登录。',
   accountOffline: '暂时无法验证登录，联网后会重新检查。本机阅读仍可使用。',
   accountAiReady: '云端翻译与语境释义已就绪。',
@@ -161,7 +164,7 @@ const zh = {
   aiExplainPrompt: '请解释这段文字的主要意思，并引用支持解释的原文。',
   aiPrivacy:
     '相关原文和问题会发送到此服务及其模型服务商，由 LeafRead 提供翻译服务。密钥保留在服务端。',
-  nativeAiSetup: '登录 叶子阅读，开启双语译文与查词释义。',
+  nativeAiSetup: `登录 ${appName('zh-CN')}，开启双语译文与查词释义。`,
   nativeAiUnavailable: '当前账号的翻译服务暂不可用，请稍后重试。',
   nativeAiAvailable: '翻译服务已连接',
   offlineHint: '本机阅读无需账号。登录后可按需开启书库同步。',
@@ -343,7 +346,7 @@ const zh = {
   yourLibrary: '我的书架',
   shelfIntro: '让更多注意力，留给书里的思想。',
   import: '导入书籍',
-  importHint: 'EPUB、TXT、PDF 或 叶子阅读 阅读包',
+  importHint: `EPUB、TXT、PDF 或 ${appName('zh-CN')} 阅读包`,
   all: '全部',
   reading: '在读',
   unread: '未读',
@@ -491,8 +494,7 @@ const zh = {
   bookImageHint: '双指缩放，滑动查看完整图片',
   bookImageError: '图片暂时无法显示，请重试。',
   bookImagesNeedUpdate: '更新本机 App 后即可使用插图分页。目前可切换为滚动阅读。',
-  importError:
-    '无法读取此文件。支持无 DRM 的 EPUB、UTF-8 TXT、PDF（30 MB 内）和 叶子阅读 JSON 阅读包（50 MB 内）。',
+  importError: `无法读取此文件。支持无 DRM 的 EPUB、UTF-8 TXT、PDF（30 MB 内）和 ${appName('zh-CN')} JSON 阅读包（50 MB 内）。`,
   importSuccess: '已导入 {n} 本书',
   importRefreshError: '书籍已保存成功，但书架刷新未完成。请重新打开书架查看，无需再次导入。',
   importRefreshCleanupError:
@@ -512,19 +514,19 @@ const zh = {
   diagnostics: '导出诊断信息',
   diagnosticsHint:
     '包含操作类别、耗时、结果与滚动、朗读状态；不含书籍正文、笔记或搜索词。不自动上传。',
-  about: '叶子阅读',
+  about: appName('zh-CN'),
   version: appVersion,
   unknown: '未知作者',
   more: '更多操作',
   filter: '筛选书架',
   read: '开始阅读',
-  originalSample: '叶子阅读 原创示例',
+  originalSample: `${appName('zh-CN')} 原创示例`,
   progress: '已读 {n}%',
   connection: '服务连接',
   checkConnection: '检查服务连接',
   offlineMode: '离线模式已就绪',
   serverConnected: '服务连接正常',
-  serverUnavailable: '暂时无法连接 叶子阅读，请检查网络后重试。',
+  serverUnavailable: `暂时无法连接 ${appName('zh-CN')}，请检查网络后重试。`,
   preferencesSaved: '偏好自动保存',
   noteSavedError: '笔记尚未保存，请重试。',
   noteOriginalFallback: '已保存文本与目标位置不再吻合，已打开对应原文；没有生成新译文。',
@@ -584,8 +586,7 @@ const en: Record<TextKey, string> = {
     'Could not capture the current position. Please try the jump again shortly.',
   inboxTitle: 'Incoming files',
   inboxCount: '{n} files waiting to import · View',
-  inboxHint:
-    'Files opened with LeafRead from Files or another app stay here until you preview and confirm import. Canceling a preview keeps the file for later. Remove only clears this local incoming copy.',
+  inboxHint: `Files opened with ${appName('en')} from Files or another app stay here until you preview and confirm import. Canceling a preview keeps the file for later. Remove only clears this local incoming copy.`,
   inboxPreview: 'Preview import',
   inboxRemove: 'Remove',
   inboxEmpty: 'No files waiting to import.',
@@ -620,7 +621,7 @@ const en: Record<TextKey, string> = {
     'Viewing this passage’s text version temporarily. Choose a reading mode or language to return to your settings.',
   account: 'Account & sync',
   notifications: 'Inbox',
-  accountConnect: 'Sign in to LeafRead',
+  accountConnect: `Sign in to ${appName('en')}`,
   accountPurpose: 'Keep your books and notes with you, across devices.',
   accountVerified: 'Signed in with Google',
   accountCached: 'Sign-in saved on this device',
@@ -658,7 +659,7 @@ const en: Record<TextKey, string> = {
   accountLinkRequired:
     'This email already belongs to another sign-in method. Use the Apple or Google option you originally registered with.',
   accountStorageError: 'Secure credentials could not be accessed. Please try again.',
-  accountBuildRequired: 'Update LeafRead to sign in.',
+  accountBuildRequired: `Update ${appName('en')} to sign in.`,
   accountExpired: 'Your sign-in has expired. Please sign in again.',
   accountOffline:
     'Sign-in could not be verified. We will check when connected. Local reading is still available.',
@@ -715,8 +716,9 @@ const en: Record<TextKey, string> = {
     'Explain the main idea of this passage and cite the original words that support your explanation.',
   aiPrivacy:
     'Relevant passages and questions are sent to this service and its model provider. Usage may be billed. The API key stays on the server.',
-  nativeAiSetup: 'Sign in to LeafRead for bilingual reading and word lookup.',
-  nativeAiUnavailable: 'Translation service is not available for this account yet. Please try again later.',
+  nativeAiSetup: `Sign in to ${appName('en')} for bilingual reading and word lookup.`,
+  nativeAiUnavailable:
+    'Translation service is not available for this account yet. Please try again later.',
   nativeAiAvailable: 'Translation connected',
   offlineHint: 'Read locally without an account. Sign in to enable library sync when you choose.',
 
@@ -908,7 +910,7 @@ const en: Record<TextKey, string> = {
   yourLibrary: 'Your library',
   shelfIntro: 'Make more room for the ideas on the page.',
   import: 'Import a book',
-  importHint: 'EPUB, TXT, PDF or a LeafRead reading pack',
+  importHint: `EPUB, TXT, PDF or a ${appName('en')} reading pack`,
   all: 'All',
   reading: 'Reading',
   unread: 'Unread',
@@ -1069,8 +1071,7 @@ const en: Record<TextKey, string> = {
   bookImageError: 'This image could not be displayed. Please retry.',
   bookImagesNeedUpdate:
     'Update this app to read illustrated pages. Scroll reading is available now.',
-  importError:
-    'Could not read this file. Choose a DRM-free EPUB, UTF-8 TXT, PDF (up to 30 MB), or LeafRead JSON reading pack (up to 50 MB).',
+  importError: `Could not read this file. Choose a DRM-free EPUB, UTF-8 TXT, PDF (up to 30 MB), or ${appName('en')} JSON reading pack (up to 50 MB).`,
   importSuccess: 'Imported {n} books',
   importRefreshError:
     'The books were saved, but the shelf could not refresh. Reopen the library to view them. You do not need to import again.',
@@ -1092,19 +1093,19 @@ const en: Record<TextKey, string> = {
   diagnostics: 'Export diagnostics',
   diagnosticsHint:
     'Includes operation categories, timings, results, and scroll/read-aloud state. No book text, notes or search terms. Never uploaded automatically.',
-  about: 'LeafRead',
+  about: appName('en'),
   version: appVersion,
   unknown: 'Unknown author',
   more: 'More actions',
   filter: 'Filter library',
   read: 'Start reading',
-  originalSample: 'LeafRead original sample',
+  originalSample: `${appName('en')} original sample`,
   progress: '{n}% read',
   connection: 'Service connection',
   checkConnection: 'Check connection',
   offlineMode: 'Ready for offline reading',
   serverConnected: 'Service connected',
-  serverUnavailable: 'Could not reach LeafRead. Check your connection and try again.',
+  serverUnavailable: `Could not reach ${appName('en')}. Check your connection and try again.`,
   preferencesSaved: 'Preferences save automatically',
   noteSavedError: 'Your note was not saved. Please retry.',
   noteOriginalFallback:
