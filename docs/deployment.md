@@ -71,7 +71,7 @@ Use `leafread-support@googlegroups.com` for all public support links and the Goo
 
 ## Reading translation
 
-Web and native readers queue the current chapter and the next one. Visible paragraphs may be translated immediately. Each new or retried chapter stores the requesting platform for background model selection and billing.
+Signed-in Web and native readers queue the current chapter and the next one. With [free mobile AI](billing-payments.md#移动端-ai) enabled, guests can translate a single chapter for one of their 20 daily AI uses. Visible paragraphs may be translated immediately. Each new or retried chapter stores the requesting platform for background model selection and billing.
 
 The runtime registers the persistent translation worker alongside the catalog worker in Next.js instrumentation. Task state, leases, checkpoints and results use the existing PostgreSQL translation tables. `POST /api/translations` ensures or retries account-owned book tasks; `GET /api/translations` reads progress and saved complete paragraphs. Browser disconnection and app backgrounding do not stop execution. No new Redis service or queue infrastructure is required. See [persistent book translation](chapter-translations.md).
 

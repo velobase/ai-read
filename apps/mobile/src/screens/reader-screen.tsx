@@ -20,7 +20,6 @@ import {
   bookContents,
   effectiveBookLanguage,
   isPdfBook,
-  sameReadingLanguage,
   resolvePdfTextEvidence,
   resolveSavedPassage,
   resolveQuotedRange,
@@ -34,8 +33,8 @@ import {
   type BookReferenceLink,
 } from '@/reading';
 import { AppContext, codeFont, serifFont, useApp, type Preferences } from '../context';
-import { accountAvailable, useAccount } from '../adapters/account';
-import { SignInSheet } from '../components/account-card';
+import { useAccount } from '../adapters/account';
+import { isGuestLimit } from '../adapters/billing-identity';
 import {
   saveBookReadingPreferences,
   type BookReadingPreferences,
@@ -183,10 +182,7 @@ export function ReaderScreen({
   const app = useApp();
   const account = useAccount();
   const { colors, preferences: globalPreferences, patch: patchGlobal, t, notify } = app;
-  const [signInOpen, setSignInOpen] = useState(false);
-  const [signInReason, setSignInReason] = useState<string | undefined>(undefined);
-  const pendingPostLoginMode = useRef<Partial<BookReadingPreferences> | null>(null);
-  const pendingPostLoginParagraph = useRef<string | null>(null);
+  const [guestChapter, setGuestChapter] = useState<string | null>(null);
   const [bookPreferences, setBookPreferences] = useState(value.readingPreferences);
   const bookPreferencesRef = useRef(bookPreferences);
   const prefs = { ...globalPreferences, ...bookPreferences };
@@ -494,10 +490,14 @@ export function ReaderScreen({
   }, [book, library]);
   const scrollParagraphs = continuous ? allParagraphs : chapter.paragraphs;
   const activeReadingMode = referenceOriginal ? 'original' : readingOverride?.mode || prefs.mode;
+  // A saved/default bilingual mode, bookmark or chapter change is not a guest request.
+  const chapterKey = (language: string) =>
+    JSON.stringify([library.epoch, account.revision, book.id, current.chapter, language]);
+  const guestRequested = guestChapter === chapterKey(readingLanguage);
   const translation = useChapterTranslation(book, value.translations, current, {
     language: readingLanguage,
     initialKeys: value.translationKeys,
-    active: activeReadingMode !== 'original',
+    active: activeReadingMode !== 'original' && (!!account.session || (guestRequested && !readingOverride)),
   });
   const [displayedTranslation, setDisplayedTranslation] = useState({
     language: readingLanguage,
@@ -530,30 +530,19 @@ export function ReaderScreen({
     revealedTranslation?.language === readingLanguage &&
     paragraphIndex.get(revealedTranslation.paragraph)?.chapter === chapterIndex &&
     !!translations[revealedTranslation.paragraph];
-  const hasSavedTranslationForLanguage = useMemo(
-    () =>
-      Object.values(translation.saved[readingLanguage] || emptyTranslations).some((v) =>
-        Boolean(v?.trim()),
-      ),
-    [translation.saved, readingLanguage],
-  );
-  const guestWithoutTranslations =
-    !account.loading &&
-    !account.session &&
-    !translation.sameLanguage &&
-    !hasSavedTranslationForLanguage;
-  const desiredReadingMode = referenceOriginal
-    ? 'original'
-    : readingOverride?.mode ||
-      (translation.sameLanguage ? (revealSavedTranslation ? 'bilingual' : 'original') : prefs.mode);
-  // Honest state machine: unauthenticated readers without cached translations read in Original mode
-  // rather than pretending to be in Bilingual/Translation mode with blank pages or placeholders.
-  const readingMode =
-    guestWithoutTranslations && desiredReadingMode !== 'original' ? 'original' : desiredReadingMode;
   const chapterHasTranslation = useMemo(
     () => chapter.paragraphs.some((p) => Boolean(translations[p.id]?.trim())),
     [chapter, translations],
   );
+  const offerChapterTranslation =
+    !account.loading && !account.busy && !account.session && !guestRequested && !readingOverride &&
+    activeReadingMode !== 'original' && !translation.sameLanguage &&
+    chapter.paragraphs.some((p) => p.text.trim() && !translations[p.id]?.trim());
+  const desiredReadingMode = referenceOriginal
+    ? 'original'
+    : readingOverride?.mode ||
+      (translation.sameLanguage ? (revealSavedTranslation ? 'bilingual' : 'original') : prefs.mode);
+  const readingMode = offerChapterTranslation && !chapterHasTranslation ? 'original' : desiredReadingMode;
   const speechPlan = useMemo(
     () =>
       buildSpeechPlan({
@@ -1633,17 +1622,6 @@ export function ReaderScreen({
       clearInlineOverlays();
       return;
     }
-    if (!account.session) {
-      pendingPostLoginParagraph.current = paragraphId;
-      clearInlineOverlays();
-      setSignInReason(
-        prefs.locale.startsWith('zh')
-          ? '登录后即可即时翻译段落，并开启双语与纯译文阅读。'
-          : 'Sign in to translate passages and enable bilingual or translation-only reading.',
-      );
-      setSignInOpen(true);
-      return;
-    }
     if (translatingParagraph === paragraphId) return;
     setTranslatingParagraph(paragraphId);
     try {
@@ -1654,8 +1632,8 @@ export function ReaderScreen({
       } else if (isReaderCurrent()) {
         notify(t('translationReadError'));
       }
-    } catch {
-      if (isReaderCurrent()) notify(t('translationReadError'));
+    } catch (error) {
+      if (isReaderCurrent()) notify(t(isGuestLimit(error) ? 'guestAiLimit' : 'translationReadError'));
     } finally {
       if (isReaderCurrent()) setTranslatingParagraph(null);
     }
@@ -1821,21 +1799,7 @@ export function ReaderScreen({
       mode: readingMode,
       ...change,
     };
-    const nextSameLanguage = sameReadingLanguage(sourceLanguage, next.language);
-    const nextHasLocal = Object.values(translation.saved[next.language] || emptyTranslations).some(
-      (v) => Boolean(v?.trim()),
-    );
-    if (!account.session && next.mode !== 'original' && !nextSameLanguage && !nextHasLocal) {
-      pendingPostLoginMode.current = next;
-      setSheet(null);
-      setSignInReason(
-        prefs.locale.startsWith('zh')
-          ? '登录后即可开启双语与纯译文阅读，译文会自动云端同步。'
-          : 'Sign in to unlock bilingual and translation-only reading with cloud sync.',
-      );
-      setSignInOpen(true);
-      return;
-    }
+    setGuestChapter(!account.session && next.mode !== 'original' ? chapterKey(next.language) : null);
     const position = { ...latest.current };
     rebaseTranslatedPosition(
       position,
@@ -1855,19 +1819,6 @@ export function ReaderScreen({
     setLayoutRevision((value) => value + 1);
     patch(next);
   };
-  useEffect(() => {
-    if (!account.session) return;
-    const pendingMode = pendingPostLoginMode.current;
-    if (pendingMode) {
-      pendingPostLoginMode.current = null;
-      changeReadingLanguage(pendingMode);
-    }
-    const pendingPara = pendingPostLoginParagraph.current;
-    if (pendingPara) {
-      pendingPostLoginParagraph.current = null;
-      void toggleInlineParagraphTranslation(pendingPara);
-    }
-  }, [account.session]);
   const continueWriting = async (selectedParagraph?: string) => {
     if (!isNavigationCurrent() || exiting.current) return;
     const ticket = ++navigationRequest.current;
@@ -1990,20 +1941,18 @@ export function ReaderScreen({
     ? notes.find((item) => item.id === highlightHit.noteId) || null
     : null;
   const zh = prefs.locale.startsWith('zh');
-  const translationNeedsSignIn =
-    accountAvailable() &&
-    !account.loading &&
-    !account.session &&
-    !translation.sameLanguage &&
-    !hasSavedTranslationForLanguage;
+  const guestLimit = translation.status === 'guest_limit';
+  useEffect(() => {
+    if (guestLimit) notify(t('guestAiLimit'));
+  }, [guestLimit, notify, t]);
   const showPureTranslationState =
     readingMode === 'translation' && !translation.sameLanguage && !chapterHasTranslation;
-  const translationBadge = translationNeedsSignIn
-    ? zh
-      ? '登录后开启译文'
-      : 'Sign in for translation'
+  const translationBadge = offerChapterTranslation
+    ? t('translateChapter')
     : readingMode === 'original' || showPureTranslationState
       ? ''
+      : guestLimit
+        ? zh ? '今日游客额度已用完' : 'Daily guest limit reached'
       : translation.loadError || translation.status === 'error'
         ? zh
           ? '译文异常 · 重试'
@@ -2508,7 +2457,7 @@ export function ReaderScreen({
                 }}
               >
                 <View style={{ alignItems: 'center', gap: 14, maxWidth: 280 }}>
-                  {translation.loadError || translation.status === 'error' ? (
+                  {translation.loadError || translation.status === 'error' || guestLimit ? (
                     <>
                       <Icon name="alert-circle-outline" size={28} color={colors.muted} />
                       <Text
@@ -2529,7 +2478,7 @@ export function ReaderScreen({
                           textAlign: 'center',
                         }}
                       >
-                        {zh
+                        {guestLimit ? t('guestAiLimit') : zh
                           ? '请稍后重试，或先切换为原文继续阅读。'
                           : 'Retry in a moment, or switch to the original text to keep reading.'}
                       </Text>
@@ -2713,20 +2662,10 @@ export function ReaderScreen({
                 !pageReferences.length &&
                 !!translationBadge && (
                   <Pressable
-                    disabled={!translation.canRetry && !translationNeedsSignIn}
+                    disabled={!translation.canRetry && !offerChapterTranslation}
                     onPress={() => {
-                      if (translationNeedsSignIn) {
-                        pendingPostLoginMode.current = {
-                          language: readingLanguage,
-                          mode: prefs.mode === 'original' ? 'bilingual' : prefs.mode,
-                        };
-                        setSignInReason(
-                          zh
-                            ? '登录后即可开启双语与纯译文阅读，译文会自动云端同步。'
-                            : 'Sign in to unlock bilingual and translation-only reading with cloud sync.',
-                        );
-                        setSignInOpen(true);
-                      } else if (translation.canRetry) translation.retry();
+                      if (offerChapterTranslation) setGuestChapter(chapterKey(readingLanguage));
+                      else if (translation.canRetry) translation.retry();
                     }}
                     style={{ paddingHorizontal: 8, paddingVertical: 4 }}
                   >
@@ -2735,7 +2674,7 @@ export function ReaderScreen({
                       style={{
                         fontSize: 10.5,
                         color:
-                          translation.canRetry || translationNeedsSignIn
+                          translation.canRetry || offerChapterTranslation
                             ? colors.accent
                             : colors.muted,
                       }}
@@ -2879,14 +2818,6 @@ export function ReaderScreen({
               setSheet(null);
             }}
             onSaveNote={(explanation, passage) => addNote(explanation, passage, false)}
-            onSignIn={() => {
-              setSignInReason(
-                zh
-                  ? '登录后即可使用语境查词与双语译文。'
-                  : 'Sign in for contextual word lookup and bilingual reading.',
-              );
-              setSignInOpen(true);
-            }}
           />
           <NoteEditorSheet
             note={editingNote}
@@ -3373,17 +3304,6 @@ export function ReaderScreen({
               {t('save')}
             </Button>
           </Sheet>
-          <SignInSheet
-            visible={signInOpen}
-            reason={signInReason}
-            close={() => {
-              setSignInOpen(false);
-              if (!account.session) {
-                pendingPostLoginMode.current = null;
-                pendingPostLoginParagraph.current = null;
-              }
-            }}
-          />
         </View>
       </OverlayProvider>
     </AppContext.Provider>

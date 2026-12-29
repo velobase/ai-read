@@ -25,7 +25,6 @@ import type {
 } from '@/api-client';
 import { chineseSerifFont, serifFont, useApp } from '../context';
 import { fictionError, withFictionClient } from '../adapters/fiction';
-import { useAccount } from '../adapters/account';
 import { Button, Icon, IconButton } from '../components/ui';
 import { FictionMenu, type FictionPanel } from '../components/fiction-menu';
 import { useFictionPosition } from '../components/fiction-position';
@@ -33,7 +32,6 @@ import { useFictionPosition } from '../components/fiction-position';
 type ReaderProps = {
   session: FictionSession;
   saves: FictionSave[];
-  signIn: () => void;
   canGenerate: boolean;
   commit: (session: FictionSession, branch: boolean) => void;
   focusChoices: boolean;
@@ -184,13 +182,11 @@ export function FictionReader({
   focusChoices,
   original,
   saves,
-  signIn,
   canGenerate,
   commit,
   back,
 }: ReaderProps) {
   const { colors, preferences, notify } = useApp();
-  const user = useAccount().session?.user;
   const zh = preferences.locale === 'zh-CN';
   const { save, turns } = session;
   const head = turns[turns.length - 1];
@@ -647,7 +643,7 @@ export function FictionReader({
                 )}
               </Pressable>
             </View>
-          ) : user ? (
+          ) : (
             <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 22 }}>
               {story
                 ? zh
@@ -657,10 +653,6 @@ export function FictionReader({
                   ? 'AI 续写暂不可用，仍可阅读存档。'
                   : 'AI writing is unavailable. You can still read your saves.'}
             </Text>
-          ) : (
-            <Button onPress={signIn}>
-              {zh ? (story ? '登录后继续故事' : '登录后续写') : 'Sign in to continue'}
-            </Button>
           ))}
       </View>
       <FictionMenu

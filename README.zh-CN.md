@@ -72,7 +72,7 @@ npm start
 
 配置 PostgreSQL 后，服务地址和模型用于初始化 `AiModel` 的 `reading` 和 `fiction` 两行，此后从数据库读取型号和参数。凭据仅由服务端管理。读者可以编辑[翻译指令](docs/translation-prompts.md)。已完成的段落与笔记锚点保留。关闭阅读器后，[已入队章节](docs/chapter-translations.md)会在后台继续翻译。
 
-[配置 Vertex AI 项目与运行身份](docs/deployment.md#platform-ai)后，可在 `/admin/billing` 分别为 iOS、Android 选择默认模型或 GCP DeepSeek。开启[免费 AI](docs/billing-payments.md#移动端-ai)后，已登录的 App 用户使用 DeepSeek，符合条件的调用按 0 积分记账。Web 与访客规则不变，上游服务仍可能收费。
+[配置 Vertex AI 项目与运行身份](docs/deployment.md#platform-ai)后，可在 `/admin/billing` 分别为 iOS、Android 选择默认模型或 GCP DeepSeek。开启[免费 AI](docs/billing-payments.md#移动端-ai)后，App 用户无需登录即可使用 DeepSeek，按 0 积分记账。游客每天共享 20 次额度，登录后解除游客限额。Web 规则不变，上游服务仍可能收费。
 
 本地续写服务需直连安装了 pgvector 的空 PostgreSQL 数据库，启动前执行 `npm run db:migrate`。新的 [Prisma 初始基线](docs/deployment.md#prisma-baseline)仅用于全新建库，禁止直接对旧版数据库运行迁移。
 

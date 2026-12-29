@@ -189,9 +189,9 @@ export function vertexConfig(
   platform: Platform,
   signedIn: boolean,
 ): ModelConfig | undefined {
-  if (platform === 'web' || !signedIn) return;
+  if (platform === 'web') return;
   const policy = billing.config.mobileAI[platform];
-  if (!policy.free && policy.model !== 'gcp-deepseek') return;
+  if (!policy.free && (!signedIn || policy.model !== 'gcp-deepseek')) return;
   const { model, reasoningEffort } = billing.config.deepseek;
   return {
     provider: 'vertex',

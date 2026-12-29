@@ -1,6 +1,6 @@
 import { reportBillingFailure } from '@/api-client/billing-events';
 import { randomUUID } from 'expo-crypto';
-import { billingCountryHeaders } from './billing-identity';
+import { aiIdentityHeaders, billingCountryHeaders, isGuestLimit } from './billing-identity';
 import { serviceFetch } from './service-fetch';
 import {
   effectiveBookLanguage,
@@ -51,10 +51,9 @@ export function bookTranslationSession(
       account.origin !== origin
     )
       throw Object.assign(new Error('cancelled'), { name: 'AbortError' });
-    if (!account.session) throw new Error('authentication_required');
     if (
       lease.handle.kind === 'account' &&
-      (lease.handle.userId !== account.session.user.id || lease.handle.origin !== origin)
+      (lease.handle.userId !== account.session?.user.id || lease.handle.origin !== origin)
     )
       throw new Error('library_scope_changed');
   }
@@ -70,6 +69,9 @@ export function bookTranslationSession(
     const scope = requestScope(origin, method === 'GET' ? guard.signal : undefined, 60000);
     try {
       const headers = await scope.headers();
+      check();
+      if (lease.handle.kind === 'account' && !headers.Authorization)
+        throw new Error('library_scope_changed');
       const response = await serviceFetch(
         `${scope.origin}/api/translations${
           method === 'GET' ? `?${new URLSearchParams({ bookId: book.id, language, ...query })}` : ''
@@ -78,7 +80,7 @@ export function bookTranslationSession(
           method,
           signal: scope.signal,
           headers: {
-            ...headers,
+            ...aiIdentityHeaders(headers),
             ...billingCountryHeaders(),
             ...(method === 'POST' ? { 'Idempotency-Key': requestKey || randomUUID() } : {}),
             Accept: 'application/json',
@@ -103,6 +105,7 @@ export function bookTranslationSession(
       }
       if (!response.ok)
         throw Object.assign(new Error('translation_unavailable', { cause: value }), {
+          code: isGuestLimit(value) ? 'guest_limit' : undefined,
           status: response.status,
           requestId: response.headers.get('x-request-id'),
         });

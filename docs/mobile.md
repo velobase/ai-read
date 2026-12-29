@@ -45,7 +45,9 @@ Local reading works without an account. Profile offers Google sign-in directly. 
 
 The shared `sameReadingLanguage` check compares language and writing script, rather than requiring identical locale tags. For example, `zh`, `zh-CN` and `zh-Hans` are equivalent for reading; `zh-TW` / `zh-Hant` remain a different script. Unknown or automatic source languages do not count as a match. When the source and target match, the native reader displays the original and does not request translation. It preserves the user's saved reading-language choices for other books and keeps AI questions available.
 
-The server translates requested visible text and queues the current and following chapters. Closing the reader stops observation. Queued work continues and publishes complete paragraphs. The authenticated session determines the platform for [mobile AI models and free access](billing-payments.md#移动端-ai).
+On iOS or Android with [free AI](billing-payments.md#移动端-ai) enabled, the app allows guest access. Each local guest ID gets 20 uses per day across questions, explanations, chapter translations, story turns and in-book continuations. Each action counts once. Creating a save, background processing and retries of the same action add no uses. Signing in removes the guest limit. Library sync still requires separate authorization.
+
+The server translates requested visible text and saves complete paragraphs. Closing the reader stops observation while queued work continues.
 
 Language equivalence controls whether translation is needed; it does not rename saved language keys or alias translation-cache lookups. Existing translations and note `translationKey` values remain unchanged. Original text is never written into the translation cache to make a same-language passage appear translated, and successfully completed paragraphs remain available after cancellation or failure.
 

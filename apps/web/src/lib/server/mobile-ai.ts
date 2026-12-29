@@ -1,6 +1,8 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
-import { authEnabled, nativeAuthConfigured } from './auth-config';
+import { authEnabled } from './auth-config';
+import { z } from 'zod';
+import { guestHash, requestPlatform } from './billing/charging';
 import { serverAIConfig } from './ai-config';
 import { normalizeAIUrl } from '@/api-client/ai-endpoint';
 import { modelReady } from './ai-provider';
@@ -31,23 +33,35 @@ export function mobileTranslationContextKey(config: {
     .digest('hex');
 }
 
-// Every protected request resolves the revocable session again. Cookie sessions
-// and caller-supplied user IDs never authenticate the native API.
+export function mobileGuest(request: Request) {
+  mobileAuthOrigin(request);
+  const platform = requestPlatform(request);
+  if (
+    platform === 'web' ||
+    request.headers.has('authorization') ||
+    request.headers.has('x-reader-user') ||
+    !z.uuid().safeParse(request.headers.get('x-fiction-guest')).success
+  )
+    throw new MobileAuthError('invalid_guest', 403);
+  const userId = guestHash(request);
+  return { userId, platform, guestHash: userId.slice('guest:'.length) };
+}
+
+// A supplied credential must be valid. Only requests without a credential may use the guest wallet.
 export async function mobileAI(request: Request, optional = false) {
-  const enabled = authEnabled();
-  const hasBearer = request.headers.has('authorization');
-  if (enabled && !nativeAuthConfigured()) {
-    if (optional && !hasBearer) return { config: null, authenticated: false };
-    throw new MobileAuthError('auth_unavailable', 503);
-  }
-  if (enabled) mobileAuthOrigin(request);
-  if (enabled && !hasBearer && optional) return { config: null, authenticated: false };
-  if (!enabled && hasBearer) throw new MobileAuthError('invalid_session');
-  const session = enabled ? await requireMobileSession(request) : null;
-  const config = await serverAIConfig(session?.user.id, session?.platform);
+  const session = request.headers.has('authorization') ? await requireMobileSession(request) : null;
+  const requiresIdentity = authEnabled();
+  if (!session && optional && requiresIdentity && !request.headers.has('x-fiction-guest'))
+    return { config: null, authenticated: false };
+  const identity = session
+    ? { userId: session.user.id, platform: session.platform }
+    : requiresIdentity
+      ? mobileGuest(request)
+      : undefined;
+  const config = await serverAIConfig(identity?.userId, identity?.platform);
   return {
     config: modelReady(config) ? config : null,
     authenticated: !!session,
-    userId: session?.user.id,
+    userId: identity?.userId,
   };
 }

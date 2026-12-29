@@ -11,6 +11,7 @@ import {
   requestPlatform,
   reserve,
 } from '@/lib/server/billing/charging';
+import { mobileGuest } from '@/lib/server/mobile-ai';
 import { getConfig } from '@/lib/server/billing/ledger';
 import type { Platform } from '@/api-client/billing';
 import type { FictionSession } from '@/api-client/fiction';
@@ -44,6 +45,10 @@ async function identify(req: Request): Promise<{ owner: Owner; platform: Platfor
   const userId = authEnabled() ? (await auth())?.user?.id : undefined;
   if (userId && userId === req.headers.get('x-reader-user'))
     return { owner: { userId, guestHash: null }, platform: 'web' };
+  if (!userId && requestPlatform(req) !== 'web') {
+    const { platform, guestHash } = mobileGuest(req);
+    return { owner: { userId: null, guestHash }, platform };
+  }
   const guest = id.safeParse(req.headers.get('x-fiction-guest'));
   if (userId || req.headers.has('x-reader-user') || !guest.success)
     throw new FictionError(
@@ -54,7 +59,7 @@ async function identify(req: Request): Promise<{ owner: Owner; platform: Platfor
     );
   return {
     owner: { userId: null, guestHash: createHash('sha256').update(guest.data).digest('hex') },
-    platform: requestPlatform(req),
+    platform: 'web',
   };
 }
 
@@ -144,7 +149,8 @@ async function handle(req: Request) {
         req.headers.get('x-forwarded-for')?.split(',').at(-2)?.trim() ||
         req.headers.get('x-real-ip') ||
         'unknown',
-      canGenerate: !!owner.userId || localPreview || (await guestCanGenerate(user, platform)),
+      canGenerate:
+        !!owner.userId || localPreview || (await guestCanGenerate(user, platform, billing.config)),
     });
     if (req.method === 'GET') {
       if (search.has('sessionId')) {

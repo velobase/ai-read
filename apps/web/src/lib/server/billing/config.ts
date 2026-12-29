@@ -55,7 +55,6 @@ export function freeMobileAI(
     (platform === 'ios' || platform === 'android') &&
     config.mobileAI[platform].free &&
     !!user &&
-    !user.startsWith('guest:') &&
     mobileAIActions.includes(action)
   );
 }
@@ -509,7 +508,7 @@ export const initialConfig: BillingConfig = {
   firstPurchaseActions: ['fiction.turn'],
   welcome: 0,
   guestWelcome: 0,
-  guestDaily: 0,
+  guestDaily: 20,
   guestPerMinute: 0,
   guestDailyPerIp: 0,
   inviteDays: 7,

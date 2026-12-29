@@ -437,8 +437,8 @@ export function Review({
           <p className="admin-warning" key={key}>
             {config.mobileAI[key].free
               ? t(
-                  `${name} 已登录用户将免费使用 GCP DeepSeek，每次按 0 积分记账。`,
-                  `Signed-in ${name} users will use GCP DeepSeek at 0 credits per request.`,
+                  `${name} 用户和游客将免费使用 GCP DeepSeek，每次按 0 积分记账。`,
+                  `${name} users and guests will use GCP DeepSeek at 0 credits per request.`,
                 )
               : t(
                   `${name} 将关闭免费 AI，恢复该平台的模型和计费规则。`,

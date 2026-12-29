@@ -1,6 +1,6 @@
 import { reportBillingFailure } from '@/api-client/billing-events';
 import { randomUUID } from 'expo-crypto';
-import { billingCountryHeaders } from './billing-identity';
+import { aiIdentityHeaders, billingCountryHeaders, isGuestLimit } from './billing-identity';
 import { serviceFetch } from './service-fetch';
 import { CompletionStream, createApiClient, type ReadingQuestion } from '@/api-client';
 import { measured } from './diagnostics';
@@ -17,7 +17,7 @@ export const checkConnection = (origin = apiOrigin, signal?: AbortSignal) =>
         const headers = await scope.headers();
         const response = await serviceFetch(`${scope.origin}${path}`, {
           signal: scope.signal,
-          headers: { Accept: 'application/json', ...headers },
+          headers: { Accept: 'application/json', ...aiIdentityHeaders(headers) },
         });
         await scope.checkStatus(response.status);
         const body: unknown = await response.json();
@@ -58,7 +58,7 @@ async function readingCompletion(
           ...billingCountryHeaders(),
           'Idempotency-Key': randomUUID(),
           Origin: scope.origin,
-          ...headers,
+          ...aiIdentityHeaders(headers),
         },
         body: JSON.stringify(input),
       });
@@ -72,12 +72,13 @@ async function readingCompletion(
           // Keep a non-JSON upstream response intact in the error cause.
         }
         scope.assertCurrent();
-        reportBillingFailure(response.status, body);
+        if (!isGuestLimit(body)) reportBillingFailure(response.status, body);
         const message =
           body && typeof body === 'object' && 'error' in body && typeof body.error === 'string'
             ? body.error
             : `HTTP ${response.status}`;
         throw Object.assign(new Error(message, { cause: body }), {
+          code: isGuestLimit(body) ? 'guest_limit' : undefined,
           status: response.status,
           requestId: response.headers.get('x-request-id'),
         });

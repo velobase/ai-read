@@ -24,7 +24,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../adapters/account';
 import { fictionError, withFictionClient } from '../adapters/fiction';
-import { SignInSheet } from '../components/account-card';
 import { usePush } from '../components/push-host';
 import { Button, Chip, Icon, IconButton } from '../components/ui';
 import { useApp } from '../context';
@@ -43,10 +42,8 @@ type Props = {
 };
 
 export function ContinuationScreen(props: Props) {
-  const { colors, preferences } = useApp();
+  const { colors } = useApp();
   const account = useAccount();
-  const [signIn, setSignIn] = useState(false);
-  const zh = preferences.locale === 'zh-CN';
   const waiting = account.loading || account.busy;
   useEffect(() => {
     if (!waiting) return;
@@ -56,23 +53,10 @@ export function ContinuationScreen(props: Props) {
     });
     return () => listener.remove();
   }, [waiting, props.close]);
-  return (
-    <>
-      {waiting ? (
+  return waiting ? (
         <ActivityIndicator color={colors.accent} />
       ) : (
-        <Continuations key={account.revision} {...props} signIn={() => setSignIn(true)} />
-      )}
-      <SignInSheet
-        visible={signIn}
-        close={() => setSignIn(false)}
-        reason={
-          zh
-            ? '登录后可使用账号续写。游客的续写记录仍保存在游客身份下。'
-            : 'Sign in to write under your account. Guest saves stay with your guest identity.'
-        }
-      />
-    </>
+        <Continuations key={account.revision} {...props} />
   );
 }
 
@@ -81,8 +65,7 @@ function Continuations({
   close,
   openBook,
   onReading,
-  signIn,
-}: Props & { signIn: () => void }) {
+}: Props) {
   const { colors, t, preferences } = useApp();
   const user = useAccount().session?.user.id;
   const push = usePush();
@@ -217,7 +200,6 @@ function Continuations({
         session={session}
         saves={(saves || []).filter((save) => save.storyId === session.save.storyId)}
         canGenerate={canGenerate}
-        signIn={signIn}
         commit={remember}
         back={() => {
           firstMove.current = undefined;
@@ -297,8 +279,9 @@ function Continuations({
             />
             <Text style={[s.caption, { color: colors.muted }]}>
               {zh
-                ? '确认续写后，将把书名、章节信息、本章开头至当前段的原文和你的要求发送至服务器，由 AI 服务商生成后文。续写会自动单独保存，原书不变。创建存档和每次生成可能消耗积分。'
-                : 'Once you confirm, the server receives the book and chapter details, the chapter text through this paragraph and your direction for AI generation. Continuations save separately and leave the book unchanged. Creating a save and each generation may cost credits.'}
+                ? '确认续写后，将把书名、章节信息、本章开头至当前段的原文和你的要求发送至服务器，由 AI 服务商生成后文。续写会自动单独保存，原书不变。'
+                : 'Once you confirm, the server receives the book and chapter details, the chapter text through this paragraph and your direction for AI generation. Continuations save separately and leave the book unchanged. '}
+              {user ? zh ? '创建存档和每次生成可能消耗积分。' : 'Creating a save and each generation may cost credits.' : t('nativeAiSetup')}
             </Text>
             {canGenerate ? (
               <Button
@@ -321,16 +304,13 @@ function Continuations({
                     : 'Continue naturally'}
               </Button>
             ) : (
-              saves &&
-              (user ? (
+              saves && (
                 <Text style={[s.caption, { color: colors.muted }]}>
                   {zh
                     ? 'AI 续写暂不可用，仍可阅读存档。'
                     : 'AI writing is unavailable. You can still read your saves.'}
                 </Text>
-              ) : (
-                <Button onPress={signIn}>{zh ? '登录后续写' : 'Sign in to continue'}</Button>
-              ))
+              )
             )}
           </>
         )}

@@ -11,11 +11,12 @@ import type { Book, Note } from '@/reading';
 import { effectiveBookLanguage } from '@/reading';
 import { apiOrigin, askReading } from '../adapters/api';
 import { useAccount } from '../adapters/account';
+import { isGuestLimit } from '../adapters/billing-identity';
 import { useApp } from '../context';
 import type { SelectionRect } from './native-page-view';
 import type { PassageSelection } from './passage';
 import { FormattedAnswer } from './formatted-answer';
-import { Button, Icon, Sheet } from './ui';
+import { Icon, Sheet } from './ui';
 
 /** Compact floating toolbar anchored directly above/below an inline selection on the page. */
 export function SelectionFloatingBar({
@@ -215,7 +216,6 @@ export function ExplainSheet({
   visible,
   close,
   onSaveNote,
-  onSignIn,
 }: {
   book: Book;
   chapterTitle: string;
@@ -223,9 +223,8 @@ export function ExplainSheet({
   visible: boolean;
   close: () => void;
   onSaveNote: (explanation: string, selection: PassageSelection) => Promise<boolean>;
-  onSignIn?: () => void;
 }) {
-  const { colors, preferences, t, openAccount } = useApp();
+  const { colors, preferences, t } = useApp();
   const zh = preferences.locale.startsWith('zh');
   const account = useAccount();
   const [answer, setAnswer] = useState('');
@@ -242,11 +241,7 @@ export function ExplainSheet({
     setAnswer('');
     setError('');
     setSaved(false);
-    if (!visible || !selection || !snippet) {
-      setLoading(false);
-      return;
-    }
-    if (!account.session) {
+    if (!visible || !selection || !snippet || account.loading || account.busy) {
       setLoading(false);
       return;
     }
@@ -284,7 +279,7 @@ export function ExplainSheet({
       .catch((err) => {
         if (controller.signal.aborted) return;
         setError(
-          err instanceof Error && err.message && err.message !== 'Network request failed'
+          isGuestLimit(err) ? t('guestAiLimit') : err instanceof Error && err.message && err.message !== 'Network request failed'
             ? err.message
             : t('aiError'),
         );
@@ -294,7 +289,7 @@ export function ExplainSheet({
       });
 
     return () => controller.abort();
-  }, [visible, selection, snippet, account.session, book, chapterTitle, zh, t]);
+  }, [visible, selection, snippet, account.loading, account.busy, book, chapterTitle, zh, t]);
 
   const footer =
     selection && answer.trim() ? (
@@ -341,23 +336,6 @@ export function ExplainSheet({
       backdrop="none"
       footer={footer}
     >
-      {!account.session ? (
-        <View style={{ gap: 12 }}>
-          <Text style={{ color: colors.muted, lineHeight: 22 }}>
-            {zh ? '登录后可查看结合上下文的语境释义。' : 'Sign in for contextual explanations.'}
-          </Text>
-          <Button
-            icon="person-outline"
-            onPress={() => {
-              close();
-              if (onSignIn) onSignIn();
-              else openAccount();
-            }}
-          >
-            {t('accountConnect')}
-          </Button>
-        </View>
-      ) : (
         <View style={{ gap: 10 }}>
           {answer ? (
             <FormattedAnswer text={answer} compact />
@@ -371,7 +349,6 @@ export function ExplainSheet({
           ) : null}
           {!!error && <Text style={{ color: colors.error, fontSize: 13 }}>{error}</Text>}
         </View>
-      )}
     </Sheet>
   );
 }

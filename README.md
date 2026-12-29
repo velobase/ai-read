@@ -78,7 +78,7 @@ AI_API_KEY=your-key
 
 With PostgreSQL configured, the URL and model initialize the `reading` and `fiction` rows in `AiModel`. Subsequent model settings come from the database. Keep credentials on the server. Readers can edit [translation instructions](docs/translation-prompts.md). Saved paragraphs and note anchors are preserved.
 
-For [mobile AI](docs/billing-payments.md#移动端-ai), configure the [Vertex AI project and runtime identity](docs/deployment.md#platform-ai). In `/admin/billing`, select the default model or GCP DeepSeek independently for iOS and Android. Enabling free access forces DeepSeek and logs eligible requests at 0 credits for signed-in app users. Web and guest policies are unchanged. Provider charges can still apply.
+For [mobile AI](docs/billing-payments.md#移动端-ai), configure the [Vertex AI project and runtime identity](docs/deployment.md#platform-ai). In `/admin/billing`, select the default model or GCP DeepSeek independently for iOS and Android. Free access uses DeepSeek at 0 credits even before sign-in. Each guest gets 20 AI uses per day across features. The guest cap ends at sign-in. Web policies are unchanged. Provider charges can still apply.
 
 To enable story workflows locally, connect directly to an empty PostgreSQL database with pgvector and run `npm run db:migrate` before starting the server. The [Prisma baseline](docs/deployment.md#prisma-baseline) requires a fresh database. Do not deploy it over the previous migration history.
 

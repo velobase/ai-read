@@ -1,6 +1,6 @@
 # Persistent book translation
 
-Opening a book creates or resumes an account-owned background translation task for the reader’s target language. Web, iOS and Android reuse the same edition and saved progress. Original, Bilingual and Translation only are display choices: switching modes, turning pages, closing a browser tab or backgrounding the app never cancels the task. Equivalent source and target languages need no translation.
+Signed-in readers can resume the same translation edition and progress across Web, iOS and Android. On a platform with [free mobile AI](billing-payments.md#移动端-ai) enabled, guests can request a single chapter without signing in. Each chapter counts once toward the local guest ID’s shared allowance of 20 AI uses per day. Background batches and retries of the same operation add no uses. Signed-in readers are exempt from this guest limit. Original, Bilingual and Translation only are display choices: switching modes, turning pages, closing a browser tab or backgrounding the app never cancels the task. Equivalent source and target languages need no translation.
 
 ## Reading flow
 
@@ -16,7 +16,7 @@ There is no preparation page, start/pause button, or current-page/whole-book cho
 
 ## Ownership and persistence
 
-`POST /api/translations` ensures or retries a task using the authenticated account, canonical book source and target language. Reopening the same source/language reuses its task. `GET /api/translations` supplies progress and complete paragraph results, including those in a partially finished chapter. An ensure request queues the current and following chapters. The visible-paragraph request also translates missing text immediately. The server records the initiating platform on newly queued or retried chapters, preserving it during reprioritization and recovery. Background and foreground batches use the [platform model and pricing rules](billing-payments.md#移动端-ai) in effect when each request starts.
+`POST /api/translations` ensures or retries a task using the reader identity, canonical book source and target language. Reopening the same source/language reuses its task. `GET /api/translations` supplies progress and complete paragraph results, including those in a partially finished chapter. For signed-in readers, an ensure request queues the current and following chapters. The visible-paragraph request also translates missing text immediately. The server records the initiating platform on newly queued or retried chapters, preserving it during reprioritization and recovery. Background and foreground batches use the [platform model and pricing rules](billing-payments.md#移动端-ai) in effect when each request starts.
 
 The worker uses the existing PostgreSQL translation edition/chapter records, leases and checkpoints. It batches short paragraphs, checkpoints long paragraphs and publishes only complete paragraphs. Progress counts completed paragraphs across the whole book. A server restart recovers unfinished work after lease expiry. Claims and writes are fenced so overlapping workers cannot publish conflicting results. Transient failures receive bounded retries, with persistent failures exposed for explicit retry.
 

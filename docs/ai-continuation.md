@@ -31,7 +31,7 @@
 
 平台默认模型由 PostgreSQL 的 `AiModel` 管理。主叙事使用 `fiction`，记事和剧情建议可分别配置 `fiction-memory` 和 `fiction-initiative`。向量检索使用 `fiction-embedding`，需要可用的 OpenRouter 凭据。后台的模型费率按模型 ID 匹配，单次读者行动可以对应多个模型请求。可通过 [AiRequest 与服务端日志](observability.md#ai-requests) 核对调用。
 
-管理员在 [商品与计费](billing-payments.md#移动端-ai) 中分别选择 iOS 和 Android 的生成模型。开启免费后，登录用户的建档和续写均按 0 积分记账，生成使用 Vertex AI 上的 DeepSeek。嵌入服务单独配置。Web 和访客沿用原有规则。
+管理员在 [商品与计费](billing-payments.md#移动端-ai) 中分别选择 iOS 和 Android 的生成模型。开启免费后，该端无需登录即可使用 Vertex AI 上的 DeepSeek，建档和续写按 0 积分记账。游客按本地游客标识与问答、解释和章节翻译共享每天 20 次。推进一次故事或书内续写计 1 次，开档、后台处理和同一行动的重试不另计。登录后不受这 20 次限制。嵌入服务单独配置，Web 规则不变。
 
 ## 运行
 

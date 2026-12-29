@@ -6,7 +6,11 @@ import type { Prisma } from '@/prisma/generated/client';
 import { database } from '@/prisma/database';
 import { serverAIConfig } from './ai-config';
 import { logException } from '@/logger';
-import { normalizeSavedTranslation } from './translation-jobs';
+import {
+  normalizeSavedTranslation,
+  translationChapterUnit,
+  updateTranslationState,
+} from './translation-jobs';
 import { translateBatch, type TranslationPart } from './translation-provider';
 import type { Book } from '../types';
 import type { TranslationProfile } from '../translation-edition';
@@ -209,6 +213,7 @@ export async function runTranslationBatch() {
       charge = await reserve({
         user: edition.userId,
         action: 'reading.translate',
+        guestUnit: translationChapterUnit(edition.id, chapterIndex),
         platform,
         billing: config.billing,
         model: config.model,
@@ -308,23 +313,7 @@ export async function runTranslationBatch() {
           error: null,
         },
       });
-      const unfinished = await tx.translationChapter.findMany({
-        where: { editionId: edition.id, state: { not: 'ready' } },
-        select: { state: true },
-      });
-      const hasActive = unfinished.some(
-        (item) => item.state === 'queued' || item.state === 'running',
-      );
-      const hasError = unfinished.some((item) => item.state === 'error');
-      await tx.translationEdition.update({
-        where: { id: edition.id },
-        data: {
-          state: hasActive ? 'active' : hasError ? 'error' : 'ready',
-          error: !hasActive && hasError ? '部分内容翻译失败，请重试。' : null,
-          leaseToken: null,
-          leaseUntil: null,
-        },
-      });
+      await updateTranslationState(tx, edition.id, true);
     });
     console.info(
       JSON.stringify({
@@ -340,7 +329,8 @@ export async function runTranslationBatch() {
     );
   } catch (error) {
     await charge?.cancel();
-    if (error instanceof BillingError && error.status === 402) attempts = MAX_ATTEMPTS - 1;
+    const blocked = error instanceof BillingError && (error.status === 402 || error.status === 403);
+    const failed = blocked || attempts + 1 >= MAX_ATTEMPTS;
     logException('translation.worker.batch', error, {
       editionId: candidate.id,
       chapter: chapterIndex,
@@ -354,31 +344,17 @@ export async function runTranslationBatch() {
       });
       if (!owned.count) return;
       if (chapterIndex !== undefined)
-        await tx.translationChapter.update({
-          where: { editionId_chapterIndex: { editionId: candidate.id, chapterIndex } },
+        await tx.translationChapter.updateMany({
+          // A visible request may already have completed this chapter.
+          where: { editionId: candidate.id, chapterIndex, state: 'running' },
           data: {
-            state: attempts + 1 >= MAX_ATTEMPTS ? 'error' : 'queued',
+            state: failed ? 'error' : 'queued',
             attempts: attempts + 1,
-            retryAt:
-              attempts + 1 >= MAX_ATTEMPTS ? null : new Date(Date.now() + 5000 * 4 ** attempts),
+            retryAt: failed ? null : new Date(Date.now() + 5000 * 4 ** attempts),
             error: error instanceof BillingError ? error.code : '这部分译文暂时无法生成。',
           },
         });
-      const remaining = await tx.translationChapter.findMany({
-        where: { editionId: candidate.id, state: { not: 'ready' } },
-        select: { state: true },
-      });
-      const hasActive = remaining.some((c) => c.state === 'queued' || c.state === 'running');
-      const hasError = remaining.some((c) => c.state === 'error');
-      await tx.translationEdition.update({
-        where: { id: candidate.id },
-        data: {
-          state: hasActive ? 'active' : hasError ? 'error' : 'ready',
-          error: !hasActive && hasError ? '部分内容翻译失败，请重试。' : null,
-          leaseToken: null,
-          leaseUntil: null,
-        },
-      });
+      await updateTranslationState(tx, candidate.id, true);
     });
   } finally {
     clearInterval(heartbeat);

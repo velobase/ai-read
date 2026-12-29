@@ -10,6 +10,8 @@ Evidence is limited to 200 passages, 16,000 source characters in total and 4,000
 
 ## Identity and configuration
 
+On platforms with [free mobile AI](billing-payments.md#移动端-ai), guests can ask questions and request explanations without signing in. Each consumes one of 20 daily uses shared with chapter translations and story turns under the local guest ID. Retrying the same operation consumes no extra use. The guest limit ends at sign-in.
+
 History is displayed only for the current book, canonical service origin and stable account ID (or explicit guest identity). Account loading and account operations do not temporarily fall back to a guest history. Offline history remains available for an existing cached identity.
 
 Automatic conversation context is narrower: it requires the same origin, account and public AI configuration fingerprint. Only completed answers whose source IDs all belong to the newly selected scope can be reused. At most three recent compatible question/answer pairs are sent, with each previous answer capped at 4,000 characters. Stored answers are not truncated to this request budget.

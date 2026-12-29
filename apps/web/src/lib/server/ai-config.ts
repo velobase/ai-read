@@ -60,8 +60,24 @@ export async function serverAIConfig(
   userId?: string,
   platform: Platform = 'web',
 ): Promise<ServerAIConfig> {
-  if (authEnabled() && !userId)
+  const guest = userId?.startsWith('guest:');
+  const [user, billing] = await Promise.all([
+    userId && !guest
+      ? database.user.findUniqueOrThrow({
+          where: { id: userId },
+          select: { translationPrompt: true },
+        })
+      : null,
+    userId && process.env.DATABASE_URL ? getConfig() : undefined,
+  ]);
+  // A guest has no User row or saved prompt. Only a platform that opted into
+  // free mobile access can serve anonymous requests with platform credentials.
+  if (
+    (authEnabled() && !userId) ||
+    (guest && (platform === 'web' || !billing?.config.mobileAI[platform].free))
+  )
     return {
+      billing,
       platform: 'web',
       model: '',
       baseUrl: '',
@@ -70,15 +86,6 @@ export async function serverAIConfig(
       translationPrompt: effectiveTranslationPrompt(''),
       accountManaged: true,
     };
-  const [user, billing] = await Promise.all([
-    userId
-      ? database.user.findUniqueOrThrow({
-          where: { id: userId },
-          select: { translationPrompt: true },
-        })
-      : null,
-    userId && process.env.DATABASE_URL ? getConfig() : undefined,
-  ]);
   const model =
     (billing && vertexConfig(billing, platform, !!user)) ??
     (await defaultModel('reading', platform, billing));

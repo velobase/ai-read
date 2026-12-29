@@ -201,6 +201,7 @@ export async function store(
           ? {
               ...a,
               freeAI: true,
+              guest: true,
               enabled: true,
               memberOnly: false,
               price: 0,

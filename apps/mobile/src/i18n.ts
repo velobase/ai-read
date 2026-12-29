@@ -164,8 +164,10 @@ const zh = {
   aiExplainPrompt: '请解释这段文字的主要意思，并引用支持解释的原文。',
   aiPrivacy:
     '相关原文和问题会发送到此服务及其模型服务商，由 LeafRead 提供翻译服务。密钥保留在服务端。',
-  nativeAiSetup: `登录 ${appName('zh-CN')}，开启双语译文与查词释义。`,
-  nativeAiUnavailable: '当前账号的翻译服务暂不可用，请稍后重试。',
+  nativeAiSetup: '游客每天可使用 20 次 AI 功能，问答、释义、翻译和续写共享额度。',
+  guestAiLimit: '今天的 20 次游客 AI 额度已用完。请登录或明天再试。',
+  translateChapter: '翻译本章',
+  nativeAiUnavailable: '翻译服务暂不可用，请稍后重试。',
   nativeAiAvailable: '翻译服务已连接',
   offlineHint: '本机阅读无需账号。登录后可按需开启书库同步。',
 
@@ -718,9 +720,10 @@ const en: Record<TextKey, string> = {
     'Explain the main idea of this passage and cite the original words that support your explanation.',
   aiPrivacy:
     'Relevant passages and questions are sent to this service and its model provider. Usage may be billed. The API key stays on the server.',
-  nativeAiSetup: `Sign in to ${appName('en')} for bilingual reading and word lookup.`,
-  nativeAiUnavailable:
-    'Translation service is not available for this account yet. Please try again later.',
+  nativeAiSetup: 'Guests get 20 daily AI uses across questions, explanations, translation and writing.',
+  guestAiLimit: 'You’ve used all 20 guest AI requests for today. Sign in or try again tomorrow.',
+  translateChapter: 'Translate this chapter',
+  nativeAiUnavailable: 'Translation is unavailable. Please try again later.',
   nativeAiAvailable: 'Translation connected',
   offlineHint: 'Read locally without an account. Sign in to enable library sync when you choose.',
 

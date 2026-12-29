@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   billingEnabled,
   type BillingAction,
+  type BillingConfig,
   type ModelPrice,
   type Platform,
 } from '@/api-client/billing';
@@ -64,6 +65,8 @@ type RequestCharge = Unit & {
 };
 type Reservation = RequestCharge & {
   guestIp?: string;
+  /** One server-defined chapter can span visible and queued batches. */
+  guestUnit?: string;
   replayable?: boolean;
   billing?: Awaited<ReturnType<typeof getConfig>>;
 };
@@ -129,9 +132,9 @@ async function rateLimit(tx: Tx, key: string, max: number) {
   )
     throw new BillingError('guest_limit', '体验次数已用完，请登录', 403);
 }
-export async function guestCanGenerate(id: string, platform?: Platform) {
+export async function guestCanGenerate(id: string, platform: Platform, config: BillingConfig) {
   if (!process.env.DATABASE_URL) return false;
-  const { config } = await getConfig();
+  if (freeMobileAI(config, platform, id, 'fiction.turn')) return true;
   if (!billingEnabled(config, platform)) return false;
   if (config.actions.some((a) => a.id === 'fiction.turn' && a.guest)) return true;
   const [paid] = await database.$queryRaw<
@@ -139,12 +142,52 @@ export async function guestCanGenerate(id: string, platform?: Platform) {
   >`SELECT 1 FROM billing_purchase WHERE wallet=${id} AND amount>refunded LIMIT 1`;
   return !!paid || (await memberships(database, id)).length > 0;
 }
+// The wallet lock serializes reservations across replicas. Open requests occupy
+// a slot until settled or released. A chapter keeps its first use's UTC day.
+async function guestQuota(tx: Tx, user: string, unit: string, limit: number, action: string) {
+  const quota = 'guest-ai:' + digest(action + ':' + unit);
+  if (!limit) return quota;
+  const [day] = await tx.$queryRaw<{ used: number; existing: boolean }[]>`
+    SELECT count(*) FILTER (WHERE first_use >= (date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'))::int AS used,
+           coalesce(bool_or(quota=${quota}),false) AS existing
+    FROM (
+      SELECT quota,min(created) AS first_use FROM billing_hold
+      WHERE wallet=${user} AND quota LIKE 'guest-ai:%' AND state<>'released'
+      GROUP BY quota
+    ) AS uses`;
+  if (!day.existing && day.used >= limit)
+    throw new BillingError(
+      'guest_limit',
+      '今日游客 AI 次数已用完，请登录或明天再试。',
+      403,
+      action,
+    );
+  return quota;
+}
+
+// Explain the limit before queueing work. The worker checks again under the wallet lock.
+export async function assertGuestAllowance(
+  tx: Tx,
+  user: string,
+  unit: string,
+  billing: Reservation['billing'],
+  platform: Platform,
+) {
+  if (!user.startsWith('guest:')) return;
+  if (!billing || !freeMobileAI(billing.config, platform, user, 'reading.translate'))
+    throw new BillingError('login_required', '请登录后继续', 403, 'reading.translate');
+  await guestQuota(tx, user, unit, billing.config.guestDaily, 'reading.translate');
+}
+
 export async function reserve(input: Reservation, transaction?: Tx): Promise<Charge | undefined> {
   const { user, action, key, platform, model, characters, images, seconds } = input;
   if (!user || !process.env.DATABASE_URL) return;
   const { config: c, version } = input.billing ?? (await getConfig());
   const active = billingEnabled(c, platform);
   const freeAI = freeMobileAI(c, platform, user, action);
+  const guest = user.startsWith('guest:');
+  if (guest && !freeAI && action.startsWith('reading.'))
+    throw new BillingError('login_required', '请登录后继续', 403, action);
   if (!active && !freeAI) return;
   const units = { characters, images, seconds };
   const rule = c.actions.find((r) => r.id === action);
@@ -159,16 +202,16 @@ export async function reserve(input: Reservation, transaction?: Tx): Promise<Cha
         return 'replay' as const;
       throw new BillingError('request_conflict', '本次操作已受理，请刷新后重试', 409, action);
     }
-    const guest = user.startsWith('guest:');
     const plans = freeAI ? [] : await memberships(tx, user);
     await welcome(tx, profile, c, active);
     if (!guest) await tasks(tx, profile, c, '', active);
-    const [paid] = guest
-      ? await tx.$queryRaw<
-          unknown[]
-        >`SELECT 1 FROM billing_purchase WHERE wallet=${user} AND amount>refunded LIMIT 1`
-      : [];
-    const freeGuest = guest && !plans.length && !paid;
+    const [paid] =
+      guest && !freeAI
+        ? await tx.$queryRaw<
+            unknown[]
+          >`SELECT 1 FROM billing_purchase WHERE wallet=${user} AND amount>refunded LIMIT 1`
+        : [];
+    const freeGuest = guest && !freeAI && !plans.length && !paid;
     if (freeGuest && !rule.guest)
       throw new BillingError('login_required', '请登录后继续', 403, action);
     const benefit = plans[0]?.plan.benefits.find((b) => b.action === action);
@@ -176,7 +219,11 @@ export async function reserve(input: Reservation, transaction?: Tx): Promise<Cha
       throw new BillingError('membership_required', '此功能需要会员权益', 402, action);
     // Waive before assigning a quota so neither member nor welcome uses are consumed.
     let ratio = rule.enabled && !freeAI ? 1 - (benefit?.discountPercent || 0) / 100 : 0;
-    let quota = '';
+    // The initial passage is copied from the book or story without a model call.
+    let quota =
+      guest && freeAI && action !== 'fiction.start'
+        ? await guestQuota(tx, user, input.guestUnit ?? key, c.guestDaily, action)
+        : '';
     if (benefit?.access === 'unlimited') ratio = 0;
     if (
       ratio &&

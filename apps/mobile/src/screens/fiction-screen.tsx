@@ -34,7 +34,7 @@ function lastSaveKey(user: string | undefined, language: FictionSave['language']
 }
 
 function FictionLibrary({ onReading, active, target, onTargetHandled }: Props) {
-  const { colors, preferences, notify, openAccount } = useApp();
+  const { colors, preferences, notify } = useApp();
   const user = useAccount().session?.user.id;
   const push = usePush();
   const language = preferences.locale === 'zh-CN' ? 'zh' : 'en';
@@ -173,7 +173,6 @@ function FictionLibrary({ onReading, active, target, onTargetHandled }: Props) {
         focusChoices={focusChoices}
         active={active}
         story={story}
-        signIn={openAccount}
         session={session}
         saves={catalog.saves.filter(
           (save) => save.storyId === story.id && save.language === session.save.language,

@@ -1,8 +1,8 @@
-import { appName } from '../i18n';
+import { appName, translate } from '../i18n';
 import { createFictionClient, saveRequests, type FictionClient } from '@/api-client';
 import { serviceFetch } from './service-fetch';
 import { randomUUID } from 'expo-crypto';
-import { billingCountryHeaders, guestId } from './billing-identity';
+import { aiIdentityHeaders, billingCountryHeaders, isGuestLimit } from './billing-identity';
 import { accountRevision, requestScope } from './account';
 import { apiOrigin } from './server-origin';
 
@@ -22,8 +22,7 @@ export async function withFictionClient<T>(
       if (init.method === 'POST' && !headers.has('Idempotency-Key'))
         headers.set('Idempotency-Key', randomUUID());
       headers.set('Origin', scope.origin);
-      if (auth.Authorization) headers.set('Authorization', auth.Authorization);
-      else headers.set('X-Fiction-Guest', guestId());
+      for (const [key, value] of Object.entries(aiIdentityHeaders(auth))) headers.set(key, value);
       scope.assertCurrent();
       const response = await serviceFetch(scope.origin + path, {
         method: init.method,
@@ -43,6 +42,7 @@ export async function withFictionClient<T>(
 }
 
 export function fictionError(error: unknown, zh: boolean): string {
+  if (isGuestLimit(error)) return translate(zh ? 'zh-CN' : 'en', 'guestAiLimit');
   if (error instanceof Error && 'code' in error && error.message) return error.message;
   return zh
     ? `没能连接到${appName('zh-CN')}，请稍后重试。`

@@ -12,6 +12,7 @@ import { useLibrary } from '../library-context';
 import { useApp } from '../context';
 import { apiOrigin } from '../adapters/api';
 import { useAccount } from '../adapters/account';
+import { isGuestLimit } from '../adapters/billing-identity';
 import { bookTranslationSession } from '../adapters/book-translation';
 import {
   cachedBookTranslations,
@@ -24,7 +25,7 @@ import {
 
 const emptySaved: SavedTranslations = {};
 const emptyTranslations: Record<string, string> = {};
-type Status = 'idle' | 'loading' | 'offline' | 'error' | 'signin';
+type Status = 'idle' | 'loading' | 'offline' | 'error' | 'guest_limit';
 type Work = {
   scope: string;
   status: Status;
@@ -34,7 +35,7 @@ type Work = {
 
 /**
  * Single-writer durable translation hook:
- * The server worker owns chapter translation (fast first-screen batch + sliding [N, N+1] window).
+ * The server worker owns chapter translation. Guests opt into one chapter at a time.
  * No concurrent fast-lane double-write competes with the worker.
  */
 export function useChapterTranslation(
@@ -59,6 +60,7 @@ export function useChapterTranslation(
     book.id,
     language,
     account.revision,
+    account.session ? null : position.chapter,
   ]);
   const current = useRef({ scope, chapter: position.chapter });
   current.current = { scope, chapter: position.chapter };
@@ -71,12 +73,7 @@ export function useChapterTranslation(
   const [load, setLoad] = useState({ scope, loading: true, error: false });
   const [work, setWork] = useState<Work>({
     scope,
-    status:
-      sameLanguage || !active
-        ? 'idle'
-        : !account.loading && !account.session
-          ? 'signin'
-          : 'loading',
+    status: sameLanguage || !active ? 'idle' : 'loading',
     progress: null,
     failed: false,
   });
@@ -119,22 +116,18 @@ export function useChapterTranslation(
     void refresh();
   }, [refresh]);
 
-  // Single-writer background synchronization: activates [chapter, chapter + 1] on the server
-  // and pulls newly completed paragraphs (800ms cadence until first screen arrives, then 2000ms).
+  // Pull newly completed paragraphs until the requested chapter is ready.
   useEffect(() => {
     if (!active || sameLanguage) {
       setWork({ scope, status: 'idle', progress: null, failed: false });
       return;
     }
     if (account.loading || account.busy) return;
-    if (!account.session) {
-      setWork({ scope, status: 'signin', progress: null, failed: false });
-      return;
-    }
     const controller = new AbortController();
     let disposed = false;
     let foreground = AppState.currentState !== 'background' && AppState.currentState !== 'inactive';
     let running = false;
+    let blocked = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let action: 'ensure' | 'retry' | null = 'ensure';
     let lastChapter = -1;
@@ -158,7 +151,7 @@ export function useChapterTranslation(
       if (owns() && foreground) timer = setTimeout(() => void poll(), delay);
     }
     async function poll() {
-      if (!owns() || !foreground || running) return;
+      if (!owns() || !foreground || running || blocked) return;
       running = true;
       let delay: number | null = 2000;
       try {
@@ -172,9 +165,15 @@ export function useChapterTranslation(
           throw error;
         }
         if (!owns()) return;
-        const payment = billing.current.observe(scope, edition);
         lastChapter = chapter;
         const activeChapter = edition?.chapters.find((c) => c.index === chapter);
+        if (activeChapter?.error === 'guest_limit' || activeChapter?.error === 'login_required') {
+          blocked = true;
+          delay = null;
+          publish(activeChapter.error === 'guest_limit' ? 'guest_limit' : 'error');
+          return;
+        }
+        const payment = account.session && billing.current.observe(scope, edition);
         const chapterStatus: Status =
           activeChapter?.state === 'ready'
             ? 'idle'
@@ -195,13 +194,19 @@ export function useChapterTranslation(
           activeChapter.state !== 'error' &&
           activeChapter.completedChunks === 0;
         delay =
-          edition?.state === 'ready' && chapterStatus === 'idle'
+          (edition?.state === 'ready' || !account.session) && chapterStatus === 'idle'
             ? null
             : awaitingFirstScreen
               ? 800
               : 2000;
       } catch (error) {
         if (!owns()) return;
+        if (isGuestLimit(error) || (error as { status?: number })?.status === 403) {
+          blocked = true;
+          delay = null;
+          publish(isGuestLimit(error) ? 'guest_limit' : 'error');
+          return;
+        }
         console.error(
           'Background book translation could not be synchronized',
           { bookId: book.id, language },
@@ -217,6 +222,7 @@ export function useChapterTranslation(
       }
     }
     retryRequest.current = () => {
+      blocked = false;
       billing.current.reset();
       action = 'retry';
       publish('loading');
@@ -250,7 +256,7 @@ export function useChapterTranslation(
     async (chapterIndex: number, paragraphId: string): Promise<string | null> => {
       const existing = savedRef.current[language]?.[paragraphId];
       if (existing?.trim()) return existing;
-      if (!account.session || sameLanguage) return null;
+      if (account.busy || account.loading || sameLanguage) return null;
       const controller = new AbortController();
       const owns = () => lease.isCurrent() && current.current.scope === scope;
       const session = bookTranslationSession(lease, book, apiOrigin, language, {
@@ -261,7 +267,7 @@ export function useChapterTranslation(
       if (owns()) await refresh();
       return result[paragraphId] || null;
     },
-    [account.session, sameLanguage, lease, book, language, scope, refresh],
+    [account.busy, account.loading, sameLanguage, lease, book, language, scope, refresh],
   );
 
   const scoped = work.scope === scope;
@@ -278,7 +284,7 @@ export function useChapterTranslation(
     loadError,
     status: sameLanguage || !active ? ('idle' as const) : scoped ? work.status : ('loading' as const),
     progress: scoped ? work.progress : null,
-    canRetry: Boolean(account.session && !sameLanguage && (scoped ? work.status === 'error' : false)),
+    canRetry: !sameLanguage && scoped && (work.status === 'error' || work.status === 'guest_limit'),
     retry: () => retryRequest.current?.(),
     refresh,
     translateParagraph,

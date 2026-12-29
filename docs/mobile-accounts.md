@@ -1,6 +1,6 @@
 # Native account connection
 
-Profile offers Apple and Google sign-in. The same provider identity opens the same account on the web, iOS and Android. Sign-in grants access to the platform's AI service. Separate approval enables sync of account books, reading progress, notes and bookmarks. Neither action uploads device books automatically.
+Profile offers Apple and Google sign-in. The same provider identity opens the same account on the web, iOS and Android. On iOS and Android, [free AI](billing-payments.md#移动端-ai) allows guest access when enabled for that platform. The local guest ID has a shared daily allowance of 20 uses. Each question, explanation, chapter translation or story turn counts once, including in-book continuations. Opening a save, background steps and retries of the same action add no uses. Signing in removes this guest limit. Separate approval enables sync of account books, reading progress, notes and bookmarks. Neither action uploads device books automatically.
 
 The App starts with the existing device library. The account screen offers explicit library authorization/opening and a return to device storage. Account databases and attachments are scoped by canonical server origin plus stable user ID; the device database is preserved. This is implemented functionality, with real account authorization, sync round trips and multi-account switching still awaiting runtime verification. The [native sync design](native-sync-design.md) details the storage, outbox, recovery and verification boundaries.
 

@@ -6,6 +6,7 @@ import {
 } from '@/api-client';
 import { validSyncId } from '@/reading';
 import { accountRevision, accountSnapshot, requestScope } from './account';
+import { aiIdentityHeaders } from './billing-identity';
 import { measured } from './diagnostics';
 import { assertLibraryHandle, type LibraryLease } from './library-scope';
 import { normalizeServerOrigin } from './server-origin';
@@ -199,7 +200,7 @@ async function exchange(
       headers: {
         Accept: 'application/json',
         Origin: origin,
-        ...authorization,
+        ...(path === '/api/mobile/v2/config' ? aiIdentityHeaders(authorization) : authorization),
         ...(options.userId ? { 'x-reader-user': options.userId } : {}),
         ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       },

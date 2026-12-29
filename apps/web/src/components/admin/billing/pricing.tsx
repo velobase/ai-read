@@ -102,8 +102,8 @@ export function Settings({
       <Section
         title={t('移动端 AI 模型与免费使用', 'Mobile AI models & free access')}
         hint={t(
-          '仅适用于已登录的原生 App 用户，覆盖阅读问答、选文解释、关键词检索、翻译和故事续写。免费时固定使用 GCP DeepSeek，每次按 0 积分记账，无需会员且不消耗免费次数或会员额度。Web、访客和其他付费项目不受影响。',
-          'Applies to signed-in app users for reading Q&A, explanations, search terms, translation and story continuations. Free access uses GCP DeepSeek and records each use at 0 credits. It requires no membership and uses no free or member quotas. Web, guests and other paid features are unaffected.',
+          '开启后，App 用户无需登录即可使用 GCP DeepSeek，每次按 0 积分记账。游客使用下方的每日额度，登录后不受游客额度限制。Web 和其他付费项目不受影响。',
+          'Free access lets app users use GCP DeepSeek without signing in. Each use is recorded at 0 credits. The daily guest allowance below applies until sign-in. Web and other paid features are unaffected.',
         )}
       >
         <div className="b-pair">
@@ -158,8 +158,8 @@ export function Settings({
       <Section
         title={t('新用户与访客', 'New users & guests')}
         hint={t(
-          '访客限额用于免费访客推进剧情。每分钟上限由所有访客共享，每日上限按 UTC 计算。赠送为 0 表示不赠送，限额为 0 表示不限。',
-          'These limits apply to free guest turns. The per-minute cap is global and days use UTC. Zero grants no welcome credits or removes a rate limit.',
+          '移动端免费 AI 按游客每天合计，问答、解释、续写每次计 1，翻译每章计 1。每日 UTC 零点刷新。每分钟及 IP 限额用于常规计费下的免费剧情体验。限额为 0 表示不限。',
+          'Free mobile AI shares a daily cap per guest across questions, explanations, story turns and translated chapters. It resets at midnight UTC. The minute and IP caps apply to guest story trials under regular billing. Zero means unlimited.',
         )}
       >
         <div className="b-grid">

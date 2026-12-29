@@ -35,6 +35,15 @@ export function guestId() {
   return id;
 }
 
+export function aiIdentityHeaders(auth: Record<string, string>): Record<string, string> {
+  return auth.Authorization ? auth : { ...auth, 'X-Fiction-Guest': guestId() };
+}
+
+export function isGuestLimit(error: unknown) {
+  const detail = error as { code?: string; cause?: { code?: string } } | null;
+  return detail?.code === 'guest_limit' || detail?.cause?.code === 'guest_limit';
+}
+
 export function rememberGuestPurchase(guest: string) {
   const prior = Storage.getItemSync(pending(guest));
   Storage.setItemSync(pending(guest), '1');

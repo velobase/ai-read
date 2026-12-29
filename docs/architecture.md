@@ -159,7 +159,7 @@ erDiagram
     }
 ```
 
-The authenticated account API updates `User.translationPrompt` separately from offline reading sync. [Platform AI settings](deployment.md#platform-ai) come from `AiModel` and the published billing configuration. Signed-in native sessions carry the platform that determines the model and applicable credit rules.
+The authenticated account API updates `User.translationPrompt` separately from offline reading sync. [Platform AI settings](deployment.md#platform-ai) come from `AiModel` and the published billing configuration. Signed-in native sessions carry the platform that determines the model and applicable credit rules. When [free AI](billing-payments.md#移动端-ai) is enabled for iOS or Android, that platform also accepts a local guest ID with a shared allowance of 20 AI uses per day. The limit applies only to guests. Library sync still requires a separate grant.
 
 `prisma/schema.prisma` is the exact field definition. Each reading record also has a mutation ID, update time and deletion marker. Composite keys and foreign keys include the owner, retaining compatible local book and paragraph IDs. A book’s parsed content is immutable while active; shelf status, pinning, grouping and hiding live in `shelfState`. All account data is stored in PostgreSQL, including parsed text and covers. The raw EPUB/TXT file is not uploaded.
 

@@ -29,7 +29,6 @@ model User {
   books                 Book[]
   aiConnection          AIConnection?
   translationEditions   TranslationEdition[]
-  translationSelections TranslationSelection[]
   storySaves            StorySave[]
 }
 
@@ -186,7 +185,9 @@ model TranslationCache {
 // disconnects and process restarts; a lease fences competing server instances.
 model TranslationEdition {
   id             String                 @id
+  // userId scopes both accounts and guest:<hash>. PostgreSQL derives accountId.
   userId         String
+  accountId      String?                @default(dbgenerated())
   bookId         String
   targetLanguage String
   sourceHash     String
@@ -199,10 +200,12 @@ model TranslationEdition {
   leaseUntil     DateTime?
   createdAt      DateTime               @default(now())
   updatedAt      DateTime               @updatedAt
-  user           User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User?                  @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   chapters       TranslationChapter[]
   selections     TranslationSelection[]
 
+  @@unique([id, userId])
+  @@index([accountId])
   @@index([userId, bookId, targetLanguage, createdAt])
   @@index([state, leaseUntil])
 }
@@ -233,8 +236,7 @@ model TranslationSelection {
   bookId         String
   targetLanguage String
   editionId      String
-  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  edition        TranslationEdition @relation(fields: [editionId], references: [id], onDelete: Cascade)
+  edition        TranslationEdition @relation(fields: [editionId, userId], references: [id, userId], onDelete: Cascade)
 
   @@id([userId, bookId, targetLanguage])
 }

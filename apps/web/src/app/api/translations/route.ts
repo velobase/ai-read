@@ -2,6 +2,7 @@ import { logException, observedRoute } from '@/logger';
 import { billingFailure } from '@/lib/server/billing/charging';
 import { auth } from '@/lib/server/auth';
 import { authEnabled } from '@/lib/server/auth-config';
+import { mobileGuest } from '@/lib/server/mobile-ai';
 import {
   readTranslationChapter,
   ensureTranslation,
@@ -19,6 +20,7 @@ async function identity(request: Request) {
     const { user, platform } = await requireMobileSession(request);
     return { userId: user.id, platform };
   }
+  if (request.headers.has('x-fiction-guest')) return mobileGuest(request);
   const userId = authEnabled() ? (await auth())?.user?.id : undefined;
   return userId && request.headers.get('x-reader-user') === userId
     ? { userId, platform: 'web' as const }
@@ -52,6 +54,8 @@ async function handleGET(request: Request) {
       editionId: params.get('editionId'),
       chapter: params.get('chapter'),
     });
+    const bill = billingFailure(error);
+    if (bill) return bill;
     return Response.json(
       { error: error instanceof TranslationRequestError ? error.code : 'translation_load_failed' },
       { status: error instanceof TranslationRequestError ? error.status : 503 },
