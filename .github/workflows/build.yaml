@@ -37,7 +37,7 @@ jobs:
           set -euo pipefail
           for target in runtime migrate; do
             docker buildx build --platform linux/amd64 --target "$target" \
-              --label "org.opencontainers.image.revision=$VERSION" \
+              --build-arg "SOURCE_COMMIT=$VERSION" --label "org.opencontainers.image.revision=$VERSION" \
               --tag "$REGISTRY/$target:sha-$VERSION" --push .
           done
           # GitOps selects this exact commit's two image digests; no mutable alias is needed.

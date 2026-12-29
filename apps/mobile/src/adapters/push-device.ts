@@ -1,9 +1,9 @@
 import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import { randomUUID } from 'expo-crypto';
-import { fetch as nativeFetch } from 'expo/fetch';
+import { serviceFetch } from './service-fetch';
 import { apiOrigin } from './server-origin';
-import { deviceHeaders, platform } from './billing-identity';
+import { billingCountryHeaders, platform } from './billing-identity';
 import type { Locale } from '../i18n';
 
 // This UUID can revoke a registration even after logout. Keep it in the
@@ -62,12 +62,14 @@ export function unregisterInstallation(keepUser?: string) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
     try {
-      const response = await nativeFetch(apiOrigin + '/api/outreach', {
+      const response = await serviceFetch(apiOrigin + '/api/outreach', {
         method: 'POST',
-        credentials: 'omit',
-        redirect: 'error',
         signal: controller.signal,
-        headers: { ...deviceHeaders(), Origin: apiOrigin, 'Content-Type': 'application/json' },
+        headers: {
+          ...billingCountryHeaders(),
+          Origin: apiOrigin,
+          'Content-Type': 'application/json',
+        },
         body: JSON.stringify({ op: 'unregister', installationId: id, platform }),
       });
       if (!response.ok)

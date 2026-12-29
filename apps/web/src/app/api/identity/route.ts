@@ -34,4 +34,4 @@ async function handleGET() {
   );
 }
 
-export const GET = observedRoute('api.identity', handleGET);
+export const GET = observedRoute('api.identity', handleGET, '/api/identity');

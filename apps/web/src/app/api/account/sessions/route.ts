@@ -42,4 +42,4 @@ async function handleDELETE(request: Request) {
   return Response.json({ ok: true });
 }
 
-export const DELETE = observedRoute('api.account.sessions', handleDELETE);
+export const DELETE = observedRoute('api.account.sessions', handleDELETE, '/api/account/sessions');

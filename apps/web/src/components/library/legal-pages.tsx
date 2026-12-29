@@ -104,13 +104,26 @@ export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
                     4. 诊断、可选统计与数据自主权
                   </h2>
                   <p>
-                    本应用不含广告。本次会话的性能和操作诊断只保存在页面内存。部署者可配置 PostHog
-                    匿名统计；只有你在“设置 →
-                    诊断与隐私”主动开启后，操作类型、耗时和错误类别才会发送。统计不含账号、书名、正文、笔记、问题、密钥、完整网址或搜索词，不创建用户画像或录屏；你可随时关闭，浏览器的
-                    DNT/GPC
-                    隐私信号也会阻止发送。服务端排障日志保留完整异常、原因链和上游错误响应，沿用已有访问控制；受保护的运行指标和可选
-                    trace 记录操作分类与耗时。你可以随时在“我 →
-                    数据与备份”中导出完整阅读备份（JSON）或将笔记导出为
+                    本应用不含广告。浏览器的本地诊断记录只保存在当前页面的内存中。部署者可配置
+                    PostHog 匿名统计。只有你在“设置 →
+                    诊断与隐私”主动开启后，浏览器才会发送操作类型、耗时和错误类别。
+                    统计不含账号、书名、正文、笔记、问题、密钥、完整网址或搜索词，不创建用户画像或录屏。你可随时关闭统计，浏览器的
+                    DNT/GPC 隐私信号也会阻止发送。
+                  </p>
+                  <p className="mt-2">
+                    使用在线功能时，服务器会记录 API
+                    请求类别、状态和耗时。根据客户端提供的信息，还可能记录平台、应用版本、构建号、更新标识、系统版本、设备型号、语言及随机生成的会话和请求标识。
+                    Cloudflare 根据 IP
+                    地址估算位置，服务器可能记录所在洲、国家或地区、区域名称及代码、城市、都会区代码、邮编、时区和大致经纬度。
+                    此过程不使用 GPS，也不需要定位权限。
+                  </p>
+                  <p className="mt-2">
+                    我们通过服务端日志和请求链路排查故障、分析性能。这些数据由 Google
+                    Cloud 托管，并受访问权限控制。
+                    排障日志保留完整异常、原因链和上游错误响应。这些运维记录独立于可选统计。
+                  </p>
+                  <p className="mt-2">
+                    你可以随时在“我 → 数据与备份”中导出完整阅读备份（JSON）或将笔记导出为
                     Markdown，也可随时清除浏览器本地存储或退出登录设备。
                   </p>
                 </div>
@@ -178,18 +191,33 @@ export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
                     4. Diagnostics, Optional Analytics & Data Portability
                   </h2>
                   <p>
-                    LeafRead has no advertising. Session performance and activity diagnostics stay
-                    in page memory. Deployments may configure anonymous PostHog analytics, sent only
-                    after you opt in under Settings → Diagnostics & privacy. Events contain action
-                    types, timings and error categories, excluding accounts, book titles, text,
-                    notes, questions, keys, full URLs and search terms. No person profiles or
-                    session recordings are created. You may turn analytics off at any time; browser
-                    DNT/GPC signals also prevent sending. Server diagnostic logs retain complete
-                    exceptions, cause chains and upstream error responses under the existing access
-                    controls. Protected operational metrics and optional traces record operation
-                    classifications and timings. You can export your books, notes, and reading
-                    progress at any time under Me → Data & backups, export notes as Markdown, or
-                    revoke active device sessions under Account & security.
+                    LeafRead has no advertising. Local browser diagnostics stay in page memory.
+                    Deployments may configure anonymous PostHog analytics, sent only after you opt
+                    in under Settings → Diagnostics & privacy. Events contain action types, timings
+                    and error categories, excluding accounts, book titles, text, notes, questions,
+                    keys, full URLs and search terms. No person profiles or session recordings are
+                    created. You may turn analytics off at any time. Browser DNT/GPC signals also
+                    block analytics.
+                  </p>
+                  <p className="mt-2">
+                    When you use online features, the server records the API request category,
+                    status and duration. It may also record the platform, app version, build number,
+                    update ID, OS version, device model, language and randomly generated session and
+                    request IDs. Cloudflare estimates your location from your IP address. The server
+                    may record the continent, country or territory, region and region code, city,
+                    metro code, postal code, time zone and approximate latitude and longitude. This
+                    does not use GPS or require location permission.
+                  </p>
+                  <p className="mt-2">
+                    We use access-controlled server logs and request traces hosted on Google
+                    Cloud to troubleshoot problems and analyze performance. Logs retain complete
+                    exceptions, cause chains and upstream error responses. These operational records
+                    are separate from optional analytics.
+                  </p>
+                  <p className="mt-2">
+                    You can export your books, notes, and reading progress at any time under Me →
+                    Data & backups, export notes as Markdown, or revoke active device sessions under
+                    Account & security.
                   </p>
                 </div>
               </>

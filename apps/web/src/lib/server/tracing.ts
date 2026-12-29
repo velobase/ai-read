@@ -19,12 +19,31 @@ export function registerTracing() {
     throw new Error('Invalid trace collector configuration.');
   const configured = Number(process.env.OTEL_TRACES_SAMPLE_RATIO ?? '0.1');
   const ratio = Number.isFinite(configured) ? Math.min(1, Math.max(0, configured)) : 0.1;
+  const exporter = new OTLPTraceExporter({ url: endpoint.href, timeoutMillis: 5000 });
   const provider = new TracerProvider({
-    resource: resourceFromAttributes({ 'service.name': process.env.OTEL_SERVICE_NAME || 'bypage' }),
+    resource: resourceFromAttributes({
+      'service.name': process.env.OTEL_SERVICE_NAME || 'leafread',
+      'service.namespace': 'leafread',
+      ...(process.env.OTEL_SERVICE_VERSION
+        ? { 'service.version': process.env.OTEL_SERVICE_VERSION }
+        : {}),
+      'deployment.environment.name':
+        process.env.OTEL_DEPLOYMENT_ENVIRONMENT || process.env.NODE_ENV,
+    }),
     sampler: new ParentBasedSampler({ root: new TraceIdRatioBasedSampler(ratio) }),
     spanProcessors: [
       new BatchSpanProcessor({
-        exporter: new OTLPTraceExporter({ url: endpoint.href, timeoutMillis: 5000 }),
+        exporter: {
+          export(spans, done) {
+            exporter.export(spans, (result) => {
+              if (result.error)
+                logException('tracing.export', result.error, { spanCount: spans.length });
+              done(result);
+            });
+          },
+          forceFlush: () => exporter.forceFlush(),
+          shutdown: () => exporter.shutdown(),
+        },
         maxQueueSize: 512,
         maxExportBatchSize: 64,
         scheduledDelayMillis: 5000,
@@ -34,7 +53,7 @@ export function registerTracing() {
   shared.bypageTracer = provider;
   // Intentionally private provider: automatic HTTP/SQL instrumentation could capture
   // book IDs, callback URLs, credentials or query text. Only our allowlisted spans export.
-  setTelemetryTracer(provider.getTracer('bypage', '0.1.0'));
+  setTelemetryTracer(provider.getTracer('leafread'));
   process.once('SIGTERM', () => {
     void provider.shutdown().catch((error) => logException('tracing.shutdown', error));
   });

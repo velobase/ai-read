@@ -1,20 +1,21 @@
+import { observedRoute, logException } from '@/logger';
 import { auth } from '@/lib/server/auth';
 import { accountBody, unauthorized } from '@/lib/server/account-request';
 import { database } from '@/prisma/database';
 import { publicAIConfig } from '@/lib/server/ai-config';
 import { MAX_TRANSLATION_PROMPT_LENGTH } from '@/lib/translation-prompt';
 export const runtime = 'nodejs';
-export async function GET() {
+async function handleGET() {
   const userId = (await auth())?.user?.id;
   if (!userId) return unauthorized();
   try {
     return Response.json(await publicAIConfig(userId));
   } catch (error) {
-    console.error('ai.config.read', { userId }, error);
+    logException('ai.config.read', error, { userId });
     return Response.json({ error: 'AI service is temporarily unavailable' }, { status: 503 });
   }
 }
-export async function PUT(request: Request) {
+async function handlePUT(request: Request) {
   const userId = (await auth())?.user?.id;
   if (!userId || request.headers.get('x-reader-user') !== userId) return unauthorized();
   try {
@@ -31,7 +32,10 @@ export async function PUT(request: Request) {
     });
     return Response.json(await publicAIConfig(userId));
   } catch (error) {
-    console.error('ai.config.save', { userId }, error);
+    logException('ai.config.save', error, { userId });
     return Response.json({ error: 'Could not save translation preferences' }, { status: 503 });
   }
 }
+
+export const GET = observedRoute('api.account.ai', handleGET, '/api/account/ai');
+export const PUT = observedRoute('api.account.ai', handlePUT, '/api/account/ai');

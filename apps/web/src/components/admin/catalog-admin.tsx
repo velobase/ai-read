@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch, openApiUpload } from '@/lib/api-fetch';
 import { useEffect, useState } from 'react';
 import type { Book } from '@/lib/types';
 
@@ -48,7 +49,7 @@ const buttonClass =
 const secondaryClass =
   'rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm disabled:opacity-40';
 async function api(path: string, options?: RequestInit) {
-  const response = await fetch(path, options);
+  const response = await apiFetch(path, options);
   const body = await response.json();
   if (!response.ok) throw new Error(body.error || 'Request failed');
   return body;
@@ -137,8 +138,7 @@ export function CatalogAdmin() {
       setProgress(0);
       try {
         await new Promise<void>((resolve, reject) => {
-          const xhr = new XMLHttpRequest();
-          xhr.open('POST', `/api/admin/catalog/${selected}/upload`);
+          const xhr = openApiUpload(`/api/admin/catalog/${selected}/upload`);
           xhr.setRequestHeader('Content-Type', 'application/octet-stream');
           xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
           xhr.upload.onprogress = (e) => {

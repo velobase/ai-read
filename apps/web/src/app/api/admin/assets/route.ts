@@ -1,6 +1,6 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { fileTypeFromBuffer } from 'file-type';
-import { logException } from '@/logger';
+import { logException, observedRoute, currentRequestId } from '@/logger';
 import { administrator } from '@/lib/server/admin';
 import { readAdminUpload, UploadError } from '@/lib/server/admin-upload';
 import { accountBody } from '@/lib/server/account-request';
@@ -17,7 +17,7 @@ export const runtime = 'nodejs';
 const allowed = new Set(['jpg', 'png', 'webp', 'gif', 'mp4', 'webm', 'mp3', 'm4a', 'ogg', 'wav']);
 
 async function handle(request: Request, action: () => Promise<Response>) {
-  const requestId = randomUUID();
+  const requestId = currentRequestId();
   try {
     if (!(await administrator()))
       return Response.json({ error: 'Administrator access required' }, { status: 403 });
@@ -34,14 +34,14 @@ async function handle(request: Request, action: () => Promise<Response>) {
   }
 }
 
-export function GET(request: Request) {
+function handleGET(request: Request) {
   return handle(request, async () => {
     const cursor = new URL(request.url).searchParams.get('cursor');
     return Response.json(await listPublicMedia(cursor || undefined));
   });
 }
 
-export function POST(request: Request) {
+function handlePOST(request: Request) {
   return handle(request, async () => {
     const bytes = await readAdminUpload(request);
     // Derive type and key from the file. Never trust an uploaded filename or MIME header.
@@ -59,7 +59,7 @@ export function POST(request: Request) {
   });
 }
 
-export function DELETE(request: Request) {
+function handleDELETE(request: Request) {
   return handle(request, async () => {
     const key = mediaKey((await accountBody(request)).url);
     if (!key) return Response.json({ error: 'Invalid media URL' }, { status: 400 });
@@ -67,3 +67,7 @@ export function DELETE(request: Request) {
     return Response.json({ ok: true });
   });
 }
+
+export const GET = observedRoute('api.admin.assets', handleGET, '/api/admin/assets');
+export const POST = observedRoute('api.admin.assets', handlePOST, '/api/admin/assets');
+export const DELETE = observedRoute('api.admin.assets', handleDELETE, '/api/admin/assets');

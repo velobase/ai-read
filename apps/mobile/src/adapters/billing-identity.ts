@@ -6,25 +6,21 @@ import Storage from 'expo-sqlite/kv-store';
 import { apiOrigin } from './server-origin';
 
 export const platform = Platform.OS === 'android' ? 'android' : 'ios';
-const build =
-  Number(
-    platform === 'android'
-      ? (Constants.platform?.android?.versionCode ?? Constants.expoConfig?.android?.versionCode)
-      : (Constants.platform?.ios?.buildNumber ?? Constants.expoConfig?.ios?.buildNumber),
-  ) || 0;
+export const nativeBuild =
+  platform === 'android'
+    ? (Constants.platform?.android?.versionCode ?? Constants.expoConfig?.android?.versionCode)
+    : (Constants.platform?.ios?.buildNumber ?? Constants.expoConfig?.ios?.buildNumber);
+const build = Number(nativeBuild) || 0;
 
 export function deviceInfo() {
   const region = getLocales()[0]?.regionCode?.toUpperCase() || '';
   return { platform, build, country: /^[A-Z]{2}$/.test(region) ? region : undefined };
 }
 
-export function deviceHeaders() {
+// Only endpoints that need the existing billing region receive this header.
+export function billingCountryHeaders(): Record<string, string> {
   const { country } = deviceInfo();
-  return {
-    'X-Bypage-Client': platform,
-    'X-Bypage-Build': String(build),
-    ...(country ? { 'X-Bypage-Country': country } : {}),
-  };
+  return country ? { 'X-Bypage-Country': country } : {};
 }
 
 const guestKey = 'fiction-guest:' + apiOrigin;

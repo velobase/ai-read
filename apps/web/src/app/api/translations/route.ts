@@ -21,7 +21,7 @@ async function identity(request: Request) {
 }
 
 // Readers observe durable server work; disconnecting never cancels translation.
-export const GET = observedRoute('api.translations.read', async (request: Request) => {
+async function handleGET(request: Request) {
   const params = new URL(request.url).searchParams;
   const bookId = params.get('bookId') || '';
   const language = params.get('language') || '';
@@ -51,9 +51,11 @@ export const GET = observedRoute('api.translations.read', async (request: Reques
       { status: error instanceof TranslationRequestError ? error.status : 503 },
     );
   }
-});
+}
 
-export const POST = observedRoute('api.translations.write', async (request: Request) => {
+export const GET = observedRoute('api.translations.read', handleGET, '/api/translations');
+
+async function handlePOST(request: Request) {
   try {
     const userId = await identity(request);
     if (!userId) return Response.json({ error: 'native_session_required' }, { status: 401 });
@@ -103,4 +105,6 @@ export const POST = observedRoute('api.translations.write', async (request: Requ
       },
     );
   }
-});
+}
+
+export const POST = observedRoute('api.translations.write', handlePOST, '/api/translations');

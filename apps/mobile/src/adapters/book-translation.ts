@@ -1,7 +1,7 @@
 import { reportBillingFailure } from '@/api-client/billing-events';
 import { randomUUID } from 'expo-crypto';
-import { deviceHeaders } from './billing-identity';
-import { fetch as nativeFetch } from 'expo/fetch';
+import { billingCountryHeaders } from './billing-identity';
+import { serviceFetch } from './service-fetch';
 import {
   effectiveBookLanguage,
   editionNoteKey,
@@ -70,18 +70,16 @@ export function bookTranslationSession(
     const scope = requestScope(origin, method === 'GET' ? guard.signal : undefined, 60000);
     try {
       const headers = await scope.headers();
-      const response = await nativeFetch(
+      const response = await serviceFetch(
         `${scope.origin}/api/translations${
           method === 'GET' ? `?${new URLSearchParams({ bookId: book.id, language, ...query })}` : ''
         }`,
         {
           method,
-          credentials: 'omit',
-          redirect: 'error',
           signal: scope.signal,
           headers: {
             ...headers,
-            ...deviceHeaders(),
+            ...billingCountryHeaders(),
             ...(method === 'POST' ? { 'Idempotency-Key': requestKey || randomUUID() } : {}),
             Accept: 'application/json',
             Origin: scope.origin,

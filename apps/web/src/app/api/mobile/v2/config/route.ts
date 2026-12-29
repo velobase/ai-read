@@ -10,7 +10,7 @@ import { mobileAuthFailure, requireMobileSession } from '@/lib/server/mobile-aut
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const GET = observedRoute('api.config', async (request: Request) => {
+async function handleGET(request: Request) {
   try {
     const { config, authenticated } = await mobileAI(request, true);
     const session = authenticated ? await requireMobileSession(request) : null;
@@ -37,4 +37,6 @@ export const GET = observedRoute('api.config', async (request: Request) => {
   } catch (error) {
     return mobileAuthFailure(error);
   }
-});
+}
+
+export const GET = observedRoute('api.config', handleGET, '/api/mobile/v2/config');

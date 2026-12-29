@@ -1,3 +1,4 @@
+import { apiFetch } from '@/lib/api-fetch';
 import { storageUserId } from './storage-scope';
 import type { Settings } from './types';
 import { effectiveTranslationPrompt } from './translation-prompt';
@@ -12,7 +13,7 @@ export type AIConnection = {
 };
 
 export async function readAIConnection(): Promise<AIConnection> {
-  const response = await fetch('/api/config', {
+  const response = await apiFetch('/api/config', {
     cache: 'no-store',
     signal: AbortSignal.timeout(15_000),
   });
@@ -24,7 +25,7 @@ export async function saveAIConnection(
   settings: Settings,
 
 ): Promise<AIConnection> {
-  const response = await fetch('/api/account/ai', {
+  const response = await apiFetch('/api/account/ai', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', 'x-reader-user': storageUserId() || '' },
     body: JSON.stringify({

@@ -5,7 +5,7 @@ import { observedRoute } from '@/logger';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export const POST = observedRoute('api.account', async (request: Request) => {
+async function handlePOST(request: Request) {
   try {
     return Response.json(await authorizeAndroid(request, await mobileAuthBody(request)), {
       headers: { 'Cache-Control': 'no-store' },
@@ -13,4 +13,10 @@ export const POST = observedRoute('api.account', async (request: Request) => {
   } catch (error) {
     return mobileAuthFailure(error);
   }
-});
+}
+
+export const POST = observedRoute(
+  'api.account',
+  handlePOST,
+  '/api/mobile/v1/auth/android/authorize',
+);

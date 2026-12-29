@@ -1,5 +1,5 @@
 import { database } from '@/prisma/database';
-import { logException } from '@/logger';
+import { logException, observedRoute, currentRequestId } from '@/logger';
 
 export const runtime = 'nodejs';
 
@@ -37,7 +37,7 @@ function invalid() {
 }
 
 // Link scanners and prefetchers must never change user preferences.
-export function GET(request: Request) {
+function handleGET(request: Request) {
   if (!tokenFrom(request)) return invalid();
   return page(
     'Stop receiving email notifications from LeafRead?<br>要退订 LeafRead 的邮件通知吗？',
@@ -45,7 +45,7 @@ export function GET(request: Request) {
   );
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const token = tokenFrom(request);
   if (!token) return invalid();
   try {
@@ -70,10 +70,23 @@ export async function POST(request: Request) {
       return true;
     });
     return known
-      ? page('You have unsubscribed from LeafRead email notifications.<br>已退订 LeafRead 的邮件通知。')
+      ? page(
+          'You have unsubscribed from LeafRead email notifications.<br>已退订 LeafRead 的邮件通知。',
+        )
       : invalid();
   } catch (error) {
-    logException('outreach.unsubscribe', error, { requestId: request.headers.get('x-request-id') });
+    logException('outreach.unsubscribe', error, { requestId: currentRequestId() });
     return page('Please try again later. 请稍后重试。', false, 500);
   }
 }
+
+export const GET = observedRoute(
+  'api.outreach.unsubscribe',
+  handleGET,
+  '/api/outreach/unsubscribe',
+);
+export const POST = observedRoute(
+  'api.outreach.unsubscribe',
+  handlePOST,
+  '/api/outreach/unsubscribe',
+);

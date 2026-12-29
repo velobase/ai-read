@@ -1,5 +1,6 @@
 'use client';
 
+import { apiFetch } from '@/lib/api-fetch';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Download, History, RefreshCw, Upload, X } from 'lucide-react';
 import type {
@@ -14,7 +15,7 @@ import { Policies, PrimerEditor } from './policies';
 import { Reports } from './reports';
 
 async function post(body: AdminOutreachRequest): Promise<AdminOutreachSnapshot> {
-  const res = await fetch('/api/admin/outreach', {
+  const res = await apiFetch('/api/admin/outreach', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     cache: 'no-store',

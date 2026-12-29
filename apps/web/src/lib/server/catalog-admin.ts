@@ -1,12 +1,11 @@
 import 'server-only';
-import { randomUUID } from 'node:crypto';
-import { logException } from '@/logger';
+import { logException, currentRequestId } from '@/logger';
 import { administrator } from './admin';
 
 export async function adminCatalogApi(action: () => Promise<Response>) {
   if (!(await administrator()))
     return Response.json({ error: 'Administrator access required' }, { status: 403 });
-  const requestId = randomUUID();
+  const requestId = currentRequestId();
   try {
     const response = await action();
     response.headers.set('X-Request-Id', requestId);

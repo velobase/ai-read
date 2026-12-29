@@ -1,5 +1,6 @@
 'use client';
 
+import { apiFetch } from '@/lib/api-fetch';
 import { useEffect, useRef, useState } from 'react';
 import { signIn, signOut } from 'next-auth/react';
 import { useSearchParams } from 'next/navigation';
@@ -53,7 +54,7 @@ export default function AndroidLogin() {
     setBusy(true);
     setError('');
     try {
-      const response = await fetch('/api/mobile/v1/auth/android/authorize', {
+      const response = await apiFetch('/api/mobile/v1/auth/android/authorize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',

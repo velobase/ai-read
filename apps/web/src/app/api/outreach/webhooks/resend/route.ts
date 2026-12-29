@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { database } from '@/prisma/database';
-import { logException } from '@/logger';
+import { logException, observedRoute, currentRequestId } from '@/logger';
 
 export const runtime = 'nodejs';
 
@@ -137,7 +137,7 @@ async function receive(event: Webhook) {
   });
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const secret = process.env.RESEND_WEBHOOK_SECRET;
   if (!secret) return new Response(null, { status: 503 });
   try {
@@ -148,8 +148,14 @@ export async function POST(request: Request) {
   } catch (error) {
     logException('outreach.resend.webhook', error, {
       eventId: request.headers.get('svix-id'),
-      requestId: request.headers.get('x-request-id'),
+      requestId: currentRequestId(),
     });
     return new Response(null, { status: 500 });
   }
 }
+
+export const POST = observedRoute(
+  'api.outreach.webhook',
+  handlePOST,
+  '/api/outreach/webhooks/resend',
+);

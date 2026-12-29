@@ -1,3 +1,4 @@
+import { apiFetch } from '@/lib/api-fetch';
 import { credentialText } from '@/lib/billing-constraints';
 import { createContext, useContext } from 'react';
 import type { AdminConfig, AdminWallet, BillingConfig } from '@/api-client/billing';
@@ -86,7 +87,7 @@ async function request(
   signal?: AbortSignal,
 ) {
   if (body) safeDraft(t, body);
-  const response = await fetch('/api/admin/billing', {
+  const response = await apiFetch('/api/admin/billing', {
     method: body ? 'POST' : 'GET',
     headers: { 'X-Reader-User': actor, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,

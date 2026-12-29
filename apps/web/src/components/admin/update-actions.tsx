@@ -1,5 +1,6 @@
 'use client';
 
+import { apiFetch } from '@/lib/api-fetch';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, LoaderCircle, X } from 'lucide-react';
 import type { Channel, Platform, Release, UpdateCommand, UpdatesPage } from '@/lib/server/updates';
@@ -34,7 +35,7 @@ export function channelName(t: T, name: Channel) {
 }
 
 async function adminRequest<Body>(t: T, query: string, options: RequestInit) {
-  const response = await fetch('/api/admin/updates' + query, { ...options, cache: 'no-store' });
+  const response = await apiFetch('/api/admin/updates' + query, { ...options, cache: 'no-store' });
   if (response.ok) return (await response.json()) as Body;
   const messages: Record<string, string> = {
     forbidden: t('需要管理员权限。', 'Administrator access is required.'),

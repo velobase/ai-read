@@ -1,10 +1,21 @@
 import 'server-only';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { ROOT_CONTEXT, SpanStatusCode, trace, type Span, type Tracer } from '@opentelemetry/api';
+import {
+  ROOT_CONTEXT,
+  SpanKind,
+  SpanStatusCode,
+  trace,
+  type Span,
+  type Tracer,
+} from '@opentelemetry/api';
 import { operations, type Operation, type Outcome } from './api-client/telemetry';
+import {
+  requestAttributes,
+  type RequestAttributes,
+} from './apps/web/src/lib/server/request-metadata';
 
-type Context = { traceId: string; spanId: string; span?: Span };
+type Context = { traceId: string; spanId: string; span?: Span; request?: RequestAttributes };
 type Metric = { count: number; sum: number; buckets: number[] };
 const bounds = [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300];
 const globalState = globalThis as typeof globalThis & { bypageTelemetry?: State };
@@ -62,6 +73,20 @@ function errorDetails(value: unknown, ancestors = new Set<object>()): unknown {
   return details;
 }
 
+export function currentRequestId() {
+  return state.context.getStore()?.traceId ?? randomBytes(16).toString('hex');
+}
+
+function logContext(context: Context | undefined) {
+  if (!context) return {};
+  return {
+    trace_id: context.traceId,
+    span_id: context.spanId,
+    trace_flags: context.span?.spanContext().traceFlags ?? 0,
+    request: context.request,
+  };
+}
+
 /** Full exception details and provider responses stay in protected server logs. */
 export function logException(event: string, error: unknown, fields: Record<string, unknown> = {}) {
   const context = state.context.getStore();
@@ -69,10 +94,11 @@ export function logException(event: string, error: unknown, fields: Record<strin
     JSON.stringify({
       timestamp: new Date().toISOString(),
       service: 'leafread',
+      serviceVersion: process.env.OTEL_SERVICE_VERSION || undefined,
       level: 'error',
       event,
       ...fields,
-      ...(context ? { trace_id: context.traceId, span_id: context.spanId } : {}),
+      ...logContext(context),
       error: errorDetails(error),
     }),
   );
@@ -88,10 +114,11 @@ export function logEvent(
   const { error, ...details } = fields;
   const record = {
     timestamp: new Date().toISOString(),
-    service: 'bypage',
+    service: 'leafread',
+    serviceVersion: process.env.OTEL_SERVICE_VERSION || undefined,
     level: failed ? 'error' : 'info',
     event: operation,
-    ...(context ? { trace_id: context.traceId, span_id: context.spanId } : {}),
+    ...logContext(context),
     ...details,
     ...(Object.hasOwn(fields, 'error') ? { error: errorDetails(error) } : {}),
   };
@@ -103,11 +130,15 @@ export function logEvent(
   }
 }
 
-export function beginOperation(operation: Operation) {
+export function beginOperation(operation: Operation, request?: RequestAttributes) {
   const parent = state.context.getStore();
-  const span = state.tracer?.startSpan(
-    operation,
-    {},
+  const probe = operation === 'api.ready' && !request;
+  const tracer = probe ? undefined : state.tracer;
+  const span = tracer?.startSpan(
+    request?.['http.route']
+      ? `${request['http.request.method']} ${request['http.route']}`
+      : operation,
+    request ? { kind: SpanKind.SERVER, attributes: request } : {},
     parent?.span ? trace.setSpan(ROOT_CONTEXT, parent.span) : ROOT_CONTEXT,
   );
   const spanContext = span?.spanContext();
@@ -115,6 +146,7 @@ export function beginOperation(operation: Operation) {
     traceId: spanContext?.traceId || parent?.traceId || randomBytes(16).toString('hex'),
     spanId: spanContext?.spanId || randomBytes(8).toString('hex'),
     span,
+    request: request ?? parent?.request,
   };
   const start = performance.now();
   let finished = false;
@@ -142,6 +174,8 @@ export function beginOperation(operation: Operation) {
       if (status !== undefined) span?.setAttribute('http.response.status_code', status);
       if (outcome === 'error') span?.setStatus({ code: SpanStatusCode.ERROR });
       span?.end();
+      // Keep readiness counters and failures without exporting a log every ten seconds.
+      if (probe && outcome === 'ok') return;
       logEvent(
         operation,
         {
@@ -174,15 +208,21 @@ export async function observe<T>(operation: Operation, callback: () => Promise<T
   });
 }
 
-export function observedRoute(
+export function observedRoute<R extends Request = Request, Args extends unknown[] = []>(
   operation: Operation,
-  handler: (request: Request) => Promise<Response>,
+  handler: (request: R, ...args: Args) => Response | Promise<Response>,
+  route?: `/api/${string}`,
 ) {
-  return (request: Request) => {
-    const measurement = beginOperation(operation);
+  return (request: R, ...args: Args) => {
+    const probe =
+      operation === 'api.ready' && request.headers.get('user-agent')?.startsWith('kube-probe/');
+    const measurement = beginOperation(
+      operation,
+      probe ? undefined : requestAttributes(request, route),
+    );
     return measurement.run(async () => {
       try {
-        const response = await handler(request);
+        const response = await handler(request, ...args);
         measurement.finish(response.status >= 400 ? 'error' : 'ok', response.status);
         // Route duration is time to response headers; ai.completion tracks the entire stream.
         const headers = new Headers(response.headers);

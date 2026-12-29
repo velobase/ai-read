@@ -1,5 +1,6 @@
 'use client';
 
+import { apiFetch } from '@/lib/api-fetch';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Copy, FileAudio, FileVideo, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { useAdminLanguage } from './admin-language';
@@ -31,7 +32,7 @@ function size(bytes: number) {
 }
 
 async function request<T>(options: RequestInit, cursor?: string): Promise<T> {
-  const response = await fetch(
+  const response = await apiFetch(
     '/api/admin/assets' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''),
     {
       cache: 'no-store',

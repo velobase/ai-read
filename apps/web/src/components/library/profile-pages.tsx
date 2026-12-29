@@ -1,5 +1,6 @@
 'use client';
 
+import { apiFetch } from '@/lib/api-fetch';
 import { useNotifications } from '@/components/notifications/notifications-provider';
 import { BillingEntry } from '@/components/billing/billing';
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/lib/contact';
@@ -108,7 +109,7 @@ export function EditProfilePage() {
                 color: profile.color,
               };
               if (user) {
-                const response = await fetch('/api/account', {
+                const response = await apiFetch('/api/account', {
                   method: 'PATCH',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify(next),

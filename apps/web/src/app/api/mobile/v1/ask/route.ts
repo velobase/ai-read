@@ -6,7 +6,7 @@ import { observedRoute, logException } from '@/logger';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const POST = observedRoute('api.ai', async (request: Request) => {
+async function handlePOST(request: Request) {
   let config, userId;
   try {
     ({ config, userId } = await mobileAI(request));
@@ -136,4 +136,6 @@ export const POST = observedRoute('api.ai', async (request: Request) => {
     logException('mobile.ai.input', error);
     return Response.json({ error: 'invalid_reading_question' }, { status: 400 });
   }
-});
+}
+
+export const POST = observedRoute('api.ai', handlePOST, '/api/mobile/v1/ask');

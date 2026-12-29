@@ -1,7 +1,7 @@
 import { reportBillingFailure } from '@/api-client/billing-events';
 import { randomUUID } from 'expo-crypto';
-import { deviceHeaders } from './billing-identity';
-import { fetch as nativeFetch } from 'expo/fetch';
+import { billingCountryHeaders } from './billing-identity';
+import { serviceFetch } from './service-fetch';
 import { CompletionStream, createApiClient, type ReadingQuestion } from '@/api-client';
 import { measured } from './diagnostics';
 
@@ -15,10 +15,8 @@ export const checkConnection = (origin = apiOrigin, signal?: AbortSignal) =>
       const scope = requestScope(origin, signal, 8000);
       try {
         const headers = await scope.headers();
-        const response = await nativeFetch(`${scope.origin}${path}`, {
-          credentials: 'omit',
+        const response = await serviceFetch(`${scope.origin}${path}`, {
           signal: scope.signal,
-          redirect: 'error',
           headers: { Accept: 'application/json', ...headers },
         });
         await scope.checkStatus(response.status);
@@ -51,15 +49,13 @@ async function readingCompletion(
     let result: string;
     try {
       const headers = await scope.headers();
-      const response = await nativeFetch(`${scope.origin}/api/mobile/v1/${action}`, {
+      const response = await serviceFetch(`${scope.origin}/api/mobile/v1/${action}`, {
         method: 'POST',
-        credentials: 'omit',
-        redirect: 'error',
         signal: scope.signal,
         headers: {
           'Content-Type': 'application/json',
           Accept: 'text/event-stream',
-          ...deviceHeaders(),
+          ...billingCountryHeaders(),
           'Idempotency-Key': randomUUID(),
           Origin: scope.origin,
           ...headers,

@@ -1,3 +1,4 @@
+import { apiFetch } from '@/lib/api-fetch';
 import { reportBillingFailure } from '@/api-client/billing-events';
 import { effectiveBookLanguage, readingScopeParagraphs } from '@/reading';
 import { storageUserId } from './storage-scope';
@@ -28,7 +29,7 @@ export class AIRequestError extends Error {
   }
 }
 async function request(settings: Settings, body: Request, signal: AbortSignal) {
-  const response = await fetch('/api/ai', {
+  const response = await apiFetch('/api/ai', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

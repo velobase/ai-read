@@ -9,7 +9,8 @@ RUN npm ci
 
 FROM dependencies AS build
 COPY . .
-RUN npm run build
+ARG SOURCE_COMMIT
+RUN NEXT_PUBLIC_BUILD_ID="$SOURCE_COMMIT" npm run build
 
 FROM dependencies AS migrate
 USER node
@@ -27,6 +28,8 @@ COPY --from=build --chown=node:node /app/public/bypage ./apps/web/public/bypage
 COPY --from=build --chown=node:node /app/public/bypage-push.js ./apps/web/public/bypage-push.js
 COPY --from=build --chown=node:node /app/public/licenses ./apps/web/public/licenses
 COPY --from=build --chown=node:node /app/public/logos/index.html ./apps/web/public/logos/index.html
+ARG SOURCE_COMMIT
+ENV OTEL_SERVICE_VERSION=$SOURCE_COMMIT
 USER node
 EXPOSE 3000
 CMD ["node", "apps/web/server.js"]

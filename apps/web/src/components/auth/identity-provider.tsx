@@ -1,5 +1,6 @@
 'use client';
 
+import { apiFetch } from '@/lib/api-fetch';
 import { useI18n } from '@/lib/i18n/provider';
 
 import {
@@ -28,7 +29,7 @@ export function IdentityProvider({ children }: { children: ReactNode }) {
   const refreshIdentity = useCallback(async () => {
     const generation = ++requestId.current;
     try {
-      const response = await fetch('/api/identity', {
+      const response = await apiFetch('/api/identity', {
         cache: 'no-store',
         signal: AbortSignal.timeout(15_000),
       });

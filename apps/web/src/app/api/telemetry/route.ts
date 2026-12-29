@@ -1,17 +1,18 @@
+import { observedRoute } from '@/logger';
 import { accountBody } from '@/lib/server/account-request';
 import { analyticsBatch, analyticsConfig, exportAnalytics } from '@/lib/server/analytics';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export function GET() {
+function handleGET() {
   return Response.json(
     { enabled: Boolean(analyticsConfig()) },
     { headers: { 'Cache-Control': 'no-store' } },
   );
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const headers = { 'Cache-Control': 'no-store' };
   if (!analyticsConfig()) return new Response(null, { status: 204, headers });
   if (request.headers.get('dnt') === '1' || request.headers.get('sec-gpc') === '1')
@@ -25,3 +26,6 @@ export async function POST(request: Request) {
     return new Response(null, { status: 400, headers });
   }
 }
+
+export const GET = observedRoute('api.telemetry', handleGET, '/api/telemetry');
+export const POST = observedRoute('api.telemetry', handlePOST, '/api/telemetry');

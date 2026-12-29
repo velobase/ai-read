@@ -1,5 +1,5 @@
 import { randomUUID } from 'expo-crypto';
-import { fetch as nativeFetch } from 'expo/fetch';
+import { serviceFetch } from './service-fetch';
 import { Linking } from 'react-native';
 import { nativeBilling, type StorePrice, type StoreReceipt } from '../../modules/bypage-billing';
 import { notifyBalanceChange } from '@/api-client/billing-events';
@@ -7,7 +7,7 @@ import type { BillingSnapshot, Offer } from '@/api-client/billing';
 import { BillingController, type BillingCommand, type Receipt } from '@/api-client/billing-client';
 import { accountRevision, accountSnapshot, requestScope } from './account';
 import {
-  deviceHeaders,
+  billingCountryHeaders,
   deviceInfo,
   forgetGuest,
   guestId,
@@ -69,15 +69,13 @@ export function mobileBilling(revision: number, user?: string) {
       const linking = command.op === 'linkGuest';
       const guest = !user ? guestId() : linking ? guestPurchases(user)[0] : undefined;
       if (linking && (!guest || !user)) throw new Error('account_changed');
-      const response = await nativeFetch(scope.origin + '/api/billing', {
+      const response = await serviceFetch(scope.origin + '/api/billing', {
         method: 'POST',
-        credentials: 'omit',
-        redirect: 'error',
         signal: scope.signal,
         headers: {
           Origin: scope.origin,
           'Content-Type': 'application/json',
-          ...deviceHeaders(),
+          ...billingCountryHeaders(),
           ...auth,
           ...(guest ? { 'X-Fiction-Guest': guest } : {}),
           ...(command.key ? { 'Idempotency-Key': command.key } : {}),

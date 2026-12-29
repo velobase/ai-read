@@ -1,5 +1,6 @@
 'use client';
 
+import { apiFetch } from '@/lib/api-fetch';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChevronRight, LoaderCircle } from 'lucide-react';
@@ -32,7 +33,7 @@ export const fiction = createFictionClient(
       }
       headers.set('X-Fiction-Guest', guest);
     }
-    return fetch(path, {
+    return apiFetch(path, {
       ...init,
       headers,
       credentials: 'same-origin',

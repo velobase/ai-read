@@ -21,4 +21,4 @@ async function handlePOST(request: Request) {
   }
 }
 
-export const POST = observedRoute('api.ai', handlePOST);
+export const POST = observedRoute('api.ai', handlePOST, '/api/ai');

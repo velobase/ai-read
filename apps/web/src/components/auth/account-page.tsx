@@ -1,5 +1,6 @@
 'use client';
 
+import { apiFetch } from '@/lib/api-fetch';
 import { useI18n } from '@/lib/i18n/provider';
 
 import Link from 'next/link';
@@ -28,7 +29,7 @@ export function AccountPage() {
   >(null);
   const load = useCallback(async () => {
     try {
-      const response = await fetch('/api/account', { cache: 'no-store' });
+      const response = await apiFetch('/api/account', { cache: 'no-store' });
       if (response.status === 401) {
         await refreshIdentity();
         return;
@@ -48,7 +49,7 @@ export function AccountPage() {
     setBusy(true);
     try {
       if (confirmation === 'delete' && user) {
-        const response = await fetch('/api/account', {
+        const response = await apiFetch('/api/account', {
           method: 'DELETE',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ confirmation: user.id }),
@@ -68,7 +69,7 @@ export function AccountPage() {
         await signOut({ redirectTo: '/me' });
         return;
       }
-      const response = await fetch('/api/account/sessions', {
+      const response = await apiFetch('/api/account/sessions', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(

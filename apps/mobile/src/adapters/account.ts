@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { fetch as nativeFetch } from 'expo/fetch';
+import { serviceFetch } from './service-fetch';
 import * as nativeAuth from '../../modules/bypage-auth';
 import { measured } from './diagnostics';
 import { detachGuest } from './billing-identity';
@@ -233,10 +233,8 @@ export async function deleteAccount(expectedUserId: string) {
   invalidate({ busy: true, issue: '' });
   const revision = state.revision;
   try {
-    const response = await nativeFetch(`${origin}/api/mobile/v1/account`, {
+    const response = await serviceFetch(`${origin}/api/mobile/v1/account`, {
       method: 'DELETE',
-      credentials: 'omit',
-      redirect: 'error',
       signal: AbortSignal.timeout(35000),
       headers: { 'Content-Type': 'application/json', Origin: origin, Authorization: authorization },
       body: JSON.stringify({ confirmation: expectedUserId }),

@@ -214,5 +214,5 @@ async function handle(req: Request) {
     return Response.json(body, { status });
   }
 }
-export const GET = observedRoute('api.continuations', handle);
-export const POST = observedRoute('api.continuations', handle);
+export const GET = observedRoute('api.continuations', handle, '/api/continuations');
+export const POST = observedRoute('api.continuations', handle, '/api/continuations');

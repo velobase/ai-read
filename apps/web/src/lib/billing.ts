@@ -1,3 +1,4 @@
+import { apiFetch } from '@/lib/api-fetch';
 import { BillingController, type BillingCommand, type Receipt } from '@/api-client/billing-client';
 import { storageKey, storageUserId } from './storage-scope';
 
@@ -29,7 +30,7 @@ export function webBilling(user?: string, modal = false) {
   async function send<T>(command: BillingCommand): Promise<T> {
     if (!current()) throw new Error('account_changed');
     const region = country();
-    const response = await fetch('/api/billing', {
+    const response = await apiFetch('/api/billing', {
       method: 'POST',
       credentials: 'same-origin',
       redirect: 'error',

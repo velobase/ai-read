@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { database } from '@/prisma/database';
 import { randomUUID } from 'node:crypto';
 import type { BillingConfig, Platform, PurchaseEvent } from '@/api-client/billing';
-import { logException } from '@/logger';
+import { logException, currentRequestId } from '@/logger';
 import project from '../../../../../../expo-project.json';
 import { BillingError } from './config';
 import { applyPurchase, type Tx } from './ledger';
@@ -104,7 +104,7 @@ export function webhook(
 ) {
   const gateway = provider.toUpperCase();
   return async (request: Request) => {
-    const requestId = request.headers.get('x-request-id') || randomUUID();
+    const requestId = currentRequestId();
     let row: { id: string; attempts: number } | undefined;
     const context: Delivery = {
       requestId,

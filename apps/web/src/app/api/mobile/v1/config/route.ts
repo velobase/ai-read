@@ -5,7 +5,7 @@ import { nativeAuthConfigured } from '@/lib/server/auth-config';
 import { mobileAuthFailure } from '@/lib/server/mobile-auth';
 
 export const dynamic = 'force-dynamic';
-export const GET = observedRoute('api.config', async (request: Request) => {
+async function handleGET(request: Request) {
   try {
     const { config, authenticated } = await mobileAI(request, true);
     return Response.json(
@@ -28,4 +28,6 @@ export const GET = observedRoute('api.config', async (request: Request) => {
   } catch (error) {
     return mobileAuthFailure(error);
   }
-});
+}
+
+export const GET = observedRoute('api.config', handleGET, '/api/mobile/v1/config');

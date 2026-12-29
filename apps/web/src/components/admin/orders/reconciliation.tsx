@@ -1,3 +1,4 @@
+import { apiFetch } from '@/lib/api-fetch';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ListRestart, LoaderCircle, RefreshCw } from 'lucide-react';
@@ -145,7 +146,7 @@ export function VerifyOrder({
     setBusy(true);
     setError('');
     try {
-      const response = await fetch(endpoint, {
+      const response = await apiFetch(endpoint, {
         method: 'POST',
         cache: 'no-store',
         headers: { 'Content-Type': 'application/json', 'X-Reader-User': actor },
@@ -418,7 +419,7 @@ export function Reconciliation({
       running = true;
       setBusy(true);
       try {
-        const response = await fetch(endpoint + endpointQuery, {
+        const response = await apiFetch(endpoint + endpointQuery, {
           headers: { 'X-Reader-User': actor },
           cache: 'no-store',
           signal: controller.signal,

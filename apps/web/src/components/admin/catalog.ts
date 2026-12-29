@@ -1,3 +1,4 @@
+import { apiFetch, openApiUpload } from '@/lib/api-fetch';
 import type { Translate } from './admin-language';
 
 export type Metadata = {
@@ -73,7 +74,7 @@ export function catalogError(cause: unknown, t: Translate) {
 }
 
 export async function catalogRequest<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch('/api/admin/' + path, options);
+  const response = await apiFetch('/api/admin/' + path, options);
   const body = await response.json();
   if (!response.ok) throw new Error(body.error);
   return body;
@@ -93,8 +94,7 @@ export function uploadEdition(id: string, file: File, progress: (value: number) 
       reject(new Error(t('请上传不超过 30 MB 的非空文件。', 'Choose a non-empty file up to 30 MB.')));
       return;
     }
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', `/api/admin/catalog/${id}/upload`);
+    const xhr = openApiUpload(`/api/admin/catalog/${id}/upload`);
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
     xhr.upload.onprogress = (event) => {

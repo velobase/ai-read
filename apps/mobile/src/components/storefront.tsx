@@ -7,7 +7,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { fetch as nativeFetch } from 'expo/fetch';
+import { serviceFetch } from '../adapters/service-fetch';
 import type { Book } from '@/reading';
 import {
   downloadStoreBook,
@@ -53,10 +53,8 @@ export function Storefront({
   useEffect(() => {
     const controller = new AbortController();
     setError('');
-    void nativeFetch(`${apiOrigin}/api/catalog`, {
+    void serviceFetch(`${apiOrigin}/api/catalog`, {
       signal: controller.signal,
-      credentials: 'omit',
-      redirect: 'error',
     })
       .then(async (response) => {
         if (!response.ok) throw new Error(`Catalog HTTP ${response.status}`);
@@ -94,9 +92,9 @@ export function Storefront({
     setProgress(0);
     setDownloadError('');
     try {
-      const response = await nativeFetch(
+      const response = await serviceFetch(
         `${apiOrigin}/api/catalog/${entry.slug}/download?edition=${entry.editionId}`,
-        { signal: controller.signal, credentials: 'omit', redirect: 'error' },
+        { signal: controller.signal },
       );
       const book = await downloadStoreBook(entry, response as unknown as Response, setProgress);
       if (!controller.signal.aborted && library.isCurrent()) {

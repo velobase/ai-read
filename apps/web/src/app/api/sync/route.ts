@@ -73,5 +73,5 @@ async function handlePOST(request: Request) {
   }
 }
 
-export const GET = observedRoute('api.sync.read', handleGET);
-export const POST = observedRoute('api.sync.write', handlePOST);
+export const GET = observedRoute('api.sync.read', handleGET, '/api/sync');
+export const POST = observedRoute('api.sync.write', handlePOST, '/api/sync');

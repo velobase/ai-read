@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch } from '@/lib/api-fetch';
 import { translationBilling } from '@/api-client/billing-events';
 import { useI18n } from '@/lib/i18n/provider';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -67,7 +68,7 @@ async function api(
   command?: { chapter: number; action: 'ensure' | 'retry' },
   requestKey?: string,
 ) {
-  const response = await fetch(
+  const response = await apiFetch(
     command
       ? '/api/translations'
       : '/api/translations?' + new URLSearchParams({ bookId: book.id, language, ...query }),

@@ -1,4 +1,4 @@
-import { fetch as nativeFetch } from 'expo/fetch';
+import { serviceFetch } from './service-fetch';
 import {
   createLibraryApiClient,
   mobileLibraryEntities,
@@ -114,7 +114,7 @@ function mutationBody(mutation: LibrarySyncMutation) {
 }
 
 async function readJSON(
-  response: Awaited<ReturnType<typeof nativeFetch>>,
+  response: Awaited<ReturnType<typeof serviceFetch>>,
   limit: number,
   check: () => void,
 ): Promise<unknown> {
@@ -193,10 +193,8 @@ async function exchange(
     check();
     if (options.userId && !authorization.Authorization)
       throw new LibrarySyncError('library_sign_in_required', 401);
-    const response = await nativeFetch(`${origin}${path}`, {
+    const response = await serviceFetch(`${origin}${path}`, {
       method: options.body === undefined ? 'GET' : 'POST',
-      credentials: 'omit',
-      redirect: 'error',
       signal: scope.signal,
       headers: {
         Accept: 'application/json',

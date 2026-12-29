@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch } from '@/lib/api-fetch';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft } from 'lucide-react';
@@ -18,7 +19,7 @@ export function useStoreCatalog() {
   useEffect(() => {
     const controller = new AbortController();
     setError(false);
-    void fetch('/api/catalog', { signal: controller.signal })
+    void apiFetch('/api/catalog', { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error(`Catalog HTTP ${response.status}`);
         const data = await response.json();
@@ -169,7 +170,7 @@ export function StoreBookPage({ slug }: { slug: string }) {
         saved ||
         (await downloadStoreBook(
           entry,
-          await fetch(`/api/catalog/${entry.slug}/download?edition=${entry.editionId}`),
+          await apiFetch(`/api/catalog/${entry.slug}/download?edition=${entry.editionId}`),
           setProgress,
         ));
       if (read) await readBook(full);

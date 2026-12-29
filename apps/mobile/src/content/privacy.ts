@@ -6,7 +6,7 @@ export const privacyContent = {
   'zh-CN': [
     [
       '适用范围',
-      '本政策适用于 UTOPIX, LLC 发布的叶子阅读 iOS 应用和 LIF Android 应用。基础阅读无需账号。App 使用 leafread.ai 官方服务提供账号、在线 AI 与可选书库同步，不支持自定义服务器。仅登录不会上传本机书籍或笔记；登录后打开需要翻译的书籍会按下述流程上传正文。诊断不会自动上传。',
+      '本政策适用于 UTOPIX, LLC 发布的叶子阅读 iOS 应用和 LIF Android 应用。基础阅读无需账号。App 使用 leafread.ai 官方服务提供账号、在线 AI 与可选书库同步，不支持自定义服务器。仅登录不会上传本机书籍或笔记；登录后打开需要翻译的书籍会按下述流程上传正文。本机诊断报告不会自动上传。',
     ],
     [
       '本机阅读数据',
@@ -37,8 +37,12 @@ export const privacyContent = {
       '开启积分功能时，服务器会按账号或游客标识记录余额、积分收支、任务和邀请奖励，以及相关功能的计费用量。开启付费并使用购买或恢复功能时，iOS 通过 Apple App Store、Android 通过 Google Play 处理付款。App 使用独立的购买账号标识，向服务器提交商品和订单标识、签名交易或购买令牌，用于核实付款、发放权益、处理续订与退款和恢复购买。服务器会记录金额、币种、订单和订阅状态。我们不接收完整银行卡号。游客购买仅在你确认后关联到登录账号，故事和续写存档仍属于游客。注销账号前，请在原购买渠道取消自动续订，注销账号不会自动取消商店订阅。',
     ],
     [
-      '诊断、分享与客服',
+      '本机诊断、分享与客服',
       'App 的操作类别、耗时、结果等诊断保存在本机，不含书籍正文、笔记、搜索词或密钥，不会自动上传。导出阅读包、笔记或诊断会打开系统分享面板，只有你选定的接收方获得文件。联系客服时，你主动发送的邮箱、消息和附件将用于处理请求；不要发送密码或 API Key。客服信息保留至处理所需期间，之后可联系支持邮箱请求删除。',
+    ],
+    [
+      '在线服务运维',
+      '使用在线功能时，服务器会记录 API 请求类别、状态和耗时。根据客户端提供的信息，还可能记录平台、应用版本、构建号、更新标识、系统版本、设备型号、语言及随机生成的会话和请求标识。Cloudflare 根据 IP 地址估算位置，服务器可能记录所在洲、国家或地区、区域名称及代码、城市、都会区代码、邮编、时区和大致经纬度。此过程不使用 GPS，也不需要定位权限。我们通过服务端日志和请求链路排查故障、分析性能。这些数据由 Google Cloud 托管，并受访问权限控制。这些记录独立于本机诊断和内测版的使用统计。',
     ],
     [
       '保留、删除和撤回',
@@ -52,7 +56,7 @@ export const privacyContent = {
   en: [
     [
       'Scope',
-      'This policy covers LeafRead for iOS and LIF for Android published by UTOPIX, LLC. Basic reading requires no account. The app uses the official leafread.ai service for accounts, online AI and optional library sync. Custom servers are not supported. Signing in alone does not upload device books or notes. Opening a book that needs translation after sign-in uploads its text as described below. Diagnostics are not uploaded automatically.',
+      'This policy covers LeafRead for iOS and LIF for Android published by UTOPIX, LLC. Basic reading requires no account. The app uses the official leafread.ai service for accounts, online AI and optional library sync. Custom servers are not supported. Signing in alone does not upload device books or notes. Opening a book that needs translation after sign-in uploads its text as described below. On-device diagnostic reports are not uploaded automatically.',
     ],
     [
       'Reading data on your device',
@@ -83,8 +87,12 @@ export const privacyContent = {
       'When credits are enabled, the server records your balance, credit activity, metered usage, tasks and referral rewards under your account or guest ID. When paid features are enabled and you buy or restore a purchase, the Apple App Store handles iOS payments and Google Play handles Android payments. The app sends a separate billing account ID, product and order IDs, and a signed transaction or purchase token to the server. We use these details to verify payments, grant benefits, process renewals and refunds, and restore purchases. We record the amount, currency, order and subscription status. We do not receive full card numbers. You must confirm before linking guest purchases to an account. Story saves and continuations stay with the guest identity. Before deleting your account, cancel automatic renewal in the original store. Deleting your account does not cancel store subscriptions.',
     ],
     [
-      'Diagnostics, sharing and support',
+      'On-device diagnostics, sharing and support',
       'Operation categories, timings and results stay on-device. Diagnostics exclude book text, notes, searches and keys and are never uploaded automatically. Exporting reading packs, notes or diagnostics opens the system share sheet; only recipients you choose receive the files. If you contact support, the email address, messages and attachments you send are used to handle your request. Do not send passwords or API keys. Support correspondence is retained as needed to resolve your request; contact support to request deletion.',
+    ],
+    [
+      'Online service operations',
+      'When you use online features, the server records the API request category, status and duration. It may also record the platform, app version, build number, update ID, OS version, device model, language and randomly generated session and request IDs. Cloudflare estimates your location from your IP address. The server may record the continent, country or territory, region and region code, city, metro code, postal code, time zone and approximate latitude and longitude. This does not use GPS or require location permission. We use access-controlled server logs and request traces hosted on Google Cloud to troubleshoot problems and analyze performance. These records are separate from on-device diagnostics and preview analytics.',
     ],
     [
       'Retention, deletion and withdrawal',

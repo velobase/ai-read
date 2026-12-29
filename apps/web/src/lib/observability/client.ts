@@ -1,3 +1,4 @@
+import { apiFetch } from '@/lib/api-fetch';
 import {
   safeClientProperties,
   surfaceForPath,
@@ -110,7 +111,7 @@ async function flushTelemetry() {
   try {
     // Keepalive also covers visibility changes, without beacon's implicit cookies
     // and referrer. An active document can still abort after consent is revoked.
-    const response = await fetch('/api/telemetry', {
+    const response = await apiFetch('/api/telemetry', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body,
@@ -144,7 +145,7 @@ export function initializeClientObservability() {
     /* off */
   }
   if (enabled) sessionId = crypto.randomUUID();
-  void fetch('/api/telemetry', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
+  void apiFetch('/api/telemetry', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
     .then((response) => (response.ok ? response.json() : null))
     .then((data) => {
       configured = data?.enabled === true;

@@ -1,7 +1,8 @@
+import { observedRoute } from '@/logger';
 import { adminCatalogApi } from '@/lib/server/catalog-admin';
 import { database } from '@/prisma/database';
 import { accountBody } from '@/lib/server/account-request';
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   return adminCatalogApi(async () => {
     const body = await accountBody(request, 32000);
     if (
@@ -37,3 +38,5 @@ export async function POST(request: Request) {
     return Response.json(collection);
   });
 }
+
+export const POST = observedRoute('api.admin.collections', handlePOST, '/api/admin/collections');

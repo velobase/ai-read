@@ -1,8 +1,8 @@
 import { appName } from '../i18n';
 import { createFictionClient, saveRequests, type FictionClient } from '@/api-client';
-import { fetch as nativeFetch } from 'expo/fetch';
+import { serviceFetch } from './service-fetch';
 import { randomUUID } from 'expo-crypto';
-import { deviceHeaders, guestId } from './billing-identity';
+import { billingCountryHeaders, guestId } from './billing-identity';
 import { accountRevision, requestScope } from './account';
 import { apiOrigin } from './server-origin';
 
@@ -18,20 +18,18 @@ export async function withFictionClient<T>(
     const client = createFictionClient(async (path, init) => {
       const auth = await scope.headers();
       const headers = new Headers(init.headers);
-      for (const [key, value] of Object.entries(deviceHeaders())) headers.set(key, value);
+      for (const [key, value] of Object.entries(billingCountryHeaders())) headers.set(key, value);
       if (init.method === 'POST' && !headers.has('Idempotency-Key'))
         headers.set('Idempotency-Key', randomUUID());
       headers.set('Origin', scope.origin);
       if (auth.Authorization) headers.set('Authorization', auth.Authorization);
       else headers.set('X-Fiction-Guest', guestId());
       scope.assertCurrent();
-      const response = await nativeFetch(scope.origin + path, {
+      const response = await serviceFetch(scope.origin + path, {
         method: init.method,
         headers,
         body: init.body as string | undefined,
         signal: scope.signal,
-        credentials: 'omit',
-        redirect: 'error',
       });
       await scope.checkStatus(response.status);
       return response as unknown as Response;

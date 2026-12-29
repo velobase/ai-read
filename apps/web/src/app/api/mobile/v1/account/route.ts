@@ -1,10 +1,11 @@
+import { observedRoute } from '@/logger';
 import { requireMobileSession, mobileAuthFailure } from '@/lib/server/mobile-auth';
 import { accountBody } from '@/lib/server/account-request';
 import { deleteAccount, accountDeletionFailure } from '@/lib/server/account-deletion';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export async function DELETE(request: Request) {
+async function handleDELETE(request: Request) {
   let session;
   try {
     session = await requireMobileSession(request);
@@ -26,3 +27,5 @@ export async function DELETE(request: Request) {
     return accountDeletionFailure(error);
   }
 }
+
+export const DELETE = observedRoute('api.account', handleDELETE, '/api/mobile/v1/account');

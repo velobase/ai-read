@@ -1,3 +1,4 @@
+import { apiFetch } from '@/lib/api-fetch';
 import { prepareLocalSync } from './storage';
 import {
   allSyncEntries,
@@ -53,7 +54,7 @@ export function startSync(userId: string, onStatus: (state: SyncStatus) => void)
     if (!disposed) onStatus(status);
   };
   async function api(params: Record<string, string>, mutation?: unknown): Promise<any> {
-    const response = await fetch('/api/sync?' + new URLSearchParams(params), {
+    const response = await apiFetch('/api/sync?' + new URLSearchParams(params), {
       method: mutation ? 'POST' : 'GET',
       cache: 'no-store',
       headers: {

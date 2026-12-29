@@ -25,4 +25,4 @@ async function handleGET() {
   }
 }
 
-export const GET = observedRoute('api.ready', handleGET);
+export const GET = observedRoute('api.ready', handleGET, '/api/ready');

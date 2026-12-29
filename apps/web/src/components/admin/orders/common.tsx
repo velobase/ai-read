@@ -1,3 +1,4 @@
+import { apiFetch } from '@/lib/api-fetch';
 import { useEffect, useState } from 'react';
 import { LoaderCircle, RefreshCw } from 'lucide-react';
 import type { AdminOrder, AdminOrders } from '@/lib/server/billing/order-history';
@@ -83,7 +84,7 @@ export function useOrders(actor: string, query: string) {
       setError('');
       setLoading(true);
       try {
-        const response = await fetch('/api/admin/orders?' + query, {
+        const response = await apiFetch('/api/admin/orders?' + query, {
           headers: { 'X-Reader-User': actor },
           cache: 'no-store',
           signal: controller.signal,

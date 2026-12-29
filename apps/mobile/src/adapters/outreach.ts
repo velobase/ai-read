@@ -1,9 +1,9 @@
-import { fetch as nativeFetch } from 'expo/fetch';
+import { serviceFetch } from './service-fetch';
 import type { OutreachRequest, OutreachSnapshot } from '@/api-client/outreach';
 import type { Locale } from '../i18n';
 import { accountSnapshot, requestScope } from './account';
 import { apiOrigin } from './server-origin';
-import { deviceHeaders, platform } from './billing-identity';
+import { billingCountryHeaders, platform } from './billing-identity';
 import { installationId } from './push-device';
 
 export type Action = Omit<OutreachRequest, 'platform' | 'installationId' | 'locale' | 'timezone'>;
@@ -35,18 +35,16 @@ export async function outreach(
       installationId: await installationId(),
     };
     scope.assertCurrent();
-    const response = await nativeFetch(scope.origin + '/api/outreach', {
+    const response = await serviceFetch(scope.origin + '/api/outreach', {
       method: 'POST',
       headers: {
-        ...deviceHeaders(),
+        ...billingCountryHeaders(),
         ...auth,
         Origin: scope.origin,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(body),
       signal: scope.signal,
-      credentials: 'omit',
-      redirect: 'error',
     });
     const text = await response.text();
     await scope.checkStatus(response.status);

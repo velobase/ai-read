@@ -1,7 +1,8 @@
+import { observedRoute, logException } from '@/logger';
 import { database } from '@/prisma/database';
 import { readCatalogAsset } from '@/lib/server/catalog-storage';
 export const runtime = 'nodejs';
-export async function GET(request: Request, context: { params: Promise<{ slug: string }> }) {
+async function handleGET(request: Request, context: { params: Promise<{ slug: string }> }) {
   const { slug } = await context.params;
   const book = await database.catalogBook.findUnique({
     where: { slug },
@@ -28,7 +29,9 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
       },
     });
   } catch (error) {
-    console.error('catalog.asset', { slug, editionId: publication.editionId }, error);
+    logException('catalog.asset', error, { slug, editionId: publication.editionId });
     return Response.json({ error: 'Download failed. Please retry.' }, { status: 503 });
   }
 }
+
+export const GET = observedRoute('api.catalog.download', handleGET, '/api/catalog/[slug]/download');

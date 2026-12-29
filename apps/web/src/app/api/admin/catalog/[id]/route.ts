@@ -1,3 +1,4 @@
+import { observedRoute } from '@/logger';
 import { database } from '@/prisma/database';
 import { adminCatalogApi } from '@/lib/server/catalog-admin';
 import {
@@ -8,7 +9,7 @@ import {
 } from '@/lib/server/catalog';
 import { accountBody } from '@/lib/server/account-request';
 type Context = { params: Promise<{ id: string }> };
-export async function GET(_: Request, context: Context) {
+async function handleGET(_: Request, context: Context) {
   return adminCatalogApi(async () =>
     Response.json(
       await database.catalogBook.findUniqueOrThrow({
@@ -18,7 +19,7 @@ export async function GET(_: Request, context: Context) {
     ),
   );
 }
-export async function PATCH(request: Request, context: Context) {
+async function handlePATCH(request: Request, context: Context) {
   return adminCatalogApi(async () => {
     const { id } = await context.params;
     const body = await accountBody(request, 16000);
@@ -46,3 +47,6 @@ export async function PATCH(request: Request, context: Context) {
     return Response.json({ ok: true });
   });
 }
+
+export const GET = observedRoute('api.admin.catalog', handleGET, '/api/admin/catalog/[id]');
+export const PATCH = observedRoute('api.admin.catalog', handlePATCH, '/api/admin/catalog/[id]');

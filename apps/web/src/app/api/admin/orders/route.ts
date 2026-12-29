@@ -1,6 +1,5 @@
-import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { logException } from '@/logger';
+import { logException, observedRoute, currentRequestId } from '@/logger';
 import { administrator } from '@/lib/server/admin';
 import { transact } from '@/lib/server/billing/ledger';
 import { adminOrders } from '@/lib/server/billing/order-history';
@@ -8,8 +7,8 @@ import { adminOrders } from '@/lib/server/billing/order-history';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET(request: Request) {
-  const requestId = randomUUID();
+async function handleGET(request: Request) {
+  const requestId = currentRequestId();
   const reply = (body: unknown, status = 200) =>
     Response.json(body, {
       status,
@@ -36,3 +35,5 @@ export async function GET(request: Request) {
     return reply({ error: '订单暂时无法读取' }, 503);
   }
 }
+
+export const GET = observedRoute('api.admin.orders', handleGET, '/api/admin/orders');

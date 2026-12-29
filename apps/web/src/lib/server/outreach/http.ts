@@ -1,18 +1,17 @@
 import 'server-only';
-import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { accountBody } from '../account-request';
 import { administrator } from '../admin';
 import { auth } from '../auth';
 import { MobileAuthError, mobileAuthFailure, requireMobileSession } from '../mobile-auth';
-import { logException } from '@/logger';
+import { logException, currentRequestId } from '@/logger';
 import { admin } from './admin';
 import { OutreachError } from './config';
 import { reader, revoke } from './reader';
 
 export function handle(isAdmin: boolean) {
   return async (request: Request) => {
-    const requestId = randomUUID();
+    const requestId = currentRequestId();
     let actor: string | undefined;
     const reply = (value: unknown, status = 200) =>
       Response.json(value, {

@@ -1,8 +1,7 @@
-import { randomUUID } from 'node:crypto';
 import { accountBody } from '@/lib/server/account-request';
 import { administrator } from '@/lib/server/admin';
 import { previewOperator } from '@/lib/server/preview-operator';
-import { logException } from '@/logger';
+import { logException, observedRoute, currentRequestId } from '@/logger';
 import {
   canPublish,
   changeUpdate,
@@ -17,7 +16,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 async function handle(request: Request) {
-  const requestId = randomUUID();
+  const requestId = currentRequestId();
   const respond = (body: unknown, status = 200) =>
     Response.json(body, {
       status,
@@ -64,4 +63,5 @@ async function handle(request: Request) {
   }
 }
 
-export { handle as GET, handle as POST };
+export const GET = observedRoute('api.admin.updates', handle, '/api/admin/updates');
+export const POST = GET;

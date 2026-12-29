@@ -1,6 +1,5 @@
-import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { logException } from '@/logger';
+import { logException, observedRoute, currentRequestId } from '@/logger';
 import { credentialText } from '@/lib/billing-constraints';
 import { administrator } from '@/lib/server/admin';
 import { accountBody } from '@/lib/server/account-request';
@@ -29,7 +28,7 @@ const confirm = z.strictObject({
 });
 
 async function handler(request: Request) {
-  const requestId = randomUUID();
+  const requestId = currentRequestId();
   const reply = (body: unknown, status = 200) =>
     Response.json(body, {
       status,
@@ -81,5 +80,5 @@ async function handler(request: Request) {
   }
 }
 
-export const GET = handler;
-export const POST = handler;
+export const GET = observedRoute('api.admin.orders', handler, '/api/admin/orders/reconciliation');
+export const POST = GET;

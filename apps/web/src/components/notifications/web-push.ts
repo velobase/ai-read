@@ -1,3 +1,4 @@
+import { apiFetch } from '@/lib/api-fetch';
 import type { OutreachRequest, OutreachSnapshot } from '@/api-client/outreach';
 
 const deviceKey = 'bypage.outreach.installation';
@@ -41,7 +42,7 @@ export async function request(
     locale,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   };
-  const res = await fetch('/api/outreach', {
+  const res = await apiFetch('/api/outreach', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Reader-User': userId },
     body: JSON.stringify(body),
@@ -58,7 +59,7 @@ export async function request(
 }
 
 async function unregister(id: string) {
-  const response = await fetch('/api/outreach', {
+  const response = await apiFetch('/api/outreach', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ op: 'unregister', installationId: id, platform: 'web' }),
