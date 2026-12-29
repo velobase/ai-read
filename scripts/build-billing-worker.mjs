@@ -4,7 +4,7 @@ import { copyFile, mkdir, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 const directory = 'dist/worker';
-const entries = ['billing-worker', 'publish-assets'];
+const entries = ['billing-worker', 'outreach-worker', 'publish-assets'];
 await rm(directory, { recursive: true, force: true });
 await build({
   entryPoints: entries.map((name) => 'scripts/' + name + '.ts'),
@@ -43,6 +43,7 @@ const { fileList } = await nodeFileTrace(
 );
 for (const file of [
   'node_modules/bullmq/dist/cjs/index.js',
+  'node_modules/web-push/src/index.js',
   'node_modules/ioredis/built/index.js',
   'node_modules/@prisma/client/runtime/query_compiler_fast_bg.postgresql.wasm-base64.mjs',
 ]) {
@@ -57,4 +58,4 @@ for (let i = 0; i < files.length; i += 64)
       await copyFile(file, dest);
     }),
   );
-console.info('Billing worker and asset publisher built with ' + files.length + ' runtime files');
+console.info('Billing and outreach workers and asset publisher built with ' + files.length + ' runtime files');

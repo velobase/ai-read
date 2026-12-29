@@ -12,6 +12,7 @@
     "dev": "node scripts/serve.mjs dev",
     "build": "node scripts/prepare-pdf.mjs && node scripts/prepare-fiction-covers.mjs && NEXT_TELEMETRY_DISABLED=1 next build apps/web && npm run build:billing-worker",
     "build:billing-worker": "node scripts/build-billing-worker.mjs",
+    "start:outreach-worker": "node dist/worker/outreach-worker.cjs",
     "start:billing-worker": "node dist/worker/billing-worker.cjs",
     "typecheck": "NEXT_TELEMETRY_DISABLED=1 next typegen apps/web && tsc --noEmit",
     "start": "node scripts/serve.mjs start",

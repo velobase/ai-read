@@ -101,7 +101,7 @@ async function saveReceipt(config: OutreachConfig, ticket: Ticket, receipt?: Rec
     const fallback = !other && job.strategy === 'fallback' && job.channels.at(-1) !== 'push';
     if (retry || fallback) {
       const due = retry ? retryAt(config, ticket.attempts) : new Date();
-      await tx.$executeRaw`UPDATE outreach_delivery SET status='queued',last_error=${failure.code},
+      await tx.$executeRaw`UPDATE outreach_delivery SET status='queued',dispatch_after=now(),last_error=${failure.code},
         due_at=CASE WHEN status='queued' THEN greatest(due_at,${due}) ELSE ${due} END
         WHERE id=${ticket.delivery_id}`;
     } else if (!other && job.status === 'sent') {

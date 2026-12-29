@@ -21,7 +21,7 @@ import {
   sendPush,
 } from './delivery-providers';
 import { current, localize } from './config';
-import { disableEndpoint, pollReceipts, retryAt } from './delivery-receipts';
+import { disableEndpoint, retryAt } from './delivery-receipts';
 
 export { validateSubscription } from './delivery-providers';
 
@@ -53,20 +53,19 @@ type Attempt = {
   attempts: number;
 };
 type Tx = Prisma.TransactionClient;
-const concurrency = 4;
 
 // The oldest due job wins per account. A crashed sender retains its exclusive slot
 // until the same row is reclaimed with a new lease token.
-async function claim() {
+async function claim(id: string) {
   return database.$queryRaw<Job[]>`
     WITH candidates AS (
       SELECT d.id FROM outreach_delivery d
-      WHERE (d.status='sending' AND d.lease_until<=now())
+      WHERE d.id=${id} AND ((d.status='sending' AND d.lease_until<=now())
       OR (d.status='queued' AND d.due_at<=now()
         AND NOT EXISTS (SELECT FROM outreach_delivery busy WHERE busy.user_id=d.user_id AND busy.status='sending')
         AND NOT EXISTS (SELECT FROM outreach_delivery prior WHERE prior.user_id=d.user_id
           AND prior.status='queued' AND (prior.due_at,prior.id)<(d.due_at,d.id)))
-      ORDER BY d.due_at,d.id LIMIT ${concurrency} FOR UPDATE OF d SKIP LOCKED
+      ) FOR UPDATE OF d SKIP LOCKED
     )
     UPDATE outreach_delivery d SET status='sending',lease_token=gen_random_uuid()::text,
       lease_until=now()+interval '90 seconds', attempts=attempts+1
@@ -291,7 +290,7 @@ async function processJob(job: Job, config: OutreachConfig) {
           WHEN EXISTS (SELECT FROM outreach_attempt WHERE delivery_id=d.id AND status='sent') THEN 'sent'
           WHEN EXISTS (SELECT FROM outreach_attempt WHERE delivery_id=d.id AND status='failed') THEN 'failed'
           ELSE 'skipped' END,
-        due_at=coalesce(${retry ?? null}::timestamptz,due_at),
+        dispatch_after=now(),due_at=coalesce(${retry ?? null}::timestamptz,due_at),
         last_error=(SELECT last_error FROM outreach_attempt WHERE delivery_id=d.id AND last_error IS NOT NULL
           ORDER BY updated_at DESC LIMIT 1)
       WHERE d.id=${job.id}`;
@@ -305,18 +304,17 @@ async function run(job: Job, config: OutreachConfig) {
     logException('outreach.dispatch', error, { deliveryId: job.id, campaignId: job.campaign_id });
     const retry = job.attempts <= config.maxRetries;
     await database.$executeRaw`UPDATE outreach_delivery SET status=${retry ? 'queued' : 'failed'},lease_token=NULL,
-      lease_until=NULL,last_error='dispatch_error',due_at=${retryAt(config, job.attempts)}
+      lease_until=NULL,dispatch_after=now(),last_error='dispatch_error',due_at=${retryAt(config, job.attempts)}
       WHERE id=${job.id} AND lease_token=${job.lease_token} AND status='sending'`;
   }
 }
 
-export async function dispatch(config: OutreachConfig) {
-  const deadline = Date.now() + 10_000;
-  await pollReceipts(config);
+export async function deliver(id: string) {
+  const { config } = await current();
   if (!config.enabled) return;
-  do {
-    const jobs = await claim();
-    await Promise.all(jobs.map((job) => run(job, config)));
-    if (jobs.length < concurrency) return;
-  } while (Date.now() < deadline);
+  const [job] = await claim(id);
+  if (job) await run(job, config);
+  else
+    await database.$executeRaw`UPDATE outreach_delivery SET dispatch_after=now()+interval '2 seconds'
+    WHERE id=${id} AND status='queued'`;
 }

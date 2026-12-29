@@ -1,7 +1,6 @@
 import 'server-only';
 import { createHash, randomUUID } from 'node:crypto';
 import { database } from '@/prisma/database';
-import { logException } from '@/logger';
 import {
   defaultPreferences,
   type Campaign,
@@ -11,9 +10,15 @@ import {
 } from '@/api-client/outreach';
 import { current, localize, OutreachError, type Tx } from './config';
 import { day, local, matches, profiles, type Profile } from './audience';
-import { dispatch } from './delivery';
 
-type Context = { target?: string; title?: string; amount?: string; follow?: string; rule?: string };
+type Context = {
+  priority?: Campaign['priority'];
+  target?: string;
+  title?: string;
+  amount?: string;
+  follow?: string;
+  rule?: string;
+};
 type Job = {
   id: string;
   user_id: string;
@@ -108,7 +113,7 @@ function plan(
       campaign_id: c.id,
       version,
       anchor,
-      context,
+      context: { ...context, priority: c.priority },
       due_at: new Date(anchor.getTime() + delay * 60000),
     });
 }
@@ -135,6 +140,7 @@ async function facts(tx: Tx, r: Release) {
     }
   }
   await insert(tx, jobs);
+  return rows.length === 500;
 }
 export async function launch(tx: Tx, r: Release, id: string) {
   const c = r.config.campaigns.find((c) => c.id === id);
@@ -174,6 +180,7 @@ async function scan(tx: Tx, r: Release) {
     }
   await insert(tx, jobs);
   await tx.$executeRaw`UPDATE outreach_scan SET cursor_id=${rows.at(-1)?.user_id || ''},finished_at=CASE WHEN ${rows.length < 300} THEN now() ELSE NULL END WHERE id=${s.id}`;
+  return rows.length === 300;
 }
 
 function variant(c: Campaign, p: Profile) {
@@ -323,7 +330,7 @@ async function run(tx: Tx, r: Release, c: Campaign, p: Profile, j: Job) {
     if (
       start < end ? clock >= start && clock < end : start !== end && (clock >= start || clock < end)
     ) {
-      await tx.$executeRaw`UPDATE outreach_job SET due_at=now()+${(1440 + end - clock) % 1440}*interval '1 minute' WHERE id=${j.id}`;
+      await tx.$executeRaw`UPDATE outreach_job SET dispatch_after=now(),due_at=now()+${(1440 + end - clock) % 1440}*interval '1 minute' WHERE id=${j.id}`;
       return null;
     }
   }
@@ -395,59 +402,39 @@ async function run(tx: Tx, r: Release, c: Campaign, p: Profile, j: Job) {
   const channels = c.channels.filter((k) => (k === 'push' ? push : k === 'email' ? mail : true));
   return channels.length ? emit(tx, r, { ...c, channels }, p, j) : 'capped';
 }
-async function due(tx: Tx, r: Release) {
-  const rows = await tx.$queryRaw<
-    Job[]
-  >`SELECT * FROM outreach_job WHERE state='pending' AND due_at<=now() ORDER BY due_at,id LIMIT 80 FOR UPDATE SKIP LOCKED`;
-  const users = new Map(
-    (
-      await profiles(
-        tx,
-        '',
-        rows.map((row) => row.user_id),
-      )
-    ).map((p) => [p.user_id, p]),
+// One page per transaction. The queue schedules the next page immediately whenever
+// there is more work, without holding database locks across Redis requests.
+export async function planPage() {
+  return database.$transaction(
+    async (tx) => {
+      const [lock] = await tx.$queryRaw<
+        { ok: boolean }[]
+      >`SELECT pg_try_advisory_xact_lock(19001223,1) ok`;
+      if (!lock.ok) return false;
+      const r = await current(tx);
+      const moreFacts = await facts(tx, r);
+      const moreScans = await scan(tx, r);
+      return Boolean(moreScans || moreFacts);
+    },
+    { timeout: 30000 },
   );
-  const campaigns = new Map(r.config.campaigns.map((c) => [c.id, c]));
-  rows.sort((a, b) =>
-    (campaigns.get(a.campaign_id)?.priority || '').localeCompare(
-      campaigns.get(b.campaign_id)?.priority || '',
-    ),
-  );
-  for (const row of rows) {
-    const c = campaigns.get(row.campaign_id),
-      p = users.get(row.user_id);
-    const state = c && p && r.config.enabled ? await run(tx, r, c, p, row) : 'cancelled';
-    if (state) await tx.$executeRaw`UPDATE outreach_job SET state=${state} WHERE id=${row.id}`;
-  }
 }
-let started = false;
-export function startOutreachWorker() {
-  if (started) return;
-  started = true;
-  async function tick() {
-    try {
-      const r = await database.$transaction(
-        async (tx) => {
-          const [lock] = await tx.$queryRaw<
-            { ok: boolean }[]
-          >`SELECT pg_try_advisory_xact_lock(19001223, 1) ok`;
-          const r = await current(tx);
-          if (lock.ok) {
-            await facts(tx, r);
-            await scan(tx, r);
-            await due(tx, r);
-          }
-          return r;
-        },
-        { timeout: 30000 },
-      );
-      await dispatch(r.config);
-    } catch (error) {
-      logException('outreach.worker', error, {});
-    } finally {
-      setTimeout(tick, 15000).unref();
-    }
-  }
-  void tick();
+
+export async function materialize(id: string) {
+  return database.$transaction(
+    async (tx) => {
+      const [job] = await tx.$queryRaw<Job[]>`SELECT * FROM outreach_job
+      WHERE id=${id} AND state='pending' AND due_at<=now() FOR UPDATE`;
+      if (!job) return;
+      // Different accounts run concurrently. The same account checks its caps once
+      // at a time and observes preceding commits before reserving a new delivery.
+      await tx.$queryRaw`SELECT user_id FROM outreach_profile WHERE user_id=${job.user_id} FOR UPDATE`;
+      const r = await current(tx);
+      const c = r.config.campaigns.find((item) => item.id === job.campaign_id);
+      const [p] = await profiles(tx, '', [job.user_id]);
+      const state = c && p && r.config.enabled ? await run(tx, r, c, p, job) : 'cancelled';
+      if (state) await tx.$executeRaw`UPDATE outreach_job SET state=${state} WHERE id=${job.id}`;
+    },
+    { timeout: 30000 },
+  );
 }
