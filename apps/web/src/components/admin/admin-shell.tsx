@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { signOut } from 'next-auth/react';
 import { Dialog, DropdownMenu as Menu } from 'radix-ui';
 import {
-  ArrowUpRight, BookOpen, Check, ChevronDown, ChevronRight, ChevronsUpDown, Languages,
+  ArrowUpRight, BookOpen, Check, ChevronDown, ChevronRight, ChevronsUpDown, Images, Languages,
   Leaf, LogOut, Menu as MenuIcon, Monitor, Moon, PanelLeft, ReceiptText, Settings2, Shield, WalletCards,
   Smartphone, Sun, X,
 } from 'lucide-react';
@@ -19,6 +19,7 @@ type Appearance = 'system' | 'light' | 'dark';
 function navigation(t: Translate) {
   return [
     { href: '/admin', label: t('书城管理', 'Bookstore'), icon: BookOpen },
+    { href: '/admin/assets', label: t('公共素材', 'Public assets'), icon: Images },
     { href: '/admin/billing', label: t('商品与计费', 'Products & billing'), icon: WalletCards },
     { href: '/admin/orders', label: t('订单管理', 'Orders'), icon: ReceiptText },
     { href: '/admin/updates', label: t('应用热更新', 'App updates'), icon: Smartphone },

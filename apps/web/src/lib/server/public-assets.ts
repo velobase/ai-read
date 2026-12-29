@@ -1,5 +1,10 @@
 import 'server-only';
-import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { PUBLIC_ASSET_ORIGIN } from '@/api-client/public-assets';
 
 let storage: { client: S3Client; bucket: string } | undefined;
@@ -53,4 +58,31 @@ export async function putPublicAsset(
 export async function deletePublicAsset(key: string) {
   const { client, bucket } = r2();
   await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+}
+
+// Admin-managed media is disjoint from application code and catalog publications.
+const mediaPattern = /^media\/[a-f0-9]{64}\.(jpg|png|webp|gif|mp4|webm|mp3|m4a|ogg|wav)$/;
+
+export function mediaKey(url: unknown) {
+  if (typeof url !== 'string') return null;
+  const key = url.slice(PUBLIC_ASSET_ORIGIN.length + 1);
+  return mediaPattern.test(key) && publicAssetUrl(key) === url ? key : null;
+}
+
+export async function listPublicMedia(cursor?: string) {
+  const { client, bucket } = r2();
+  const page = await client.send(
+    new ListObjectsV2Command({
+      Bucket: bucket,
+      Prefix: 'media/',
+      MaxKeys: 40,
+      ContinuationToken: cursor,
+    }),
+  );
+  const items = (page.Contents ?? []).flatMap(({ Key, Size, LastModified }) =>
+    Key && mediaPattern.test(Key) && LastModified && Size !== undefined
+      ? [{ url: publicAssetUrl(Key), byteLength: Size, uploadedAt: LastModified.toISOString() }]
+      : [],
+  );
+  return { items, next: page.NextContinuationToken };
 }

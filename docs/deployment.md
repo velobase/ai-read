@@ -62,3 +62,7 @@ Use `leafread-support@googlegroups.com` for all public support links and the Goo
 Web and native readers ensure a persistent whole-book task on opening a book. Reading modes affect display only; changing pages, selecting Original or leaving does not cancel server execution. Both clients show saved progress and complete paragraphs. Deployment validation does not issue model requests.
 
 The runtime registers the persistent translation worker alongside the catalog worker in Next.js instrumentation. Task state, leases, checkpoints and results use the existing PostgreSQL translation tables. `POST /api/translations` ensures or retries account-owned book tasks; `GET /api/translations` reads progress and saved complete paragraphs. Browser disconnection and app backgrounding do not stop execution. Preserve existing tables, migrations, editions, checkpoints and user translations. No new Redis service or queue infrastructure is required. See [persistent book translation](chapter-translations.md).
+
+## Administrator media
+
+Use `/admin/assets` to publish public images, audio and video up to 30 MiB each. A signed-in administrator sends a file to the application, which detects its binary format and writes only accepted media to `media/<sha256>.<extension>` in R2. The service returns the CDN URL. Repeated uploads of the same bytes share a URL. Removing a file affects every use of that URL, with up to 60 seconds of cached visibility. The media page cannot delete build artifacts, catalog objects or private uploads.
