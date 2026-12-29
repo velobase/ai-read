@@ -20,7 +20,7 @@ type Appearance = 'system' | 'light' | 'dark';
 function navigation(t: Translate) {
   return [
     { href: '/admin', label: t('书城管理', 'Bookstore'), icon: BookOpen },
-    { href: '/admin/stories', label: t('互动故事', 'Interactive stories'), icon: BookOpenText },
+    { href: '/admin/stories', label: t('AI 续写故事', 'AI Story Continuations'), icon: BookOpenText },
     { href: '/admin/assets', label: t('公共素材', 'Public assets'), icon: Images },
     { href: '/admin/billing', label: t('商品与计费', 'Products & billing'), icon: WalletCards },
     { href: '/admin/orders', label: t('订单管理', 'Orders'), icon: ReceiptText },

@@ -189,7 +189,7 @@ function PlatformSettings({ initial, stories }: { initial: Setting; stories: Sto
               )}
             </option>
             <option value="after_first_turn">
-              {t('完成首轮故事互动后', 'After the first story turn')}
+              {t('首次完成故事续写后', 'After the first story continuation')}
             </option>
           </select>
           <span className="admin-note">

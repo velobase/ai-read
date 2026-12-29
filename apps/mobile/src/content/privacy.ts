@@ -17,16 +17,12 @@ export const privacyContent = {
       'App 连接 leafread.ai 官方服务以检查功能可用性和登录状态，该服务会接收连接请求及通常的网络信息，例如 IP 地址。你可选择 Apple 或 Google 登录。若邮箱登录或邮箱绑定功能已开放，在你使用相应功能时，我们会通过 Resend 向你提供的邮箱发送一次性验证码，并使用邮箱和 IP 地址限制发送频率。Apple 提供姓名和邮箱（可选择隐藏邮箱）；Google 提供姓名、邮箱及头像。我们不会获取你的 Apple 或 Google 密码。为在注销时撤销 Apple 授权，服务器加密保存 Apple 刷新令牌，仅用于身份授权管理。登录后，服务可向 App 提供姓名、邮箱、用户标识及会话信息；iOS 登录凭据保存在系统钥匙串中。Android 的 Apple 和 Google 授权通过系统浏览器完成，应用凭据使用 Android Keystore 中的密钥加密后保存在本机。登录后打开源语言与目标语言不同的书籍时，App 会将全书正文和必要书籍信息上传到官方服务器，创建或复用持久翻译任务。服务器在后台将正文分批发送给配置的模型提供方，并保存翻译进度和已完成的译文。离开阅读页、锁屏或切回原文不会停止后台翻译；重新打开书籍时，App 会读取本机已有译文并更新服务器进度和结果，已获取的译文也会保存在本机。提问时会发送问题和相关原文、对话上下文。插图、PDF 原文件、笔记和书签不会随翻译请求发送，书库同步也不会因此自动开启。你可以不登录而继续本机阅读。',
     ],
     [
-      '互动小说',
-      '开始互动小说后，服务器会按账号或游客身份保存你的选择、自由输入的行动、生成的故事和分支。服务器会将生成下一段所需的故事上下文和行动发送给模型提供方。',
-    ],
-    [
-      '可选的 AI 续写',
-      '点开续写时，App 读取你当前身份下的续写记录。只有确认新建续写后，App 才会为续写发送书名、章节信息、阅读位置、本章开头至当前段的原文和你的要求。服务器会将生成所需的上下文发送给模型提供方，并按账号或游客身份保存原文片段、输入、续写结果和分支。续写不会改动原书，也不会开启书库同步。删除本机书籍不会清除服务器上的续写记录。',
+      'AI 续写故事',
+      '打开续写记录时，App 会读取你当前账号或游客身份下的存档。续写时，服务器会将相关故事内容和你选择或输入的续写方向发送给模型提供方，并保存你的输入、生成的文字和分支。\n\n如果从一本书开始续写，只有在你确认后，App 才会发送书名、章节信息、阅读位置、本章开头至当前段的原文和你的要求。服务器会保存这些内容。续写不会改动原书，也不会开启书库同步。删除本机书籍不会清除服务器上的续写记录。',
     ],
     [
       '消息中心与可选通知',
-      '登录后，服务器会使用随机安装标识、平台、语言、时区和接收偏好管理消息，并记录登录、访问、阅读、加入书架、阅读互动小说、打开续写记录，以及消息送达、已读和打开等事件，用于安排提醒和统计效果。通知事件不会上传本机书籍正文、笔记或私人书名。仅在系统允许且开启推送时登记设备令牌，通过 Apple、Google 和 Expo 投递通知。你可在“我”中的“消息中心”选择通知类别、关闭预览、推送或邮件，也可在系统设置中撤销通知权限。退出时会尝试解除设备绑定，离线时会在重新联网并打开 App 后重试。',
+      '登录后，服务器会使用随机安装标识、平台、语言、时区和接收偏好管理消息，并记录登录、访问、阅读、加入书架、打开故事和续写记录，以及消息送达、已读和打开等事件，用于安排提醒和统计效果。通知事件不会上传本机书籍正文、笔记或私人书名。仅在系统允许且开启推送时登记设备令牌，通过 Apple、Google 和 Expo 投递通知。你可在“我”中的“消息中心”选择通知类别、关闭预览、推送或邮件，也可在系统设置中撤销通知权限。退出时会尝试解除设备绑定，离线时会在重新联网并打开 App 后重试。',
     ],
     [
       '可选的账号书库',
@@ -34,7 +30,7 @@ export const privacyContent = {
     ],
     [
       '可选的积分、购买与订阅',
-      '开启积分功能时，服务器会按账号或游客标识记录余额、积分收支、任务和邀请奖励，以及相关功能的计费用量。开启付费并使用购买或恢复功能时，iOS 通过 Apple App Store、Android 通过 Google Play 处理付款。App 使用独立的购买账号标识，向服务器提交商品和订单标识、签名交易或购买令牌，用于核实付款、发放权益、处理续订与退款和恢复购买。服务器会记录金额、币种、订单和订阅状态。我们不接收完整银行卡号。游客购买仅在你确认后关联到登录账号，故事和续写存档仍属于游客。注销账号前，请在原购买渠道取消自动续订，注销账号不会自动取消商店订阅。',
+      '开启积分功能时，服务器会按账号或游客标识记录余额、积分收支、任务和邀请奖励，以及相关功能的计费用量。开启付费并使用购买或恢复功能时，iOS 通过 Apple App Store、Android 通过 Google Play 处理付款。App 使用独立的购买账号标识，向服务器提交商品和订单标识、签名交易或购买令牌，用于核实付款、发放权益、处理续订与退款和恢复购买。服务器会记录金额、币种、订单和订阅状态。我们不接收完整银行卡号。游客购买仅在你确认后关联到登录账号，续写存档仍属于游客。注销账号前，请在原购买渠道取消自动续订，注销账号不会自动取消商店订阅。',
     ],
     [
       '本机诊断、分享与客服',
@@ -46,11 +42,11 @@ export const privacyContent = {
     ],
     [
       '广告归因与跟踪授权',
-      '我们使用 AppsFlyer 衡量其他 App 和网站投放的广告带来了哪些安装、互动和购买。iOS 端只有在你通过 Apple 的 App 跟踪透明度（ATT）请求允许跟踪后，才会启动 AppsFlyer、允许读取广告标识符（IDFA）和回传用户级事件。拒绝、受限或尚未选择时，广告归因只使用 Apple 的 SKAdNetwork 汇总报告。你可以随时在“设置 → 隐私与安全性 → 跟踪”中撤回授权。拒绝不影响阅读、AI 或购买。Android 端可在系统广告设置中重置或删除广告 ID。\n\n启用归因后，AppsFlyer 可能处理广告标识符、设备和网络信息、安装与启动信息。我们的服务器根据安装记录保存适用的授权状态、AppsFlyer 安装标识、来源渠道及广告活动信息。我们可能向 AppsFlyer 回传注册、公开故事的浏览和互动里程碑、付费页展示、积分消费、下单、购买、订阅、续费与退款信息，包括商品和交易标识、金额、币种及 Android 登录账号的内部标识。我们不会为广告归因发送私人书籍、正文、笔记、AI 对话或邮箱。撤回授权后，App 在下次联网同步时通知服务器停止该安装的用户级回传并清除其归因绑定。',
+      '我们使用 AppsFlyer 衡量其他 App 和网站投放的广告带来了哪些安装、故事续写和购买。iOS 端只有在你通过 Apple 的 App 跟踪透明度（ATT）请求允许跟踪后，才会启动 AppsFlyer、允许读取广告标识符（IDFA）和回传用户级事件。拒绝、受限或尚未选择时，广告归因只使用 Apple 的 SKAdNetwork 汇总报告。你可以随时在“设置 → 隐私与安全性 → 跟踪”中撤回授权。拒绝不影响阅读、AI 或购买。Android 端可在系统广告设置中重置或删除广告 ID。\n\n启用归因后，AppsFlyer 可能处理广告标识符、设备和网络信息、安装与启动信息。我们的服务器根据安装记录保存适用的授权状态、AppsFlyer 安装标识、来源渠道及广告活动信息。我们可能向 AppsFlyer 回传注册、公开故事的浏览和续写次数、付费页展示、积分消费、下单、购买、订阅、续费与退款信息，包括商品和交易标识、金额、币种及 Android 登录账号的内部标识。我们不会为广告归因发送私人书籍、正文、笔记、AI 对话或邮箱。撤回授权后，App 在下次联网同步时通知服务器停止该安装的用户级回传并清除其归因绑定。',
     ],
     [
       '保留、删除和撤回',
-      '你可以在书籍菜单移除本机书籍及关联内容，删除单条笔记，或导出阅读包进行备份。退出已连接的账号会移除本机凭据并尝试撤销服务端会话；请在卸载前退出账号，Keychain 凭据可能不会随卸载清除。在 Android 版退出不会退出系统浏览器中的账号。卸载应用可清除应用私有目录中的数据，你自行保存或分享的备份需另行删除。在 App 的“我 → 账号管理 → 注销账号”可永久删除云端资料、书库、笔记、书签、译文、对话、互动小说和续写存档及 AI 配置，并撤销所有登录及 Apple 授权。本设备的账号书库缓存也会清除；本机书库和单独导出的备份保留。其他设备的离线缓存需要在对应设备清除；模型提供方依法或依其服务政策留存的请求记录可联系支持协助处理。',
+      '你可以在书籍菜单移除本机书籍及关联内容，删除单条笔记，或导出阅读包进行备份。退出已连接的账号会移除本机凭据并尝试撤销服务端会话；请在卸载前退出账号，Keychain 凭据可能不会随卸载清除。在 Android 版退出不会退出系统浏览器中的账号。卸载应用可清除应用私有目录中的数据，你自行保存或分享的备份需另行删除。在 App 的“我 → 账号管理 → 注销账号”可永久删除云端资料、书库、笔记、书签、译文、对话、续写存档及 AI 配置，并撤销所有登录及 Apple 授权。本设备的账号书库缓存也会清除；本机书库和单独导出的备份保留。其他设备的离线缓存需要在对应设备清除；模型提供方依法或依其服务政策留存的请求记录可联系支持协助处理。',
     ],
     [
       '隐私承诺与联系',
@@ -71,16 +67,12 @@ export const privacyContent = {
       'The app connects to the official leafread.ai service to check feature availability and sign-in status. The service receives connection requests and ordinary network information such as your IP address. You can sign in with Apple or Google. If you use email sign-in or email linking when available, we use Resend to deliver a one-time code. We use your email and IP address to limit requests. Apple provides your name and email, with Hide My Email available; Google provides your name, email and profile image. We never receive your Apple or Google password. The server encrypts and stores Apple refresh tokens solely for identity authorization management, including revocation when you delete your account. After sign-in, it may provide the app with your name, email, user identifier and session information; iOS stores credentials in Keychain. On Android the system browser handles Apple and Google authorization and a key in Android Keystore protects the app’s locally stored session. After sign-in, opening a book whose source language differs from the target language uploads the full book text and necessary book details to the official server to create or reuse a persistent translation task. A server worker sends the text in batches to the configured model provider and saves translation progress and completed translations. Translation continues in the background when you leave the reader, lock the phone or return to original-text mode. When you reopen the book, the app reads existing local translations and refreshes progress and results from the server. Downloaded translations are also saved on your device. Asking a question sends the question and relevant passages and conversation context. Images, original PDF files, notes and bookmarks are not sent with translation requests, and library sync is not automatically enabled. You can continue local reading without signing in.',
     ],
     [
-      'Interactive fiction',
-      'When you start an interactive story, the server stores your choices, custom actions, generated text and branches under your account or guest ID. It sends the relevant story context and actions to the model provider to generate the next passage.',
-    ],
-    [
-      'Optional AI continuations',
-      'Opening this tool loads the saves for your current identity. Only when you confirm a new continuation does the app send the title, chapter details, reading position, original text from the start of the chapter through the current paragraph and your direction for this feature. The server sends relevant context to the model provider and saves the excerpt, your input, generated passages and branches under your account or guest ID. This leaves the book unchanged and does not turn on library sync. Removing a local book does not erase these server saves.',
+      'AI Story Continuations',
+      'When you open your saved passages, the app loads them for your account or guest ID. To continue a story, our server sends relevant story text and the direction you select or enter to the model provider. It saves your input, generated text and branches.\n\nIf you start from a book, only after you confirm does the app send the title, chapter details, reading position, text from the start of the chapter through the selected paragraph and your instructions. The server saves this material. This leaves your book unchanged and does not enable library sync. Removing the local book does not erase these server saves.',
     ],
     [
       'Inbox and optional notifications',
-      'When signed in, we use a random installation ID, platform, language, time zone and preferences to manage messages. We record sign-ins, visits, reading, adding books, reading interactive stories, opening continuations and delivery, read and open events for reminders and measurement. Notification events exclude private book titles, text and notes. With system permission and push enabled, we register device tokens for delivery through Apple, Google and Expo. In Me → Inbox, choose categories or disable previews, push or email. You can revoke permission in system settings. Signing out attempts to unregister the device. If offline, we retry when you open the app online.',
+      'When signed in, we use a random installation ID, platform, language, time zone and preferences to manage messages. We record sign-ins, visits, reading, adding books, opening stories and saved passages and delivery, read and open events for reminders and measurement. Notification events exclude private book titles, text and notes. With system permission and push enabled, we register device tokens for delivery through Apple, Google and Expo. In Me → Inbox, choose categories or disable previews, push or email. You can revoke permission in system settings. Signing out attempts to unregister the device. If offline, we retry when you open the app online.',
     ],
     [
       'Optional account library',
@@ -100,11 +92,11 @@ export const privacyContent = {
     ],
     [
       'Ad attribution and tracking permission',
-      'We use AppsFlyer to measure installs, interactions and purchases resulting from ads in other apps and websites. On iOS, we start AppsFlyer, allow access to the advertising identifier (IDFA) and send user-level events only after you grant permission in Apple’s App Tracking Transparency (ATT) prompt. If you decline, have not decided or are restricted, ad attribution uses only Apple’s aggregate SKAdNetwork reporting. You can withdraw permission in Settings → Privacy & Security → Tracking. Declining does not affect reading, AI or purchases. On Android, you can reset or delete the advertising ID in system ad settings.\n\nWhen enabled, AppsFlyer may process advertising identifiers, device and network information, installs and app launches. Our servers store the applicable permission status, AppsFlyer ID, media source and campaign information with the installation. We may report registration, public story views and interaction milestones, paywall views, credits spent, checkout, purchases, subscriptions, renewals and refunds to AppsFlyer. These events may include product and transaction IDs, amounts, currencies and an internal user ID for signed-in Android users. We do not send private books, reading passages, notes, AI conversations or email addresses for ad attribution. After you withdraw permission, the app notifies our servers at the next online sync to stop user-level reporting and clear the attribution link for this installation.',
+      'We use AppsFlyer to measure installs, story continuations and purchases resulting from ads in other apps and websites. On iOS, we start AppsFlyer, allow access to the advertising identifier (IDFA) and send user-level events only after you grant permission in Apple’s App Tracking Transparency (ATT) prompt. If you decline, have not decided or are restricted, ad attribution uses only Apple’s aggregate SKAdNetwork reporting. You can withdraw permission in Settings → Privacy & Security → Tracking. Declining does not affect reading, AI or purchases. On Android, you can reset or delete the advertising ID in system ad settings.\n\nWhen enabled, AppsFlyer may process advertising identifiers, device and network information, installs and app launches. Our servers store the applicable permission status, AppsFlyer ID, media source and campaign information with the installation. We may report registration, public story views and continuation milestones, paywall views, credits spent, checkout, purchases, subscriptions, renewals and refunds to AppsFlyer. These events may include product and transaction IDs, amounts, currencies and an internal user ID for signed-in Android users. We do not send private books, reading passages, notes, AI conversations or email addresses for ad attribution. After you withdraw permission, the app notifies our servers at the next online sync to stop user-level reporting and clear the attribution link for this installation.',
     ],
     [
       'Retention, deletion and withdrawal',
-      'Use a book’s menu to remove its local data and associated content, delete individual notes, or export a reading pack for backup. Signing out removes local credentials and attempts to revoke the server session. On iOS, sign out before uninstalling because Keychain credentials may survive app removal. On Android, signing out of the app leaves the system browser session intact. Uninstalling clears private app files. Delete separately saved backups yourself. Use Me → Account → Delete account in the app to permanently delete your cloud profile, library, notes, bookmarks, translations, conversations, story saves, saved continuations and AI settings, and revoke all sessions and Apple authorization. The account library cache on this device is also cleared; device-library books and separately exported backups remain. Offline caches on other devices must be cleared on those devices. Contact support for assistance with request records retained by model providers under their policies or legal obligations.',
+      'Use a book’s menu to remove its local data and associated content, delete individual notes, or export a reading pack for backup. Signing out removes local credentials and attempts to revoke the server session. On iOS, sign out before uninstalling because Keychain credentials may survive app removal. On Android, signing out of the app leaves the system browser session intact. Uninstalling clears private app files. Delete separately saved backups yourself. Use Me → Account → Delete account in the app to permanently delete your cloud profile, library, notes, bookmarks, translations, conversations, saved passages and AI settings, and revoke all sessions and Apple authorization. The account library cache on this device is also cleared; device-library books and separately exported backups remain. Offline caches on other devices must be cleared on those devices. Contact support for assistance with request records retained by model providers under their policies or legal obligations.',
     ],
     [
       'Privacy choices and contact',

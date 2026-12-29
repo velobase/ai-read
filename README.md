@@ -36,7 +36,7 @@ Book details also let you correct the original language, including PDF/TXT impor
 - [apps/mobile](apps/mobile) contains the Expo app and native reading modules.
 - [reading](reading) holds the import, navigation and progress code shared by both apps.
 - [api-client](api-client) holds HTTP clients and data types for both apps.
-- [fiction](fiction) runs [AI continuation and interactive fiction](docs/ai-continuation.md) inside the Next.js server. Workflow 5 runs story tasks in PostgreSQL. Vercel AI SDK 7 handles model calls and pgvector supports scene retrieval.
+- [fiction](fiction) runs [AI story continuations](docs/ai-continuation.md) inside the Next.js server. Workflow 5 runs story tasks in PostgreSQL. Vercel AI SDK 7 handles model calls and pgvector supports scene retrieval.
 - [prisma](prisma) holds the database schema, migrations and connection. [logger.ts](logger.ts) writes server logs.
 - [public](public) holds the static files served by Next.js.
 

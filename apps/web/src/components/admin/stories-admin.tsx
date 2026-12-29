@@ -115,7 +115,7 @@ export function StoriesAdmin({ initial }: { initial: StoryItem[] }) {
   return (
     <>
       <header className="admin-heading">
-        <h1>{t('互动故事', 'Interactive stories')}</h1>
+        <h1>{t('AI 续写故事', 'AI Story Continuations')}</h1>
         <button className="admin-button" disabled={busy || !story} onClick={() => choose()}>
           <Plus size={15} />
           {t('新增故事', 'New story')}

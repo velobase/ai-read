@@ -58,10 +58,10 @@ function AudienceFields({ a, patch }: { a: Audience; patch: (fields: Partial<Aud
     ['maxInactiveDays', t('未活跃天数上限', 'Max. inactive days')],
     ['minIdleHours', t('闲置小时下限', 'Min. idle hours')],
     ['maxIdleHours', t('闲置小时上限', 'Max. idle hours')],
-    ['minTurns', t('互动与续写轮数下限', 'Min. story and continuation turns')],
-    ['maxTurns', t('互动与续写轮数上限', 'Max. story and continuation turns')],
+    ['minTurns', t('续写轮数下限', 'Min. continuations')],
+    ['maxTurns', t('续写轮数上限', 'Max. continuations')],
     ['minReads', t('最少阅读次数', 'Min. reads')],
-    ['minStories', t('最少故事与续写数', 'Min. stories and continuations')],
+    ['minStories', t('最少续写存档数', 'Min. saved stories')],
   ] as const;
   return (
     <Block

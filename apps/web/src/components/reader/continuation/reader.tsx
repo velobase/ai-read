@@ -219,9 +219,9 @@ export function SessionReader({
   const story =
     list.data?.saves.find((item) => item.id === save?.id)?.story ??
     list.data?.stories?.find((item) => item.id === save?.storyId);
-  const sectionTitle = interactive ? t('互动小说') : t('AI 续写');
-  const savesTitle = interactive ? t('我的故事线') : t('续写存档');
-  const prompt = interactive ? t('你想怎么做？') : t('续写方向（可选）');
+  const sectionTitle = t('AI 续写故事');
+  const savesTitle = t('续写存档');
+  const prompt = interactive ? t('续写方向') : t('续写方向（可选）');
   const showAction = (action: string | null) =>
     interactive ? action : continuationDirection(action);
   useEffect(() => {
@@ -236,7 +236,7 @@ export function SessionReader({
   const returnTo = interactive ? storyPath(sessionId) : continuationPath(sessionId);
   const shelf = interactive ? (save ? storyShelfPath(save.language) : '/fiction') : '/library';
   const back = save?.source ? originalPath(save.source) : shelf;
-  const shelfLabel = interactive ? t('返回互动小说') : t('返回书架');
+  const shelfLabel = interactive ? t('返回故事列表') : t('返回书架');
   const backLabel = save?.source ? t('回到原文') : shelfLabel;
 
   return (
@@ -332,7 +332,7 @@ export function SessionReader({
                   <div className={styles.prose}>{stream.content}</div>
                   <p role="status" className={styles.status}>
                     <LoaderCircle className="animate-spin" size={16} />
-                    {interactive ? t('故事正在展开…') : t('正在续写…')}
+                    {t('正在续写…')}
                   </p>
                 </section>
               )}
@@ -362,14 +362,12 @@ export function SessionReader({
                   className={styles.primary}
                   onClick={() => (issue ? retry() : void advance(unfinished))}
                 >
-                  {interactive ? t('继续阅读') : t('继续未完成的续写')}
+                  {t('继续未完成的续写')}
                 </button>
               ) : list.data.canGenerate ? (
                 <>
                   <p className="mb-4 text-xs leading-5 text-muted-foreground">
-                    {interactive
-                      ? t('如启用计费，开启故事和每次行动可能消耗积分。')
-                      : t('如启用计费，创建存档和每次续写可能消耗积分。')}
+                    {t('如启用计费，创建存档和每次续写可能消耗积分。')}
                   </p>
                   <div className={styles.choices} lang={save.language} dir="ltr">
                     {latest.choices.map((choice, index) => (
@@ -413,7 +411,7 @@ export function SessionReader({
                       <button
                         className={styles.primary}
                         disabled={!draft.trim()}
-                        aria-label={t('提交行动')}
+                        aria-label={t('续写')}
                       >
                         <ArrowUp size={19} />
                       </button>
@@ -430,7 +428,7 @@ export function SessionReader({
                   className={styles.primary}
                   href={'/login?returnTo=' + encodeURIComponent(returnTo)}
                 >
-                  {interactive ? t('登录后继续故事') : t('登录后使用 AI 续写')}
+                  {t('登录后使用 AI 续写')}
                 </Link>
               ) : (
                 <p>{t('AI 服务暂时不可用，仍可继续本地阅读。')}</p>

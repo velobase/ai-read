@@ -69,14 +69,14 @@ export function Saves({
     >
       <DialogContent className={styles.modal} showCloseButton={!busy}>
         <DialogTitle className="font-serif text-xl font-semibold">
-          {from ? t('从这里创建分支') : current.source ? t('续写存档') : t('我的故事线')}
+          {from ? t('从这里创建分支') : t('续写存档')}
         </DialogTitle>
         <DialogDescription className="mt-2 text-sm leading-relaxed">
           {from
             ? t('新分支会保留到这里为止的内容，原存档不变。')
             : current.source
               ? t('每次续写后自动保存。')
-              : t('每次行动后自动保存。重新开始会保留原存档。')}
+              : t('每次续写后自动保存。重新开始会保留原存档。')}
         </DialogDescription>
         {from && (
           <blockquote className="mt-5 line-clamp-3 whitespace-pre-line font-serif leading-relaxed">

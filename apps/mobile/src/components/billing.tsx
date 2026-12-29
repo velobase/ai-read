@@ -207,8 +207,8 @@ function WalletContent({ controller: c }: { controller: BillingController }) {
       say('将此设备的游客购买关联到 ', 'Link guest purchases on this device to ') +
         user.email +
         say(
-          '？仅转移付费权益和未用的购买余额，故事和续写存档仍归游客身份。关联后无法撤回。',
-          '? Only paid benefits and unused purchased credits transfer. Story saves and continuations stay with the guest identity. This cannot be undone.',
+          '？仅转移付费权益和未用的购买余额，续写存档仍归游客身份。关联后无法撤回。',
+          '? Only paid benefits and unused purchased credits transfer. Saved passages stay with the guest identity. This cannot be undone.',
         ),
       [
         { text: say('取消', 'Cancel'), style: 'cancel' },

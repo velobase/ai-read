@@ -15,7 +15,7 @@ import { useNotifications } from './notifications-provider';
 const inbox = '/me/notifications';
 const labels = {
   reading: '阅读提醒',
-  story: '互动小说与 AI 续写提醒',
+  story: '续写提醒',
   account: '账号消息',
   marketing: '活动与优惠',
   email: '邮件通知',

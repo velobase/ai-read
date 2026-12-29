@@ -129,7 +129,6 @@ export function Issue({
   returnTo: string;
 }) {
   const { t } = useI18n();
-  const story = returnTo.startsWith('/fiction');
   const code = error && typeof error === 'object' && 'code' in error ? error.code : '';
   return (
     <div
@@ -141,16 +140,14 @@ export function Issue({
           className="inline-flex min-h-11 items-center gap-2 underline"
           href={'/login?returnTo=' + encodeURIComponent(returnTo)}
         >
-          {story ? t('登录后继续故事') : t('登录后使用 AI 续写')}
+          {t('登录后使用 AI 续写')}
         </Link>
       ) : (
         <>
           {code === 'story_changed'
             ? t('存档已更新，请重新打开。')
             : code === 'story_busy'
-              ? story
-                ? t('故事正在展开…')
-                : t('正在续写…')
+              ? t('正在续写…')
               : error instanceof Error && code
                 ? error.message
                 : t('请求失败，请重试。')}

@@ -9,7 +9,7 @@ const oneLink = process.env.BYPAGE_ONELINK_DOMAIN?.trim().toLowerCase();
 if (oneLink && !/^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]\.onelink\.me$/.test(oneLink))
   throw new Error('BYPAGE_ONELINK_DOMAIN must be the AppsFlyer OneLink hostname');
 const trackingPurpose =
-  'Allow LeafRead to measure which ads in other apps and websites lead to installs, story interactions and purchases.';
+  'Allow LeafRead to measure which ads in other apps and websites lead to installs, story continuations and purchases.';
 const officialOrigin = 'https://leafread.ai';
 const bookTypes = ['application/pdf', 'application/epub+zip', 'text/plain', 'application/json'];
 // Only local development builds can use a loopback backend. There is no
@@ -69,7 +69,7 @@ module.exports = {
       ios: {
         CFBundleDisplayName: '叶子阅读',
         NSUserTrackingUsageDescription:
-          '允许叶子阅读衡量其他 App 和网站上的广告带来的安装、故事互动和购买。',
+          '允许叶子阅读衡量其他 App 和网站上的广告带来的安装、故事续写和购买。',
       },
       android: { app_name: androidName },
     },
@@ -77,7 +77,7 @@ module.exports = {
       ios: {
         CFBundleDisplayName: '葉子閱讀',
         NSUserTrackingUsageDescription:
-          '允許葉子閱讀衡量其他 App 和網站上的廣告帶來的安裝、故事互動和購買。',
+          '允許葉子閱讀衡量其他 App 和網站上的廣告帶來的安裝、故事續寫和購買。',
       },
       android: { app_name: androidName },
     },

@@ -211,7 +211,7 @@ export function FictionShelf({
         )}
         {!!stories.length && (
           <Text style={[styles.subtitle, { marginTop: 24, color: colors.ink, marginBottom: 14 }]}>
-            {zh ? '推荐故事' : 'Recommended stories'}
+            {zh ? 'AI 续写故事' : 'AI Story Continuations'}
           </Text>
         )}
         <View style={s.grid}>

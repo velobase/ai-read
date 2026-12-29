@@ -160,14 +160,12 @@ function Decision({
           onPress={revisit}
           accessibilityRole="button"
           accessibilityHint={
-            zh ? '另开分支，保留原来的选择' : 'Keep this choice and start a new branch'
+            zh ? '另开分支，保留原来的续写' : 'Keep the original passage and start a new branch'
           }
           style={({ pressed }) => [s.revisit, { opacity: pressed ? 0.5 : 1 }]}
         >
           <Icon name="return-up-back-outline" size={16} color={colors.muted} />
-          <Text style={{ color: colors.muted, fontSize: 13 }}>
-            {interactive ? (zh ? '改选' : 'Revisit') : zh ? '新分支' : 'Branch'}
-          </Text>
+          <Text style={{ color: colors.muted, fontSize: 13 }}>{zh ? '新分支' : 'Branch'}</Text>
         </Pressable>
       )}
     </View>
@@ -342,8 +340,8 @@ export function FictionReader({
   }
   const sendLabel = story
     ? zh
-      ? '发送'
-      : 'Send'
+      ? '续写'
+      : 'Continue'
     : draft.trim()
       ? zh
         ? '按此续写'
@@ -468,8 +466,8 @@ export function FictionReader({
               <Text style={{ color: colors.muted, fontSize: 14 }}>
                 {story
                   ? zh
-                    ? '故事继续…'
-                    : 'Continuing the story…'
+                    ? '正在续写…'
+                    : 'Writing…'
                   : stream
                     ? zh
                       ? '正在续写…'
@@ -499,13 +497,9 @@ export function FictionReader({
                     ? zh
                       ? '刷新进度'
                       : 'Reload save'
-                    : story
-                      ? zh
-                        ? '重试上次选择'
-                        : 'Retry your choice'
-                      : zh
-                        ? '重试续写'
-                        : 'Retry continuation'}
+                    : zh
+                      ? '重试续写'
+                      : 'Retry continuation'}
                 </Button>
               </View>
             )}
@@ -526,13 +520,7 @@ export function FictionReader({
                     disabled={busy}
                     onPress={() => show({ kind: 'fork', turn: turns[turns.length - 2] })}
                   >
-                    {story
-                      ? zh
-                        ? '换一个选择'
-                        : 'Try a different choice'
-                      : zh
-                        ? '换个方向续写'
-                        : 'Try a different direction'}
+                    {zh ? '换个方向续写' : 'Try a different direction'}
                   </Button>
                 )}
                 <Button secondary disabled={busy} onPress={restart}>
@@ -558,8 +546,8 @@ export function FictionReader({
                   >
                     {story
                       ? zh
-                        ? '接下来，你会怎么做？'
-                        : 'What do you do next?'
+                        ? '选择续写方向'
+                        : 'Choose a direction'
                       : zh
                         ? '也可以选择一个续写方向'
                         : 'Or choose a direction'}
@@ -608,15 +596,13 @@ export function FictionReader({
                 placeholder={
                   story
                     ? zh
-                      ? '写下你想做的事…'
-                      : 'Choose your own action…'
+                      ? '也可以写下续写方向…'
+                      : 'Or enter your own direction…'
                     : zh
                       ? '给个方向，或直接继续…'
                       : 'Optional direction…'
                 }
-                accessibilityLabel={
-                  story ? (zh ? '自由行动' : 'Your action') : zh ? '续写方向' : 'Writing direction'
-                }
+                accessibilityLabel={zh ? '续写方向' : 'Writing direction'}
                 placeholderTextColor={colors.muted}
                 style={[s.input, { color: colors.ink }]}
               />
@@ -647,13 +633,9 @@ export function FictionReader({
             </View>
           ) : (
             <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 22 }}>
-              {story
-                ? zh
-                  ? '故事生成暂不可用，仍可阅读存档。'
-                  : 'Story generation is unavailable. You can still read your saves.'
-                : zh
-                  ? 'AI 续写暂不可用，仍可阅读存档。'
-                  : 'AI writing is unavailable. You can still read your saves.'}
+              {zh
+                ? 'AI 续写暂不可用，仍可阅读存档。'
+                : 'AI writing is unavailable. You can still read your saves.'}
             </Text>
           ))}
       </View>

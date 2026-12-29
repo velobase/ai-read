@@ -113,7 +113,7 @@ function Stories({ language, requested }: { language: FictionLanguage; requested
 
   return (
     <main className={'library-container ' + styles.shelf}>
-      <PageHeading title={t('互动小说')}>
+      <PageHeading title={t('AI 续写故事')}>
         <select
           className={styles.language}
           value={language}
@@ -135,7 +135,7 @@ function Stories({ language, requested }: { language: FictionLanguage; requested
           {stories.length ? (
             <>
               <p className="mb-4 text-xs leading-relaxed text-muted-foreground">
-                {t('如启用计费，开启故事和每次行动可能消耗积分。')}
+                {t('如启用计费，创建存档和每次续写可能消耗积分。')}
               </p>
               {cover(stories[0], true)}
             </>
@@ -144,7 +144,7 @@ function Stories({ language, requested }: { language: FictionLanguage; requested
           )}
           {!!saves.length && (
             <section className="mt-10">
-              <h2 className="mb-2 text-lg font-semibold">{t('我的故事线')}</h2>
+              <h2 className="mb-2 text-lg font-semibold">{t('续写存档')}</h2>
               <div className={styles.savedRows}>
                 {saves.map((save) => {
                   const story = save.story ?? stories.find((item) => item.id === save.storyId);

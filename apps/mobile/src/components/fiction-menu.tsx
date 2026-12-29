@@ -114,13 +114,9 @@ export function FictionMenu({
                 {panel.turn.content.trim().split('\n').at(-1)}
               </Text>
               <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 20 }}>
-                {interactive
-                  ? zh
-                    ? '在这里重新选择，原来的故事线会完整保留。'
-                    : 'Make a different choice here. Your original path stays saved.'
-                  : zh
-                    ? '从这里另开分支，原来的续写会完整保留。'
-                    : 'Branch from here and keep the original continuation.'}
+                {zh
+                  ? '从这里另开分支，原来的续写会完整保留。'
+                  : 'Branch from here and keep the original continuation.'}
               </Text>
             </>
           )}
@@ -180,13 +176,9 @@ export function FictionMenu({
             onPress={restart}
           />
           <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 19, marginVertical: 12 }}>
-            {interactive
-              ? zh
-                ? '每次选择都会自动保存。往上翻到以前的选择，点「改选」可另开分支。'
-                : 'Every choice is saved. Scroll back to an earlier choice and tap “Revisit” to start a new branch.'
-              : zh
-                ? '续写会自动保存。回到之前的段落，点「新分支」可另开分支。'
-                : 'Each passage is saved. Scroll back and tap “Branch” to start a new branch.'}
+            {zh
+              ? '续写会自动保存。回到之前的段落，点「新分支」可另开分支。'
+              : 'Each passage is saved. Scroll back and tap “Branch” to start a new branch.'}
           </Text>
           {saves.map((item) => {
             const selected = item.id === current.id;
@@ -225,13 +217,9 @@ export function FictionMenu({
                         ? zh
                           ? '开篇'
                           : 'Opening'
-                        : interactive
-                          ? zh
-                            ? '第 ' + item.number + ' 次选择'
-                            : 'Choice ' + item.number
-                          : zh
-                            ? '已续写 ' + item.number + ' 次'
-                            : 'Passage ' + item.number}
+                        : zh
+                          ? '已续写 ' + item.number + ' 次'
+                          : 'Passage ' + item.number}
                   </Text>
                   <Icon
                     name={selected ? 'checkmark-circle' : 'chevron-forward'}

@@ -1,4 +1,4 @@
-# 互动小说插画
+# AI 续写故事插画
 
 The public files below are build inputs. Run `node scripts/prepare-fiction-covers.mjs` after replacing a cover and commit `fiction/covers.json`. The build regenerates it, then the release job publishes the files under their SHA-256 paths on `cdn.leafread.ai`.
 使用内置 image_gen 生成的原创插画。下列文件用于书城与故事详情。
@@ -15,7 +15,7 @@ Create a beautiful original landscape 3:2 full bleed literary novel cover illust
 
 Create a beautiful original landscape 3:2 full bleed literary novel cover illustration for a high-end reading app, without any type or text, no borders, no watermark. Hand painted gouache, sophisticated shapes with graphic light and shadow, textured ink and subtle paper grain, an iconic composition that reads even at thumbnail size. Main focus in middle-right third, image rich edge to edge, lower left kept calmer with deeper tones for interface overlay. NOT a book mockup. Lone adult astronaut in ivory and burnt-orange suit on a windswept russet alien mountain ridge at right. She gazes across a deep indigo chasm toward a huge pale lavender ringed planet and a slender metallic radio telescope on a nearby ledge. Small shooting stars. Emotional, cinematic, nostalgic science fiction. Rich ultramarine, apricot sunset, radiant violet.
 
-## 公版文学互动故事
+## 公版文学故事
 
 首页首批十个故事的插画均由内置 imagegen 生成，每张为独立的 3:2 横向场景。开局与选项根据原著重新创作，中英文版本共用一张画。剧情允许在读者第一次选择后偏离原著。
 

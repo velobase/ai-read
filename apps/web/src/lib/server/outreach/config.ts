@@ -237,19 +237,19 @@ export const initial: OutreachConfig = {
     templates: {
       'zh-CN': {
         title: '接收阅读通知',
-        body: '翻译、互动小说或 AI 续写有新进展时收到通知。可以随时更改。',
+        body: '翻译或续写完成时通知你。你可以随时更改设置。',
         accept: '开启通知',
         dismiss: '暂不开启',
       },
       'zh-TW': {
         title: '接收閱讀通知',
-        body: '翻譯、互動小說或 AI 續寫有新進展時收到通知。可隨時變更。',
+        body: '翻譯或續寫完成時通知你。你可以隨時變更設定。',
         accept: '開啟通知',
         dismiss: '稍後再說',
       },
       en: {
         title: 'Stay up to date',
-        body: 'Get notified when a translation, story turn or continuation is ready. Change this anytime.',
+        body: 'Get notified when a translation or continuation is ready. Change this anytime.',
         accept: 'Enable notifications',
         dismiss: 'Maybe later',
       },

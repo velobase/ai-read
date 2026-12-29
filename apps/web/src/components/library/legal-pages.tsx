@@ -96,9 +96,8 @@ export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
                     中，不发送到手机或浏览器。翻译批次的请求与响应、完整异常及上游错误响应保存在受访问控制保护的服务端日志中，用于排障。
                   </p>
                   <p className="mt-2">
-                    在互动小说中，你的选择和输入会发送给 AI
-                    模型服务，故事进展和分支会在服务器上自动保存。 确认 AI
-                    续写后，我们会将书名、章节信息、从本章开头到所选段落的原文及你的要求发送给模型服务。
+                    使用 AI 续写故事时，你选择或输入的续写方向会发送给 AI
+                    模型服务，故事进展和分支会在服务器上自动保存。从书中开始续写时，只有在你确认后，我们会将书名、章节信息、从本章开头到所选段落的原文及你的要求发送给模型服务。
                     服务器会保存这些内容、阅读位置标识、生成的文字和分支，以便你继续创作。续写不会修改原书。
                   </p>
                 </div>
@@ -184,11 +183,11 @@ export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
                     access-controlled server logs for troubleshooting.
                   </p>
                   <p className="mt-2">
-                    In interactive fiction, we send your choices and input to the AI service and
-                    automatically save your progress and story branches on the server. When you
-                    confirm an AI continuation, we send the book title, chapter details, original
-                    text from the start of the chapter through the chosen paragraph and your
-                    instructions to the model service. The server saves this material, source
+                    To continue a story, we send your chosen direction or input to the AI service
+                    and automatically save your progress and story branches on the server. When you
+                    confirm a continuation from a book, we send the book title, chapter details,
+                    original text from the start of the chapter through the chosen paragraph and
+                    your instructions to the model service. The server saves this material, source
                     location identifiers, generated text and branches so you can continue later.
                     Your original book stays unchanged.
                   </p>
@@ -364,8 +363,8 @@ export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
               </h2>
               <p>
                 {isZh
-                  ? '登录后，我们会根据你的消息偏好、语言、时区、设备平台、最近阅读、置顶、互动小说、AI 续写和购买等操作安排站内信与提醒，并记录投递、打开和后续操作以评估通知效果。开启浏览器推送后，我们会保存该浏览器的订阅地址、订阅公钥和设备安装标识，通过浏览器提供商投递。开启邮件通知后，我们会使用账号邮箱发送消息。通知可能显示在锁屏上。你可以在通知中心关闭预览、调整接收类别或取消订阅。'
-                  : 'When you sign in, we use your preferences, language, time zone, platform and recent activity such as reading, pinning books, interactive fiction, AI continuations and purchases to schedule messages and reminders. We record delivery, opens and follow-up actions to measure their effectiveness. If you enable browser notifications, we store the subscription endpoint, subscription keys and installation ID for delivery through your browser provider. If you opt into email, we send notifications to your account email address. Previews may appear on your lock screen. Manage previews, categories and subscriptions in Notifications.'}
+                  ? '登录后，我们会根据你的消息偏好、语言、时区、设备平台、最近阅读、置顶、续写和购买等操作安排站内信与提醒，并记录投递、打开和后续操作以评估通知效果。开启浏览器推送后，我们会保存该浏览器的订阅地址、订阅公钥和设备安装标识，通过浏览器提供商投递。开启邮件通知后，我们会使用账号邮箱发送消息。通知可能显示在锁屏上。你可以在通知中心关闭预览、调整接收类别或取消订阅。'
+                  : 'When you sign in, we use your preferences, language, time zone, platform and recent activity such as reading, pinning books, continuing stories and purchases to schedule messages and reminders. We record delivery, opens and follow-up actions to measure their effectiveness. If you enable browser notifications, we store the subscription endpoint, subscription keys and installation ID for delivery through your browser provider. If you opt into email, we send notifications to your account email address. Previews may appear on your lock screen. Manage previews, categories and subscriptions in Notifications.'}
               </p>
               <Link className="text-primary hover:underline" href="/me/notifications?settings=1">
                 {t('通知偏好')}
