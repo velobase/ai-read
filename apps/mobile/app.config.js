@@ -29,6 +29,7 @@ if (apiOrigin !== officialOrigin) {
 // Only internal builds receive the public project token. EAS sets the
 // channel on hosted builds, while local preview APKs need it in the manifest.
 const androidPreview = process.env.BYPAGE_ANDROID_PREVIEW === '1';
+const googleServicesFile = process.env.BYPAGE_GOOGLE_SERVICES_JSON?.trim();
 const previewPostHogKey = (androidPreview
   ? process.env.BYPAGE_ANDROID_POSTHOG_KEY
   : process.env.BYPAGE_TF_POSTHOG_KEY
@@ -65,7 +66,10 @@ module.exports = {
     scheme: 'com.googleusercontent.apps.921480483661-3jcm4s70ugvgpbsntqjn3tu7f87e0ku2',
     bundleIdentifier: 'com.velobase.bypage',
     usesAppleSignIn: true,
-    entitlements: { 'com.apple.developer.applesignin': ['Default'] },
+    entitlements: {
+      'com.apple.developer.applesignin': ['Default'],
+      'aps-environment': environment,
+    },
     buildNumber: '1',
     supportsTablet: true,
     privacyManifests: {
@@ -131,7 +135,8 @@ module.exports = {
   },
   android: {
     package: 'com.velobase.bypage',
-    versionCode: 3,
+    versionCode: 4,
+    ...(googleServicesFile ? { googleServicesFile } : {}),
     allowBackup: false,
     blockedPermissions: [
       'android.permission.READ_EXTERNAL_STORAGE',
@@ -153,6 +158,15 @@ module.exports = {
   },
   plugins: [
     './plugins/with-google-signin',
+    [
+      'expo-notifications',
+      {
+        mode: environment,
+        icon: './assets/notification.png',
+        color: '#245E46',
+        defaultChannel: 'account',
+      },
+    ],
     'expo-document-picker',
     'expo-sqlite',
     'expo-localization',

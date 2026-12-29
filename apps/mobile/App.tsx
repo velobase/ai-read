@@ -1,4 +1,7 @@
 import { BillingHost } from './src/components/billing';
+import { NotificationCenter } from './src/components/notification-center';
+import { Push, usePushHost } from './src/components/push-host';
+import { openBilling } from '@/api-client/billing-events';
 import {
   Component,
   useCallback,
@@ -268,6 +271,7 @@ function SlideScreen({
 }
 
 type MainTab = 'library' | 'store' | 'fiction' | 'profile';
+type Page = 'search' | 'account' | 'notes' | 'notifications';
 const initialTab: MainTab =
   __DEV__ && process.env.EXPO_PUBLIC_FICTION_PREVIEW === '1' ? 'fiction' : 'library';
 
@@ -284,12 +288,14 @@ function Main() {
   const [boot, setBoot] = useState<'loading' | 'ready' | 'error'>('loading');
   const [tab, setTab] = useState<MainTab>(initialTab);
   const [fictionReading, setFictionReading] = useState(false);
+  const [storyTarget, setStoryTarget] = useState<{ id: string; request: number; user: string }>();
+  const [inboxSettings, setInboxSettings] = useState(false);
   const [visitedTabs, setVisitedTabs] = useState<Record<string, boolean>>({ [initialTab]: true });
   const selectTab = useCallback((next: MainTab) => {
     setTab(next);
     setVisitedTabs((prev) => (prev[next] ? prev : { ...prev, [next]: true }));
   }, []);
-  const [page, setPage] = useState<'search' | 'account' | 'notes' | null>(null);
+  const [page, setPage] = useState<Page | null>(null);
   const [detail, setDetail] = useState<Book | null>(null);
   const [notesRoute, setNotesRoute] = useState<NotesRoute>({
     query: '',
@@ -311,7 +317,7 @@ function Main() {
   const [reader, setReader] = useState<OpenBook | null>(null);
   const [readerVisible, setReaderVisible] = useState(false);
   const [lastDetail, setLastDetail] = useState<Book | null>(null);
-  const [lastPage, setLastPage] = useState<'search' | 'account' | 'notes' | null>(null);
+  const [lastPage, setLastPage] = useState<Page | null>(null);
   const [revision, setRevision] = useState(0);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -465,10 +471,12 @@ function Main() {
     },
     [library, notify, preferences.language],
   );
+  const pushRef = useRef<ReturnType<typeof usePushHost> | null>(null);
   const open = useCallback(
     async (id: string, paragraph?: string, target?: ReadingTarget) => {
       if (!library.isCurrent()) return;
       const sequence = ++openSequence.current;
+      const events = pushRef.current;
       clearTimeout(openingTimer.current);
       // Only show a subtle spinner if opening takes longer than 200ms.
       openingTimer.current = setTimeout(() => {
@@ -573,6 +581,10 @@ function Main() {
           const { notice, ...value } = result;
           setReader(value);
           setReaderVisible(true);
+          // Never send a private device book identifier with notification events.
+          const publicId = catalog.find((book) => book.id === id)?.id;
+          void events?.event('read', publicId);
+          if (addedToLibrary) void events?.event('favorite', publicId);
           if (notice) notify(t(notice));
         }
       } catch {
@@ -814,7 +826,7 @@ function Main() {
     },
     more: showBookActions,
   };
-  const openPage = (next: 'search' | 'account' | 'notes') => {
+  const openPage = (next: Page) => {
     setPage(next);
     setLastPage(next);
   };
@@ -842,6 +854,51 @@ function Main() {
     : detail
       ? 'book_detail'
       : page || (tab === 'fiction' && fictionReading ? 'fiction_reader' : tab);
+  const showInbox = (settings = false) => {
+    if (readerVisible) closeReader();
+    setDetail(null);
+    setInboxSettings(settings);
+    openPage('notifications');
+  };
+  const push = usePushHost({
+    ready: boot === 'ready',
+    locale: preferences.locale,
+    screen,
+    bookId: reader?.book.id,
+    inbox: () => showInbox(),
+    navigate: (message, user) => {
+      if (!library.isCurrent()) return;
+      ++openSequence.current;
+      ++detailSequence.current;
+      setOpening(false);
+      setPage(null);
+      setDetail(null);
+      setReaderVisible(false);
+      switch (message.target) {
+        case 'book':
+          selectTab('library');
+          if (message.targetId) void open(message.targetId);
+          break;
+        case 'story':
+          setStoryTarget((old) => ({ id: message.targetId, request: (old?.request || 0) + 1, user }));
+          selectTab('fiction');
+          break;
+        case 'billing':
+          selectTab('profile');
+          openBilling();
+          break;
+        case 'home':
+        case 'library':
+          selectTab('library');
+          break;
+        case 'settings':
+        case 'inbox':
+          showInbox(message.target === 'settings');
+          break;
+      }
+    },
+  });
+  pushRef.current = push;
   // This app switches screens with state instead of a navigation library.
   useEffect(() => {
     if (boot === 'ready') trackScreen(screen);
@@ -861,6 +918,7 @@ function Main() {
   ];
   return (
     <AppContext.Provider value={context}>
+      <Push.Provider value={push}>
       <OverlayProvider>
         <BillingHost screen={screen}>
         <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -900,6 +958,7 @@ function Main() {
                             if (!library.isCurrent()) return;
                             await addBook(library.handle, book);
                             if (!library.isCurrent()) return;
+                            void push.event('favorite', book.id);
                             void refresh();
                             void open(book.id);
                           }}
@@ -911,6 +970,9 @@ function Main() {
                     {visitedTabs.fiction && (
                       <View style={{ flex: 1, display: tab === 'fiction' ? 'flex' : 'none' }}>
                         <FictionScreen
+                          key={storyTarget?.request}
+                          target={storyTarget}
+                          onTargetHandled={() => setStoryTarget((old) => old && { ...old, id: '' })}
                           active={tab === 'fiction' && !page && !detail && !readerVisible}
                           onReading={setFictionReading}
                         />
@@ -1007,6 +1069,8 @@ function Main() {
                           onChanged={refresh}
                           onBack={() => setPage(null)}
                         />
+                      ) : activePage === 'notifications' ? (
+                        <NotificationCenter key={String(inboxSettings)} settings={inboxSettings} />
                       ) : (
                         <AccountScreen />
                       )}
@@ -1050,6 +1114,7 @@ function Main() {
                         add={async () => {
                           library.assertCurrent();
                           await addBook(library.handle, activeDetail);
+                          void push.event('favorite', catalog.find((book) => book.id === activeDetail.id)?.id);
                           await refresh();
                         }}
                         notes={() => showNotes(activeDetail.id)}
@@ -1456,6 +1521,7 @@ function Main() {
         </View>
         </BillingHost>
       </OverlayProvider>
+      </Push.Provider>
     </AppContext.Provider>
   );
 }

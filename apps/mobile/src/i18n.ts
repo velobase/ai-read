@@ -78,6 +78,7 @@ const zh = {
   bookmarkTranslationOpened: '已打开书签保存的译文位置，阅读偏好保持不变。',
   bookmarkTemporaryMode: '正在临时查看这段文字的版本，切换阅读模式或语言可恢复你的设置。',
   account: '账号与同步',
+  notifications: '消息中心',
   accountConnect: '登录 叶子阅读',
   accountPurpose: '跨设备继续阅读，让书籍与笔记随你同行。',
   accountVerified: '已使用 Google 登录',
@@ -618,6 +619,7 @@ const en: Record<TextKey, string> = {
   bookmarkTemporaryMode:
     'Viewing this passage’s text version temporarily. Choose a reading mode or language to return to your settings.',
   account: 'Account & sync',
+  notifications: 'Inbox',
   accountConnect: 'Sign in to LeafRead',
   accountPurpose: 'Keep your books and notes with you, across devices.',
   accountVerified: 'Signed in with Google',

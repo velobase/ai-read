@@ -3,6 +3,7 @@ import { fetch as nativeFetch } from 'expo/fetch';
 import * as nativeAuth from '../../modules/bypage-auth';
 import { measured } from './diagnostics';
 import { detachGuest } from './billing-identity';
+import { markLogin, releaseNotifications } from './push-device';
 import { apiOrigin, requireServiceOrigin } from './server-origin';
 import { type MobilePermission } from '@/api-client';
 
@@ -134,6 +135,7 @@ export function requestScope(raw: string, signal?: AbortSignal, timeout?: number
 async function expireAccount(revision: number, origin: string, sessionId: string) {
   if (state.revision !== revision || state.origin !== origin) return;
   invalidate({ session: null, verified: false, issue: 'expired', loading: false, busy: true });
+  releaseNotifications();
   const clearingRevision = state.revision;
   // No remote logout is needed for an already invalid server session.
   await nativeAuth.clearSession(origin, sessionId).catch(() => {});
@@ -163,6 +165,8 @@ async function signIn(
         : nativeAuth.signIn(origin, provider),
     );
     if (revision !== state.revision || state.origin !== origin) throw cancelled();
+    if (state.session && state.session.user.id !== session.user.id) releaseNotifications();
+    if (!library) markLogin(session.user.id);
     detachGuest(session.user.id);
     invalidate({ session, busy: false, verified: true, issue: '' });
   } finally {
@@ -174,6 +178,7 @@ export async function signOutAccount() {
   if (state.busy) return undefined;
   void nativeAuth.cancelSignIn();
   invalidate({ session: null, busy: true, verified: false, issue: '' });
+  releaseNotifications();
   const revision = state.revision;
   try {
     const result = await measured('account.signout', () => nativeAuth.logout(origin));
@@ -237,6 +242,7 @@ export async function deleteAccount(expectedUserId: string) {
       body: JSON.stringify({ confirmation: expectedUserId }),
     });
     if (!response.ok) throw new Error('account_deletion_retry');
+    releaseNotifications();
     let cleanupPending = false;
     try {
       const cleanup = await import('./account-cleanup');

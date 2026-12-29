@@ -1,3 +1,4 @@
+import { NotificationsProvider } from '@/components/notifications/notifications-provider';
 import { BillingHost } from '@/components/billing/billing';
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
@@ -50,8 +51,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             <SyncProvider>
               <LibraryProvider>
                 <Suspense fallback={<div className="min-h-dvh bg-[#f5f5f7]" />}>
-                  {children}
-                  <BillingHost />
+                  <NotificationsProvider>
+                    {children}
+                    <BillingHost />
+                  </NotificationsProvider>
                 </Suspense>
               </LibraryProvider>
             </SyncProvider>

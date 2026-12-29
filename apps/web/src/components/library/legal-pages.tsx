@@ -304,6 +304,22 @@ export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
             </div>
           )}
 
+          {isPrivacy && (
+            <div>
+              <h2 className="mb-2 text-base font-semibold text-foreground">
+                {isZh ? '6. 消息与通知' : '6. Messages and notifications'}
+              </h2>
+              <p>
+                {isZh
+                  ? '登录后，我们会根据你的消息偏好、语言、时区、设备平台、最近阅读、置顶、互动小说和购买等操作安排站内信与提醒，并记录投递、打开和后续操作以评估通知效果。开启浏览器推送后，我们会保存该浏览器的订阅地址、订阅公钥和设备安装标识，通过浏览器提供商投递。开启邮件通知后，我们会使用账号邮箱发送消息。通知可能显示在锁屏上。你可以在通知中心关闭预览、调整接收类别或取消订阅。'
+                  : 'When you sign in, we use your preferences, language, time zone, platform and recent activity such as reading, pinning books, interactive stories and purchases to schedule messages and reminders. We record delivery, opens and follow-up actions to measure their effectiveness. If you enable browser notifications, we store the subscription endpoint, subscription keys and installation ID for delivery through your browser provider. If you opt into email, we send notifications to your account email address. Previews may appear on your lock screen. Manage previews, categories and subscriptions in Notifications.'}
+              </p>
+              <Link className="text-primary hover:underline" href="/me/notifications?settings=1">
+                {t('通知偏好')}
+              </Link>
+            </div>
+          )}
+
           <div className="space-y-3 border-t pt-5 text-xs">
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
               <a

@@ -8,6 +8,8 @@ Production builds use the EAS `production` profile. EAS manages the increasing i
 
 ## Android internal builds
 
+Set `BYPAGE_GOOGLE_SERVICES_JSON` to the path of the Firebase Android client file for `com.velobase.bypage`. Use the same file for prebuild and Android OTA fingerprint resolution. Keep the file outside the repository. Never package a service account.
+
 Use JDK 21 and the Android SDK. From this directory, supply the public PostHog project token in `BYPAGE_ANDROID_POSTHOG_KEY` from the build environment. Never use a personal API token. Use the same preview environment for both the binary and its OTA updates.
 
 ```sh
@@ -18,6 +20,10 @@ npm run prebuild:android -- --clean
 ```
 
 The generated project is disposable. To replace an installed internal build, supply its signing keystore through Gradle signing properties and use `adb -s DEVICE install -r android/app/build/outputs/apk/release/app-release.apk`. Never uninstall to resolve a signing mismatch. Keep the preview flag and project token out of public builds.
+
+## Notifications
+
+This release requires a new native build for both platforms. The iOS production profile must include the production APNs entitlement. EAS uses the Apple push key for delivery. Android uses Firebase Cloud Messaging. The inbox and notification controls are in Me → Inbox. Notification registration starts after sign-in, subject to system permission, account preferences and the current server policy. Android channel IDs are `reading`, `story`, `account` and `marketing`. The OS prompt opens only after opting in through the configured prompt or settings.
 
 ## Release 1.0.1 (9), 2026-10-23
 

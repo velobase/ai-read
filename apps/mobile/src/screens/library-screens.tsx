@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { NotificationBell } from '../components/notification-center';
 import {
   ActivityIndicator,
   Alert,
@@ -271,6 +272,7 @@ export function LibraryScreen({
                 </Button>
               ) : (
                 <View style={{ flexDirection: 'row' }}>
+                  <NotificationBell disabled={blocked} />
                   <IconButton
                     icon="search-outline"
                     label={t('search')}

@@ -31,6 +31,11 @@ export function LoginPage() {
     setBusy(true);
     setError('');
     try {
+      try {
+        sessionStorage.setItem('bypage.login.started', '1');
+      } catch (error) {
+        console.error('outreach.login', error);
+      }
       await signIn(provider, { redirectTo: returnTo });
     } catch {
       setError(t('暂时无法开始登录，请检查网络后重试。'));

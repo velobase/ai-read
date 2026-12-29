@@ -153,6 +153,13 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const updateBooks = (ids: string[], patch: BookState) => {
     try {
       setState(updateLibraryBooks(ids, patch));
+      if (patch.pinned && user) {
+        for (const id of ids) {
+          if (!state.books[id]?.pinned) {
+            window.dispatchEvent(new CustomEvent('bypage:favorite', { detail: id }));
+          }
+        }
+      }
     } catch {
       setNotice(t('书架设置保存失败，请检查浏览器存储空间。'));
     }

@@ -1,10 +1,12 @@
 'use client';
 
+import { useNotifications } from '@/components/notifications/notifications-provider';
 import { useI18n } from '@/lib/i18n/provider';
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  Bell,
   BookOpen,
   GitFork,
   LibraryBig,
@@ -44,6 +46,7 @@ export function LibraryShell({
     name === '互动小说' ? (locale.startsWith('zh') ? name : 'Fiction') : localize(name);
   const pathname = usePathname();
   const { ready, error, refresh } = useLibrary();
+  const { snapshot } = useNotifications();
   useEffect(() => {
     document.documentElement.dataset.theme = 'paper';
     if (!ready) return;
@@ -84,6 +87,23 @@ export function LibraryShell({
               {navLabel(name)}
             </Link>
           ))}
+          {snapshot && (
+            <Link
+              href="/me/notifications"
+              className="relative inline-flex"
+              title={t('通知中心')}
+              aria-label={
+                t('通知中心') + (snapshot.unread ? ' · ' + t('未读') + ' ' + snapshot.unread : '')
+              }
+            >
+              <Bell size={19} />
+              {snapshot.unread > 0 && (
+                <span className="absolute -top-2 start-3 rounded-full bg-primary px-1.5 text-[10px] text-primary-foreground">
+                  {snapshot.unread > 99 ? '99+' : snapshot.unread}
+                </span>
+              )}
+            </Link>
+          )}
         </nav>
       </header>
       {!ready ? (
@@ -119,7 +139,15 @@ export function LibraryShell({
                 (pathname === href || (href !== '/' && pathname.startsWith(href))) && 'is-active',
               )}
             >
-              <Icon size={25} strokeWidth={1.7} />
+              <span className="relative">
+                <Icon size={25} strokeWidth={1.7} />
+                {href === '/me' && !!snapshot?.unread && (
+                  <span
+                    className="absolute top-0 -end-1 size-2 rounded-full bg-primary"
+                    aria-label={t('未读')}
+                  />
+                )}
+              </span>
               <span>{navLabel(name)}</span>
             </Link>
           ))}

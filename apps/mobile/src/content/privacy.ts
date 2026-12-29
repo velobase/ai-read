@@ -16,6 +16,10 @@ export const privacyContent = {
       'App 连接 leafread.ai 官方服务以检查功能可用性和登录状态，该服务会接收连接请求及通常的网络信息，例如 IP 地址。你可选择 Apple 或 Google 登录。Apple 提供姓名和邮箱（可选择隐藏邮箱）；Google 提供姓名、邮箱及头像。我们不会获取你的 Apple 或 Google 密码。为在注销时撤销 Apple 授权，服务器加密保存 Apple 刷新令牌，仅用于身份授权管理。登录后，服务可向 App 提供姓名、邮箱、用户标识及会话信息；iOS 登录凭据保存在系统钥匙串中。Android 通过系统浏览器完成授权，应用凭据使用 Android Keystore 中的密钥加密后保存在本机。登录后打开源语言与目标语言不同的书籍时，App 会将全书正文和必要书籍信息上传到官方服务器，创建或复用持久翻译任务。服务器在后台将正文分批发送给配置的模型提供方，并保存翻译进度和已完成的译文。离开阅读页、锁屏或切回原文不会停止后台翻译；重新打开书籍时，App 会读取本机已有译文并更新服务器进度和结果，已获取的译文也会保存在本机。提问时会发送问题和相关原文、对话上下文。插图、PDF 原文件、笔记和书签不会随翻译请求发送，书库同步也不会因此自动开启。你可以不登录而继续本机阅读。',
     ],
     [
+      '消息中心与可选通知',
+      '登录后，服务器会使用随机安装标识、平台、语言、时区和接收偏好管理消息，并记录登录、访问、阅读、加入书架、进入互动小说，以及消息送达、已读和打开等事件，用于安排提醒和统计效果。通知事件不会上传本机书籍正文、笔记或私人书名。仅在系统允许且开启推送时登记设备令牌，通过 Apple、Google 和 Expo 投递通知。你可在“我”中的“消息中心”选择通知类别、关闭预览、推送或邮件，也可在系统设置中撤销通知权限。退出时会尝试解除设备绑定，离线时会在重新联网并打开 App 后重试。',
+    ],
+    [
       '可选的账号书库',
       '如果你单独开启书库同步并进入账号书库，该书库中的书籍正文和支持的插图、阅读进度、笔记与书签会与官方服务同步，并可能在后台切换回前台或本机内容变更后继续同步。账号书库与本机书库分开保存；只有你明确选择复制的本机书籍才会进入账号书库。保存的译文、AI 对话历史、阅读设置以及保留的 PDF 原文件不通过书库同步上传。返回本机书库会停止当前账号书库的自动同步，但不会删除服务端已有副本；删除服务端数据请使用账号管理或删除功能。',
     ],
@@ -48,6 +52,10 @@ export const privacyContent = {
     [
       'Official account and online services',
       'The app connects to the official leafread.ai service to check feature availability and sign-in status. The service receives connection requests and ordinary network information such as your IP address. You can choose Apple or Google sign-in. Apple provides your name and email, with Hide My Email available; Google provides your name, email and profile image. We never receive your Apple or Google password. The server encrypts and stores Apple refresh tokens solely for identity authorization management, including revocation when you delete your account. After sign-in, it may provide the app with your name, email, user identifier and session information; iOS stores credentials in Keychain. On Android the system browser handles authorization and a key in Android Keystore protects the app’s locally stored session. After sign-in, opening a book whose source language differs from the target language uploads the full book text and necessary book details to the official server to create or reuse a persistent translation task. A server worker sends the text in batches to the configured model provider and saves translation progress and completed translations. Translation continues in the background when you leave the reader, lock the phone or return to original-text mode. When you reopen the book, the app reads existing local translations and refreshes progress and results from the server. Downloaded translations are also saved on your device. Asking a question sends the question and relevant passages and conversation context. Images, original PDF files, notes and bookmarks are not sent with translation requests, and library sync is not automatically enabled. You can continue local reading without signing in.',
+    ],
+    [
+      'Inbox and optional notifications',
+      'When signed in, we use a random installation ID, platform, language, time zone and preferences to manage messages. We record sign-ins, visits, reading, adding books, entering stories and delivery, read and open events for reminders and measurement. Notification events exclude private book titles, text and notes. With system permission and push enabled, we register device tokens for delivery through Apple, Google and Expo. In Me → Inbox, choose categories or disable previews, push or email. You can revoke permission in system settings. Signing out attempts to unregister the device. If offline, we retry when you open the app online.',
     ],
     [
       'Optional account library',

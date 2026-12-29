@@ -6,6 +6,7 @@ import {
   type LiveState,
 } from '@earendil-works/pi-durable';
 import type { FictionMove, FictionSession, FictionTurn } from '@/api-client/fiction';
+import { database } from '@/prisma/database';
 import { logException } from '@/logger';
 import { conversationOf, durable, history, pendingErasure } from './pi/harness';
 import { storyModel } from './pi/models';
@@ -40,6 +41,21 @@ function committed(episodes: Episode[], move: FictionMove) {
   return true;
 }
 
+async function notifyStory(session: Save, episodes: Episode[], action: string) {
+  if (!session.userId) return;
+  const scene = episodes.find((e) => e.actionId === action);
+  if (!scene) return;
+  // A retried Pi request must not notify the reader twice.
+  try {
+    await database.$executeRaw`INSERT INTO outreach_event(id,user_id,kind,target_id)
+      SELECT concat(${session.id}::text,':',${action}::text,':',k),${session.userId},k,${session.revision.storyId}
+      FROM unnest(${scene.turn.ending ? ['story_ready', 'ending'] : ['story_ready']}::text[]) k
+      ON CONFLICT DO NOTHING`;
+  } catch (error) {
+    logException('outreach.story', error, { saveId: session.id, action });
+  }
+}
+
 export async function advance(
   canGenerate: boolean,
   session: Save,
@@ -50,6 +66,7 @@ export async function advance(
   await pendingErasure();
   const episodes = await history(session);
   if (committed(episodes, move)) {
+    await notifyStory(session, episodes, move.actionId);
     onUsage?.(episodes.find((e) => e.actionId === move.actionId)?.usage);
     return view(session, episodes);
   }
@@ -137,6 +154,7 @@ export async function advance(
         'Generation stopped. Your save is intact. Please retry.',
       );
     }
+    await notifyStory(session, updated, move.actionId);
     onUsage?.(updated.find((e) => e.actionId === move.actionId)?.usage);
     return view(session, updated);
   } finally {

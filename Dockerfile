@@ -24,6 +24,7 @@ COPY --from=build --chown=node:node /app/dist/worker/ ./
 COPY --from=build --chown=node:node /app/apps/web/.next/static ./release-assets/next
 COPY --from=build --chown=node:node /app/public ./release-assets/public
 COPY --from=build --chown=node:node /app/public/bypage ./apps/web/public/bypage
+COPY --from=build --chown=node:node /app/public/bypage-push.js ./apps/web/public/bypage-push.js
 COPY --from=build --chown=node:node /app/public/licenses ./apps/web/public/licenses
 COPY --from=build --chown=node:node /app/public/logos/index.html ./apps/web/public/logos/index.html
 USER node

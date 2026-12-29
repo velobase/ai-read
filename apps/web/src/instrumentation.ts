@@ -13,6 +13,8 @@ export async function register() {
       // 无需等待读者重新打开存档，恢复 Pi 已接收的续写和索引任务。
       const { resumeStories } = await import('@/fiction');
       resumeStories();
+      const { startOutreachWorker } = await import('./lib/server/outreach/scheduler');
+      startOutreachWorker();
     }
     try {
       registerTracing();

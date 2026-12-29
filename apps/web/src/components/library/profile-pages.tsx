@@ -1,5 +1,6 @@
 'use client';
 
+import { useNotifications } from '@/components/notifications/notifications-provider';
 import { BillingEntry } from '@/components/billing/billing';
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/lib/contact';
 
@@ -34,6 +35,7 @@ export function ProfilePage() {
   const { t, locale } = useI18n();
   const { user } = useIdentity();
   const { profile } = useLibrary();
+  const { snapshot } = useNotifications();
   return (
     <LibraryShell>
       <main className="profile-page">
@@ -57,6 +59,13 @@ export function ProfilePage() {
           </div>
         )}
         <div className="settings-group">
+          {user && (
+            <SettingsRow
+              href="/me/notifications"
+              title={t('通知中心')}
+              detail={snapshot?.unread ? t('未读') + ' · ' + snapshot.unread : undefined}
+            />
+          )}
           <BillingEntry />
           <SettingsRow title={t('账号与安全')} href="/me/account" />
           <SettingsRow title={t('阅读偏好')} href="/me/appearance" />

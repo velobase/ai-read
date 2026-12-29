@@ -4,6 +4,7 @@ import { useI18n } from '@/lib/i18n/provider';
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { disconnectPush } from '@/components/notifications/web-push';
 import { signOut } from 'next-auth/react';
 import { LoaderCircle } from 'lucide-react';
 import { useIdentity } from './identity-provider';
@@ -53,6 +54,7 @@ export function AccountPage() {
           body: JSON.stringify({ confirmation: user.id }),
         });
         if (!response.ok) throw new Error('account_deletion_retry');
+        await disconnectPush();
         // Guest storage is deliberately preserved. Close this document before any further sync.
         for (const key of Object.keys(localStorage)) {
           if (key.endsWith(`:user:${user.id}`)) localStorage.removeItem(key);
@@ -62,6 +64,7 @@ export function AccountPage() {
         return;
       }
       if (confirmation === 'signout') {
+        await disconnectPush();
         await signOut({ redirectTo: '/me' });
         return;
       }

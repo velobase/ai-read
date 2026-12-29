@@ -1,4 +1,5 @@
 import { BillingEntry } from '../components/billing';
+import { NotificationEntry } from '../components/notification-center';
 import { Storefront } from '../components/storefront';
 import { ProfileAccountCard } from '../components/account-card';
 import { useMemo, useState } from 'react';
@@ -297,6 +298,7 @@ export function ProfileScreen({
         {t('profile')}
       </Text>
       <ProfileAccountCard manage={openAccount} />
+      <NotificationEntry />
       <BillingEntry />
       <SettingsContent
         importBook={importBook}

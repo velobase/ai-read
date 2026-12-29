@@ -20,6 +20,12 @@ export function proxy(request: NextRequest) {
     (request.method === 'POST' &&
       request.nextUrl.pathname === '/api/auth/callback/apple' &&
       request.headers.get('origin') === 'https://appleid.apple.com');
+  // These two routes authenticate with a signed callback or a single-purpose opt-out
+  // token. Mail clients and delivery providers do not have a reader session.
+  const emailCallback =
+    (request.method === 'POST' && request.nextUrl.pathname === '/api/outreach/webhooks/resend') ||
+    (['GET', 'POST'].includes(request.method) &&
+      request.nextUrl.pathname === '/api/outreach/unsubscribe');
   const unsafe = !['GET', 'HEAD', 'OPTIONS'].includes(request.method);
   let response: NextResponse;
   if (!hostAllowed) {
@@ -27,6 +33,7 @@ export function proxy(request: NextRequest) {
   } else if (
     api &&
     !oauthCallback &&
+    !emailCallback &&
     ((unsafe && request.headers.get('origin') !== origin) ||
       (request.headers.has('origin') && request.headers.get('origin') !== origin) ||
       request.headers.get('sec-fetch-site') === 'cross-site')

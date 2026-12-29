@@ -8,10 +8,13 @@ import { fictionError, withFictionClient } from '../adapters/fiction';
 import { useApp } from '../context';
 import { FictionShelf } from '../components/fiction-shelf';
 import { FictionReader } from './fiction-reader';
+import { usePush } from '../components/push-host';
 
 type Props = {
   active: boolean;
   onReading: (reading: boolean) => void;
+  target?: { id: string; user: string };
+  onTargetHandled: () => void;
 };
 
 export function FictionScreen(props: Props) {
@@ -22,8 +25,10 @@ export function FictionScreen(props: Props) {
   return <FictionLibrary key={owner + ':' + account.revision} {...props} owner={owner} />;
 }
 
-function FictionLibrary({ onReading, owner, active }: Props & { owner: string }) {
-  const { colors, preferences } = useApp();
+function FictionLibrary({ onReading, owner, active, target, onTargetHandled }: Props & { owner: string }) {
+  const { colors, preferences, notify } = useApp();
+  const user = useAccount().session?.user.id;
+  const push = usePush();
   const language = preferences.locale === 'zh-CN' ? 'zh' : 'en';
   const [catalog, setCatalog] = useState<FictionCatalog>();
   const [busy, setBusy] = useState(false);
@@ -50,7 +55,10 @@ function FictionLibrary({ onReading, owner, active }: Props & { owner: string })
           const response = await withFictionClient(controller.signal, (client) =>
             save ? client.read(save.id) : client.start(story.id, language),
           );
-          if (!controller.signal.aborted) remember(response);
+          if (!controller.signal.aborted) {
+            remember(response);
+            void push.event('story', story.id);
+          }
         } else {
           const result = await withFictionClient(controller.signal, (client) =>
             client.catalog(language),
@@ -77,7 +85,7 @@ function FictionLibrary({ onReading, owner, active }: Props & { owner: string })
         }
       }
     },
-    [language, selectedKey],
+    [language, selectedKey, push],
   );
   function remember(value: FictionSession, branch = false) {
     const { save } = value;
@@ -109,6 +117,15 @@ function FictionLibrary({ onReading, owner, active }: Props & { owner: string })
   }), [active, catalog?.canGenerate, load]);
 
   const story = catalog?.stories.find((item) => item.id === session?.save.storyId);
+  useEffect(() => {
+    if (!active || !target?.id || !catalog || busy || request.current) return;
+    onTargetHandled();
+    if (target.user !== user) return;
+    const save = catalog.saves.find((item) => item.id === target.id || item.storyId === target.id);
+    const requested = catalog.stories.find((item) => item.id === (save?.storyId || target.id));
+    if (requested) void load(requested, save);
+    else notify(language === 'zh' ? '当前语言下找不到这部作品或存档。' : 'Story or save unavailable in this language.');
+  }, [active, busy, catalog, language, load, notify, onTargetHandled, target, user]);
   if (session && catalog && story) {
     return (
       <FictionReader
