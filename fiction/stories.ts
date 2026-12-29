@@ -26,8 +26,14 @@ const definitionOf = z.object({
   direction: z.string(),
 });
 
-// An anchor exists only for a book-based save. Existing authored saves retain their own
-// immutable settings and follow the same reading, generation and branching path.
+export const publishedStory = definitionOf.extend({
+  genre: z.string(),
+  blurb: z.string(),
+  opening: z.string(),
+  choices: z.array(z.string()).nonempty(),
+});
+
+// Both modes share the save and branch machinery. Only the reader mode owns an excerpt.
 export function sourceFor(save: { source: unknown; revisionId: string }) {
   if (!save.revisionId.startsWith('reader-continuation-')) return undefined;
   return savedAnchor.parse(save.source);
@@ -54,5 +60,9 @@ export async function storyFor(runtime: DocumentReader, conversationId: bigint, 
     include: { revision: { select: { definition: true, language: true } } },
   });
   await verifySave(runtime, save, context);
-  return { definition: definitionFor(save), language: languageOf.parse(save.revision.language) };
+  return {
+    isContinuation: save.source !== null,
+    definition: definitionFor(save),
+    language: languageOf.parse(save.revision.language),
+  };
 }

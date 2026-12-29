@@ -8,6 +8,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   Bell,
   BookOpen,
+  GitFork,
   LibraryBig,
   NotebookPen,
   UserRound,
@@ -28,6 +29,7 @@ import { storageKey } from '@/lib/storage-scope';
 const navigation = [
   { href: '/', name: '阅读', Icon: BookOpen },
   { href: '/library', name: '书架', Icon: LibraryBig },
+  { href: '/fiction', name: '互动小说导航', Icon: GitFork },
   { href: '/notes', name: '笔记', Icon: NotebookPen },
   { href: '/me', name: '我', Icon: UserRound },
 ];

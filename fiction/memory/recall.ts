@@ -14,7 +14,7 @@ import { database as db } from '@/prisma/database';
 import { logException } from '@/logger';
 import { verifySave } from '../binding';
 import { noteByTurn, type readMemory } from './world';
-import { sceneOf, type Episode } from '../scene';
+import { sceneContext, sceneOf, type Episode } from '../scene';
 
 const vectors = z.object({
   data: z.array(
@@ -88,12 +88,12 @@ function embeddingModel() {
 }
 
 type EmbeddingModel = Awaited<ReturnType<typeof embeddingModel>>;
-type Summary = (turnId: string) => Promise<string | undefined>;
+type IndexText = (turn: Episode['turn']) => Promise<string>;
 
 async function writeMissing(
   { model, baseUrl }: EmbeddingModel,
   scenes: Episode[],
-  summaryOf: Summary,
+  indexText: IndexText,
   requestId: string,
   signal: AbortSignal,
 ) {
@@ -107,13 +107,7 @@ async function writeMissing(
   const rows = await embed(
     model,
     baseUrl,
-    await Promise.all(
-      missing.map(async ({ turn }) =>
-        [continuationDirection(turn.action), (await summaryOf(turn.id)) || turn.content]
-          .filter(Boolean)
-          .join('\n'),
-      ),
-    ),
+    await Promise.all(missing.map(({ turn }) => indexText(turn))),
     requestId,
     signal,
   );
@@ -130,7 +124,7 @@ const indexing = new Map<string, Promise<void>>();
 async function indexPage(
   config: EmbeddingModel,
   scenes: Episode[],
-  summaryOf: Summary,
+  indexText: IndexText,
   requestId: string,
   signal: AbortSignal,
 ) {
@@ -141,7 +135,7 @@ async function indexPage(
     if (!busy) break;
     await indexing.get(busy);
   }
-  const work = writeMissing(config, scenes, summaryOf, requestId, signal);
+  const work = writeMissing(config, scenes, indexText, requestId, signal);
   for (const key of keys) indexing.set(key, work);
   try {
     await work;
@@ -194,9 +188,19 @@ export const IndexSceneTask = defineTask<
             await indexPage(
               config,
               scenes,
-              async (key) =>
-                (await runtime.snapshot(noteByTurn, task.conversationId, key, context))?.note
-                  ?.sceneSummary,
+              async (turn) => {
+                const note = await runtime.snapshot(
+                  noteByTurn,
+                  task.conversationId,
+                  turn.id,
+                  context,
+                );
+                const action =
+                  save.source === null ? turn.action : continuationDirection(turn.action);
+                return [action, note?.note?.sceneSummary || turn.content]
+                  .filter(Boolean)
+                  .join('\n');
+              },
               turnId,
               runtime.signal,
             );
@@ -290,12 +294,18 @@ function readerLiterals(text: string | null, turn: number) {
 export async function recall(
   memory: Awaited<ReturnType<typeof readMemory>>,
   episodes: Episode[],
-  queryText: string,
+  intent: { action: string } | { readerDirection: string | null },
+  summary: string | undefined,
   requestId: string,
   signal: AbortSignal | undefined,
 ) {
   signal?.throwIfAborted();
   const last = episodes.at(-1)!.turn;
+  const isContinuation = 'readerDirection' in intent;
+  // 仅在书内自然续写时用最近一段的内容检索，小说里的「继续」仍然是玩家行动。
+  const queryText = isContinuation
+    ? (intent.readerDirection ?? summary ?? (last.number > 0 ? last.content : ''))
+    : intent.action;
   // 已整理的场景才参与召回。后台仍在处理的原文完整衔接到最新一轮，无需等待检索命中。
   // 原文始终作为叙述视角的依据，只发送一次。
   const past = episodes.slice(1, Math.min(memory.through + 1, last.number));
@@ -318,16 +328,18 @@ export async function recall(
     }
   }
   signal?.throwIfAborted();
+  const passage = ({ turn }: Episode) => sceneContext(turn, isContinuation);
+  const literals = episodes.flatMap(({ turn }) => readerLiterals(turn.action, turn.number));
+  if (!isContinuation) literals.push(...readerLiterals(intent.action, last.number + 1));
   return {
     ...memory,
     opening: last.number > 0 ? episodes[0].turn.content : undefined,
-    unrecorded: episodes
-      .slice(memory.through + 1, -1)
-      .map(({ turn: { number, content } }) => ({ number, content })),
+    unrecorded: episodes.slice(memory.through + 1, -1).map(passage),
     memories: past
       .filter(({ turn }) => related.has(turn.id) || mentioned.has(turn.number))
-      .map(({ turn: { number, content } }) => ({ number, content })),
-    lastScene: { number: last.number, content: last.content },
-    readerLiterals: episodes.flatMap(({ turn }) => readerLiterals(turn.action, turn.number)),
+      .map(passage),
+    lastScene: sceneContext(last, isContinuation),
+    optionsJustOffered: isContinuation ? undefined : last.choices,
+    readerLiterals: literals,
   };
 }

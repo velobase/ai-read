@@ -146,9 +146,10 @@ export async function reader(
               OR: [{ id: opened.targetId }, { revision: { storyId: opened.targetId } }],
             },
             orderBy: { updatedAt: 'desc' },
-            select: { id: true },
+            select: { id: true, source: true },
           });
-          if (save) opened = { ...opened, storySaveId: save.id };
+          if (save)
+            opened = { ...opened, storySaveId: save.id, isContinuation: save.source !== null };
         }
       }
       if (op === 'received' || (op === 'open' && q.via === 'push'))

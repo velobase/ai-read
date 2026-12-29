@@ -7,7 +7,7 @@ import { Bell, BellOff, CheckCheck, ChevronRight, MailOpen, Trash2 } from 'lucid
 import { categories, type NotificationPayload, type Preferences } from '@/api-client/outreach';
 import { useIdentity } from '@/components/auth/identity-provider';
 import { LibraryShell, PageHeading } from '@/components/library/library-ui';
-import { readerPath } from '@/components/reader/continuation/common';
+import { continuationPath, storyPath } from '@/components/reader/continuation/common';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/lib/i18n/provider';
 import { useNotifications } from './notifications-provider';
@@ -15,7 +15,7 @@ import { useNotifications } from './notifications-provider';
 const inbox = '/me/notifications';
 const labels = {
   reading: '阅读提醒',
-  story: 'AI 续写提醒',
+  story: '互动小说与 AI 续写提醒',
   account: '账号消息',
   marketing: '活动与优惠',
   email: '邮件通知',
@@ -24,7 +24,7 @@ const labels = {
   preview: '显示通知预览',
 } as const;
 
-function destination({ target, targetId, storySaveId }: NotificationPayload) {
+function destination({ target, targetId, storySaveId, isContinuation }: NotificationPayload) {
   const id = targetId && targetId !== '.' && targetId !== '..' ? encodeURIComponent(targetId) : '';
   switch (target) {
     case 'home':
@@ -32,7 +32,9 @@ function destination({ target, targetId, storySaveId }: NotificationPayload) {
     case 'library':
       return '/library';
     case 'story':
-      return storySaveId ? readerPath(storySaveId) : '/library';
+      if (isContinuation) return storySaveId ? continuationPath(storySaveId) : '/library';
+      if (storySaveId) return storyPath(storySaveId);
+      return id ? '/fiction?story=' + id : '/fiction';
     case 'book':
       return id ? '/read/' + id : '/library';
     case 'billing':

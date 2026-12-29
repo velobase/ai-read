@@ -1,4 +1,5 @@
 import { reportBillingFailure } from './billing-events';
+import { isPublicCover } from './public-assets';
 import type { Book } from '../reading/types';
 
 export type FictionLanguage = 'zh' | 'en';
@@ -45,6 +46,15 @@ export function continuationSource(
   };
 }
 
+export type FictionStory = {
+  id: string;
+  title: string;
+  genre: string;
+  blurb: string;
+  cover?: string;
+};
+export type FictionCatalog = ContinuationLibrary & { stories: FictionStory[] };
+
 export type FictionSave = {
   id: string;
   storyId: string;
@@ -82,6 +92,12 @@ export type FictionMove = {
   actionId: string;
 } & ({ choice: number; text?: never } | { text: string; choice?: never });
 export interface FictionClient {
+  catalog(language: FictionLanguage, signal?: AbortSignal): Promise<FictionCatalog>;
+  startStory(
+    storyId: string,
+    language: FictionLanguage,
+    signal?: AbortSignal,
+  ): Promise<FictionSession>;
   continuations(bookId?: string, signal?: AbortSignal): Promise<ContinuationLibrary>;
   start(
     source: ContinuationSource,
@@ -160,6 +176,16 @@ export function createFictionClient(
     );
   }
   return {
+    async catalog(language, signal) {
+      const data: FictionCatalog = await (await call('?catalog=' + language, signal)).json();
+      for (const story of data.stories) {
+        if (!isPublicCover(story.cover, 'fiction')) delete story.cover;
+      }
+      return data;
+    },
+    async startStory(storyId, language, signal) {
+      return createSave({ op: 'startStory', storyId, language }, signal);
+    },
     async continuations(bookId, signal) {
       const query = bookId === undefined ? '' : '?bookId=' + encodeURIComponent(bookId);
       return (await call(query, signal)).json();

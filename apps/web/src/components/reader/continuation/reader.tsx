@@ -1,10 +1,12 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { continuationDirection, naturalPrompt } from '@/api-client/fiction';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Sparkles,
+  ArrowUp,
   BookMarked,
   ChevronLeft,
   ChevronRight,
@@ -21,10 +23,14 @@ import {
   fiction,
   Issue,
   Loading,
-  readerPath,
+  lastPathKey,
+  savePath,
+  storyPath,
+  storyShelfPath,
+  continuationPath,
   originalPath,
   retryMove,
-  useContinuations,
+  useSaveList,
   usePendingRequest,
 } from './common';
 import { Saves } from './saves';
@@ -33,7 +39,7 @@ import styles from './continuation.module.css';
 type Stream = { label: string; content: string };
 type Action = { choice: number; text?: never } | { text: string; choice?: never };
 
-function useContinuation(sessionId: string) {
+function useSession(sessionId: string) {
   const [session, setSession] = useState<FictionSession>();
   const [issue, setIssue] = useState<unknown>();
   const [revision, refresh] = useState(0);
@@ -147,6 +153,7 @@ function usePosition(save: FictionSave | undefined, streaming: boolean) {
     if (restored.current) return;
     restored.current = true;
     try {
+      if (!save.source) sessionStorage.setItem(lastPathKey(save), save.id);
       const offset = sessionStorage.getItem(storageKey('fiction-position:' + id + ':' + headId));
       if (offset !== null) {
         window.scrollTo({ top: Number(offset) });
@@ -185,25 +192,50 @@ function usePosition(save: FictionSave | undefined, streaming: boolean) {
   return { head, incoming };
 }
 
-export function ContinuationReader({ sessionId }: { sessionId: string }) {
+export function SessionReader({
+  sessionId,
+  mode,
+}: {
+  sessionId: string;
+  mode: 'story' | 'continuation';
+}) {
+  const router = useRouter();
   const { t } = useI18n();
   const { user, enabled } = useIdentity();
   const { session, issue, changed, retry, advance, stream, draft, setDraft, renamed } =
-    useContinuation(sessionId);
+    useSession(sessionId);
   const [modal, setModal] = useState<{ from?: FictionTurn }>();
   const [font, setFont] = useState(0);
   useEffect(() => {
     document.documentElement.dataset.theme = loadSettings().theme;
   }, []);
   const save = session?.save;
-  const list = useContinuations(save?.source?.bookId, !!save);
-  const { head, incoming } = usePosition(save, !!stream);
+  const interactive = save ? !save.source : mode === 'story';
+  const list = useSaveList({
+    bookId: save?.source?.bookId,
+    storyLanguage: interactive ? save?.language : undefined,
+    enabled: !!save,
+  });
+  const story = list.data?.stories?.find((item) => item.id === save?.storyId);
+  const sectionTitle = interactive ? t('互动小说') : t('AI 续写');
+  const savesTitle = interactive ? t('我的故事线') : t('续写存档');
+  const prompt = interactive ? t('你想怎么做？') : t('续写方向（可选）');
+  const showAction = (action: string | null) =>
+    interactive ? action : continuationDirection(action);
+  useEffect(() => {
+    if (save && interactive !== (mode === 'story')) router.replace(savePath(save));
+  }, [save, interactive, mode, router]);
+  // The cover is part of the story catalog. Restore scrolling after it occupies its space.
+  const waitingForCover = interactive && !list.data && !list.issue;
+  const { head, incoming } = usePosition(waitingForCover ? undefined : save, !!stream);
   const latest = session?.turns.at(-1);
   const unfinished = session?.pending;
   const busy = !!stream;
-  const returnTo = readerPath(sessionId);
-  const back = save?.source ? originalPath(save.source) : '/library';
-  const backLabel = save?.source ? t('回到原文') : t('返回书架');
+  const returnTo = interactive ? storyPath(sessionId) : continuationPath(sessionId);
+  const shelf = interactive ? (save ? storyShelfPath(save.language) : '/fiction') : '/library';
+  const back = save?.source ? originalPath(save.source) : shelf;
+  const shelfLabel = interactive ? t('返回互动小说') : t('返回书架');
+  const backLabel = save?.source ? t('回到原文') : shelfLabel;
 
   return (
     <main className={styles.reader}>
@@ -213,11 +245,11 @@ export function ContinuationReader({ sessionId }: { sessionId: string }) {
         </Link>
         <div className="min-w-0 flex-1 text-center">
           <h1 className="truncate font-serif text-lg font-semibold" dir="auto">
-            {save?.title || t('AI 续写')}
+            {save?.title || sectionTitle}
           </h1>
           {save && (
             <p className="truncate text-xs opacity-70">
-              {t('AI 续写')} · {save.name}
+              {sectionTitle} · {save.name}
             </p>
           )}
         </div>
@@ -232,8 +264,8 @@ export function ContinuationReader({ sessionId }: { sessionId: string }) {
           className={styles.iconButton}
           disabled={!session || busy}
           onClick={() => setModal({})}
-          aria-label={t('续写存档')}
-          title={t('续写存档')}
+          aria-label={savesTitle}
+          title={savesTitle}
         >
           <BookMarked size={20} />
         </button>
@@ -244,6 +276,15 @@ export function ContinuationReader({ sessionId }: { sessionId: string }) {
         {session && save && latest && (
           <>
             <article lang={save.language} dir="ltr" className={styles.article} data-size={font}>
+              {story?.cover && (
+                <img
+                  src={story.cover}
+                  className={styles.frontispiece}
+                  width={960}
+                  height={640}
+                  alt=""
+                />
+              )}
               {session.turns.map((turn) => (
                 <section key={turn.id} ref={turn === latest ? head : undefined}>
                   {save.source && turn.number === 0 ? (
@@ -257,7 +298,7 @@ export function ContinuationReader({ sessionId }: { sessionId: string }) {
                     </details>
                   ) : (
                     <>
-                      {continuationDirection(turn.action) && (
+                      {showAction(turn.action) && (
                         <p dir="auto" className={styles.action}>
                           {turn.action}
                         </p>
@@ -281,7 +322,7 @@ export function ContinuationReader({ sessionId }: { sessionId: string }) {
               ))}
               {stream && (
                 <section ref={incoming} className={styles.incoming}>
-                  {continuationDirection(stream.label) && (
+                  {showAction(stream.label) && (
                     <p dir="auto" className={styles.action}>
                       {stream.label}
                     </p>
@@ -289,7 +330,7 @@ export function ContinuationReader({ sessionId }: { sessionId: string }) {
                   <div className={styles.prose}>{stream.content}</div>
                   <p role="status" className={styles.status}>
                     <LoaderCircle className="animate-spin" size={16} />
-                    {t('正在续写…')}
+                    {interactive ? t('故事正在展开…') : t('正在续写…')}
                   </p>
                 </section>
               )}
@@ -307,7 +348,7 @@ export function ContinuationReader({ sessionId }: { sessionId: string }) {
                 <div className="my-10 text-center">
                   <h2 className="mb-6 font-serif text-xl">{latest.ending || t('已完结')}</h2>
                   <button className={styles.primary} onClick={() => setModal({})}>
-                    {t('续写存档')}
+                    {savesTitle}
                   </button>
                 </div>
               ) : list.issue ? (
@@ -319,12 +360,14 @@ export function ContinuationReader({ sessionId }: { sessionId: string }) {
                   className={styles.primary}
                   onClick={() => (issue ? retry() : void advance(unfinished))}
                 >
-                  {t('继续未完成的续写')}
+                  {interactive ? t('继续阅读') : t('继续未完成的续写')}
                 </button>
               ) : list.data.canGenerate ? (
                 <>
                   <p className="mb-4 text-xs leading-5 text-muted-foreground">
-                    {t('如启用计费，创建存档和每次续写可能消耗积分。')}
+                    {interactive
+                      ? t('如启用计费，开启故事和每次行动可能消耗积分。')
+                      : t('如启用计费，创建存档和每次续写可能消耗积分。')}
                   </p>
                   <div className={styles.choices} lang={save.language} dir="ltr">
                     {latest.choices.map((choice, index) => (
@@ -342,6 +385,7 @@ export function ContinuationReader({ sessionId }: { sessionId: string }) {
                     className={styles.compose}
                     onSubmit={(event) => {
                       event.preventDefault();
+                      if (interactive && !draft.trim()) return;
                       void advance({ text: draft.trim() || naturalPrompt(save.language) });
                     }}
                   >
@@ -360,13 +404,23 @@ export function ContinuationReader({ sessionId }: { sessionId: string }) {
                           event.currentTarget.form?.requestSubmit();
                         }
                       }}
-                      aria-label={t('续写方向（可选）')}
-                      placeholder={t('续写方向（可选）')}
+                      aria-label={prompt}
+                      placeholder={prompt}
                     />
-                    <button className={styles.primary}>
-                      <Sparkles size={16} />
-                      {draft.trim() ? t('按提示续写') : t('自然续写')}
-                    </button>
+                    {interactive ? (
+                      <button
+                        className={styles.primary}
+                        disabled={!draft.trim()}
+                        aria-label={t('提交行动')}
+                      >
+                        <ArrowUp size={19} />
+                      </button>
+                    ) : (
+                      <button className={styles.primary}>
+                        <Sparkles size={16} />
+                        {draft.trim() ? t('按提示续写') : t('自然续写')}
+                      </button>
+                    )}
                   </form>
                 </>
               ) : enabled && !user ? (
@@ -374,7 +428,7 @@ export function ContinuationReader({ sessionId }: { sessionId: string }) {
                   className={styles.primary}
                   href={'/login?returnTo=' + encodeURIComponent(returnTo)}
                 >
-                  {t('登录后使用 AI 续写')}
+                  {interactive ? t('登录后继续故事') : t('登录后使用 AI 续写')}
                 </Link>
               ) : (
                 <p>{t('AI 服务暂时不可用，仍可继续本地阅读。')}</p>
@@ -385,13 +439,14 @@ export function ContinuationReader({ sessionId }: { sessionId: string }) {
                   {backLabel}
                 </Link>
               )}
-              <Link href="/library" className={styles.textButton}>
-                {t('返回书架')}
+              <Link href={shelf} className={styles.textButton}>
+                {shelfLabel}
               </Link>
             </nav>
             {modal && (
               <Saves
                 current={save}
+                canRestart={!!story}
                 saves={[
                   save,
                   ...(list.data?.saves || []).filter(
@@ -399,7 +454,9 @@ export function ContinuationReader({ sessionId }: { sessionId: string }) {
                       item.id !== save.id &&
                       (save.source
                         ? item.source?.bookId === save.source.bookId
-                        : item.storyId === save.storyId),
+                        : !item.source &&
+                          item.storyId === save.storyId &&
+                          item.language === save.language),
                   ),
                 ]}
                 from={modal.from}

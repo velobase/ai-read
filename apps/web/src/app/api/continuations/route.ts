@@ -21,6 +21,12 @@ const name = z.string().trim().min(1);
 const language = z.enum(['zh', 'en']);
 const move = { op: z.literal('turn'), sessionId: id, headId: id, actionId: id };
 const command = z.union([
+  z.strictObject({
+    op: z.literal('startStory'),
+    requestId: id,
+    storyId: z.string().min(1),
+    language,
+  }),
   z.strictObject({ op: z.literal('start'), requestId: id, source: sourceOf, language }),
   z.strictObject({ op: z.literal('fork'), requestId: id, sessionId: id, turnId: id, name }),
   z.strictObject({ op: z.literal('rename'), sessionId: id, name }),
@@ -124,6 +130,10 @@ async function handle(req: Request) {
         const session = await stories.open(id.parse(search.get('sessionId')));
         return Response.json(await session.read());
       }
+      if (search.has('catalog')) {
+        const locale = language.parse(search.get('catalog'));
+        return Response.json(await stories.catalog(locale));
+      }
       const bookId = search.has('bookId')
         ? z.string().min(1).parse(search.get('bookId'))
         : undefined;
@@ -132,7 +142,7 @@ async function handle(req: Request) {
     if (!req.headers.get('content-type')?.startsWith('application/json'))
       throw new FictionError('invalid_request', 415, '需要 JSON 请求。', 'Expected JSON.');
     const data = command.parse(await req.json());
-    if (data.op === 'start') {
+    if (data.op === 'start' || data.op === 'startStory') {
       zh = data.language === 'zh';
       const hold = localPreview
         ? undefined
@@ -141,10 +151,13 @@ async function handle(req: Request) {
             action: 'fiction.start',
             key: 'start:' + data.requestId,
             replayable: true,
-            characters: Array.from(data.source.excerpt).length,
+            characters: data.op === 'start' ? Array.from(data.source.excerpt).length : 1,
           });
       try {
-        const result = await stories.start(data.source, data.language, data.requestId);
+        const result =
+          data.op === 'startStory'
+            ? await stories.startStory(data.storyId, data.language, data.requestId)
+            : await stories.start(data.source, data.language, data.requestId);
         await hold?.finish(true);
         return Response.json(result);
       } catch (error) {

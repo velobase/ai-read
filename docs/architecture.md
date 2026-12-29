@@ -4,7 +4,7 @@
 
 The Next.js app lives in [apps/web](../apps/web). The Expo app lives in [apps/mobile](../apps/mobile). Both apps use `@/reading` and `@/api-client` to import [reading](../reading) and [api-client](../api-client) directly. Run `npm ci` at the root for Web. Run `npm run mobile:install` for Expo, which uses its own lockfile.
 
-Both apps send [AI continuation](ai-continuation.md) requests to the same Web route. It checks the reader and the request, calls [fiction/index.ts](../fiction/index.ts) and streams the response. Pi Durable runs inside that Next.js process.
+Both apps send [AI continuation and interactive fiction](ai-continuation.md) requests to the same Web route. It checks the reader and the request, calls [fiction/index.ts](../fiction/index.ts) and streams the response. Pi Durable runs inside that Next.js process.
 
 ```text
 apps/web (browser) ──┐

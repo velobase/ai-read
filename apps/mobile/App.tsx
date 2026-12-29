@@ -88,6 +88,7 @@ import {
   type ReadingTarget,
 } from './src/screens/library-screens';
 import { AccountScreen } from './src/screens/account-screen';
+import { FictionScreen } from './src/screens/fiction-screen';
 import { ContinuationScreen, type ContinuationRoute } from './src/screens/continuation-screen';
 import { SearchScreen, type SearchRoute } from './src/screens/search-screen';
 import { initializeAccount, refreshAccount } from './src/adapters/account';
@@ -270,7 +271,7 @@ function SlideScreen({
   );
 }
 
-type MainTab = 'library' | 'store' | 'profile';
+type MainTab = 'library' | 'store' | 'fiction' | 'profile';
 type Page = 'search' | 'account' | 'notes' | 'notifications';
 const initialTab: MainTab = 'library';
 
@@ -286,6 +287,8 @@ function Main() {
   const [books, setBooks] = useState<ShelfBook[]>([]);
   const [boot, setBoot] = useState<'loading' | 'ready' | 'error'>('loading');
   const [tab, setTab] = useState<MainTab>(initialTab);
+  const [fictionReading, setFictionReading] = useState(false);
+  const [storyTarget, setStoryTarget] = useState<{ id: string; request: number; user: string }>();
   const [continuation, setContinuation] = useState<ContinuationRoute>();
   const [readingSave, setReadingSave] = useState(false);
   const notificationRequest = useRef(0);
@@ -616,6 +619,7 @@ function Main() {
         setPage(null);
         return true;
       }
+      if (tab === 'fiction' && fictionReading) return false;
       if (tab !== 'library') {
         selectTab('library');
         return true;
@@ -623,7 +627,7 @@ function Main() {
       return false;
     });
     return () => subscription.remove();
-  }, [continuation, readerVisible, reader, tab, detail, page, selectTab]);
+  }, [continuation, readerVisible, reader, tab, fictionReading, detail, page, selectTab]);
   const importBook = useCallback(
     async (incoming?: PendingDocument) => {
       if (
@@ -856,7 +860,11 @@ function Main() {
   };
   const screen = continuation
     ? readingSave ? 'continuation_reader' : 'continuations'
-    : readerVisible ? 'reader' : detail ? 'book_detail' : page || tab;
+    : readerVisible
+      ? 'reader'
+      : detail
+        ? 'book_detail'
+        : page || (tab === 'fiction' && fictionReading ? 'fiction_reader' : tab);
   const showInbox = (settings = false) => {
     setContinuation(undefined);
     if (readerVisible) closeReader();
@@ -884,12 +892,21 @@ function Main() {
           selectTab('library');
           if (message.targetId) void open(message.targetId);
           break;
-        case 'story':
-          setContinuation({
-            target: { id: message.storySaveId || message.targetId, user, request: ++notificationRequest.current },
-          });
-          selectTab('profile');
+        case 'story': {
+          const target = {
+            id: message.storySaveId || message.targetId,
+            user,
+            request: ++notificationRequest.current,
+          };
+          if (message.isContinuation) {
+            setContinuation({ target });
+            selectTab('profile');
+          } else {
+            setStoryTarget(target);
+            selectTab('fiction');
+          }
           break;
+        }
         case 'billing':
           selectTab('profile');
           openBilling();
@@ -920,6 +937,7 @@ function Main() {
   const tabs: { key: typeof tab; label: TextKey; icon: IconName; activeIcon: IconName }[] = [
     { key: 'library', label: 'library', icon: 'library-outline', activeIcon: 'library' },
     { key: 'store', label: 'bookstore', icon: 'compass-outline', activeIcon: 'compass' },
+    { key: 'fiction', label: 'fiction', icon: 'git-branch-outline', activeIcon: 'git-branch' },
     { key: 'profile', label: 'profile', icon: 'person-outline', activeIcon: 'person' },
   ];
   return (
@@ -973,6 +991,17 @@ function Main() {
                         />
                       </View>
                     )}
+                    {visitedTabs.fiction && (
+                      <View style={{ flex: 1, display: tab === 'fiction' ? 'flex' : 'none' }}>
+                        <FictionScreen
+                          key={storyTarget?.request}
+                          target={storyTarget}
+                          onTargetHandled={() => setStoryTarget((old) => old && { ...old, id: '' })}
+                          active={tab === 'fiction' && !page && !detail && !readerVisible && !continuation}
+                          onReading={setFictionReading}
+                        />
+                      </View>
+                    )}
                     {visitedTabs.profile && (
                       <View style={{ flex: 1, display: tab === 'profile' ? 'flex' : 'none' }}>
                         <ProfileScreen
@@ -986,6 +1015,7 @@ function Main() {
                   </View>
                   <View
                     style={{
+                      display: tab === 'fiction' && fictionReading ? 'none' : 'flex',
                       flexDirection: 'row',
                       paddingTop: 8,
                       paddingBottom: Math.max(4, insets.bottom),

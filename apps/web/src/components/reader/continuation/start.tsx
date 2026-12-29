@@ -21,9 +21,9 @@ import {
   Issue,
   Loading,
   originalPath,
-  readerPath,
+  continuationPath,
   retryMove,
-  useContinuations,
+  useSaveList,
   usePendingRequest,
 } from './common';
 
@@ -41,7 +41,7 @@ export function StartContinuation({
   const router = useRouter();
   const { t, locale } = useI18n();
   const { user, enabled } = useIdentity();
-  const { data, issue, retry } = useContinuations(book.id);
+  const { data, issue, retry } = useSaveList({ bookId: book.id });
   const source = useMemo(
     () => continuationSource(book, chapterIndex, paragraphId),
     [book, chapterIndex, paragraphId],
@@ -74,7 +74,7 @@ export function StartContinuation({
         const { save, pending: inProgress } = await fiction.start(source, language, signal);
         if (signal.aborted) return;
         if (inProgress || save.number > 0 || save.ended) {
-          router.push(readerPath(save.id));
+          router.push(continuationPath(save.id));
           return;
         }
         move = {
@@ -91,7 +91,7 @@ export function StartContinuation({
         },
         signal,
       );
-      if (!signal.aborted) router.push(readerPath(result.save.id));
+      if (!signal.aborted) router.push(continuationPath(result.save.id));
     } catch (error) {
       if (signal.aborted) return;
       if (move) setFailedMove(retryMove(move, error));
@@ -185,13 +185,13 @@ export function StartContinuation({
               {!!failure && (
                 <Issue
                   error={failure}
-                  returnTo={failedMove ? readerPath(failedMove.sessionId) : returnTo}
+                  returnTo={failedMove ? continuationPath(failedMove.sessionId) : returnTo}
                 />
               )}
               {failedMove && (
                 <Link
                   className="text-center text-primary underline"
-                  href={readerPath(failedMove.sessionId)}
+                  href={continuationPath(failedMove.sessionId)}
                 >
                   {t('打开存档')}
                 </Link>

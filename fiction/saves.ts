@@ -1,14 +1,23 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { Creation, verifySave, type NewSave } from './binding';
 import { createHash, randomUUID } from 'node:crypto';
-import type { Prisma } from '@/prisma/generated/client';
+import { Prisma } from '@/prisma/generated/client';
 import { database as db } from '@/prisma/database';
 import type { ContinuationSource, FictionSave, FictionSession } from '@/api-client/fiction';
 import { conversationOf, durable, createStory, forkStory, headOf, history } from './pi/harness';
-import { definitionFor, languageOf, sourceFor, type SavedAnchor } from './stories';
+import { definitionFor, languageOf, publishedStory, sourceFor, type SavedAnchor } from './stories';
 import { scheduleMemory } from './agents/memory';
 import { changed, pendingAction, scenes, type Episode } from './scene';
 import { FictionError, type FictionLanguage, type Owner } from './types';
+import { publicAssetUrl } from '@/lib/server/public-assets';
+import covers from './covers.json';
+
+const coverKeys = new Map(Object.entries(covers));
+const readerSave = { source: { not: Prisma.DbNull } } satisfies Prisma.StorySaveWhereInput;
+const storySave = {
+  source: { equals: Prisma.DbNull },
+  revision: { story: { published: true } },
+} satisfies Prisma.StorySaveWhereInput;
 
 const include = {
   revision: { select: { storyId: true, language: true, definition: true } },
@@ -16,7 +25,7 @@ const include = {
 export type Save = Prisma.StorySaveGetPayload<{ include: typeof include }>;
 
 const unavailable = () =>
-  new FictionError('story_missing', 404, '未找到续写存档。', 'Continuation not found.');
+  new FictionError('story_missing', 404, '未找到作品或存档。', 'Story or save not found.');
 
 function save(session: Save, episode: Episode): FictionSave {
   const head = episode.turn;
@@ -41,22 +50,54 @@ function save(session: Save, episode: Episode): FictionSave {
   };
 }
 
+async function listSaves(owner: Owner, filter: Prisma.StorySaveWhereInput) {
+  const sessions = await db.storySave.findMany({ where: { ...owner, AND: filter }, include });
+  const saves = await Promise.all(
+    sessions.map(async (session) => save(session, await headOf(session))),
+  );
+  return saves.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
 export async function continuations(
   owner: Owner,
   bookId: string | undefined,
   canGenerate: boolean,
 ) {
-  const sessions = await db.storySave.findMany({
-    where: {
-      ...owner,
-      ...(bookId === undefined ? {} : { source: { path: ['anchor', 'bookId'], equals: bookId } }),
-    },
-    include,
-  });
-  const saves = await Promise.all(
-    sessions.map(async (session) => save(session, await headOf(session))),
+  const saves = await listSaves(
+    owner,
+    bookId === undefined
+      ? readerSave
+      : {
+          source: { path: ['anchor', 'bookId'], equals: bookId },
+        },
   );
-  return { saves: saves.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), canGenerate };
+  return { saves, canGenerate };
+}
+
+export async function catalog(owner: Owner, language: FictionLanguage, canGenerate: boolean) {
+  const [entries, saves] = await Promise.all([
+    db.storyRevision.findMany({
+      where: { language, published: true, story: { published: true } },
+      select: { storyId: true, definition: true, story: { select: { cover: true } } },
+      orderBy: { story: { sort: 'asc' } },
+    }),
+    listSaves(owner, storySave),
+  ]);
+  return {
+    stories: entries.map((entry) => {
+      const { title, genre, blurb } = publishedStory.parse(entry.definition);
+      const key = coverKeys.get(entry.story.cover);
+      return {
+        id: entry.storyId,
+        cover: key ? publicAssetUrl(key) : undefined,
+        title,
+        genre,
+        blurb,
+      };
+    }),
+    saves,
+    canGenerate,
+  };
 }
 
 async function createSave(
@@ -103,6 +144,54 @@ function originOf(parts: string[]) {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 }
 
+function openSave(
+  identity: NewSave,
+  name: string,
+  opening: string,
+  choices: string[],
+  source?: SavedAnchor,
+) {
+  return createSave(identity, name, source, () =>
+    createStory(
+      identity,
+      {
+        id: randomUUID(),
+        number: 0,
+        content: opening,
+        choices,
+        action: null,
+        ending: null,
+      },
+      randomUUID(),
+    ),
+  );
+}
+
+export async function startStory(
+  owner: Owner,
+  storyId: string,
+  language: FictionLanguage,
+  requestId: string,
+) {
+  const revision = await db.storyRevision.findFirst({
+    where: { storyId, language, published: true, story: { published: true } },
+    select: { id: true, definition: true },
+  });
+  if (!revision) throw unavailable();
+  const { opening, choices } = publishedStory.parse(revision.definition);
+  return openSave(
+    {
+      id: requestId,
+      ...owner,
+      revisionId: revision.id,
+      origin: originOf(['start', storyId, language]),
+    },
+    language === 'zh' ? '初读' : 'First reading',
+    opening,
+    choices,
+  );
+}
+
 export async function start(
   owner: Owner,
   source: ContinuationSource,
@@ -125,29 +214,18 @@ export async function start(
       excerpt,
     ]),
   };
-  return createSave(
+  return openSave(
     identity,
     source.chapterTitle || source.bookTitle || (language === 'zh' ? '续写' : 'Continuation'),
+    excerpt,
+    [],
     { anchor, rootId: requestId },
-    () =>
-      createStory(
-        identity,
-        {
-          id: randomUUID(),
-          number: 0,
-          content: excerpt,
-          choices: [],
-          action: null,
-          ending: null,
-        },
-        randomUUID(),
-      ),
   );
 }
 
 export async function ownedSession(owner: Owner, id: string): Promise<Save> {
   const session = await db.storySave.findFirst({
-    where: { id, ...owner },
+    where: { id, ...owner, OR: [readerSave, storySave] },
     include,
   });
   if (!session) throw unavailable();

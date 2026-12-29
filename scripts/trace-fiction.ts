@@ -22,9 +22,12 @@ const { values, positionals: actions } = parseArgs({
     full: { type: 'boolean' },
     interactive: { type: 'boolean', short: 'i' },
     excerpt: { type: 'string' },
+    story: { type: 'string' },
     lang: { type: 'string', default: 'zh' },
   },
 });
+if (values.story && values.excerpt)
+  throw new Error('请用 --story 选择互动小说，或用 --excerpt 提供续写原文。');
 if (values.lang !== 'zh' && values.lang !== 'en') throw new Error('--lang zh 或 --lang en');
 if (!process.env.AI_API_KEY) throw new Error('请在 .env 配置 AI_API_KEY。');
 if (!process.env.DATABASE_URL) throw new Error('请在 .env 配置本机 DATABASE_URL。');
@@ -232,22 +235,24 @@ async function play(db: PrismaClient) {
   try {
     const engine = storiesFor({ userId: null, guestHash: run }, { canGenerate: true });
     const language = languageOf.parse(values.lang);
-    const initial = await engine.start(
-      {
-        bookId: run,
-        bookTitle: language === 'zh' ? '末班渡船' : 'The Last Ferry',
-        chapterId: 'chapter-1',
-        chapterTitle: language === 'zh' ? '第一章' : 'Chapter One',
-        paragraphId: 'p1',
-        excerpt:
-          values.excerpt?.trim() ||
-          (language === 'zh'
-            ? '末班渡船离岸后，闻秋发现自己的车票上多了个地址。她走上甲板，想问问卖票的老人。'
-            : 'After the last ferry pulled away, Wen found an unfamiliar address on her ticket. She went up on deck to ask the man who had sold it to her.'),
-      },
-      language,
-      randomUUID(),
-    );
+    const initial = values.story
+      ? await engine.startStory(values.story, language, randomUUID())
+      : await engine.start(
+          {
+            bookId: run,
+            bookTitle: language === 'zh' ? '末班渡船' : 'The Last Ferry',
+            chapterId: 'chapter-1',
+            chapterTitle: language === 'zh' ? '第一章' : 'Chapter One',
+            paragraphId: 'p1',
+            excerpt:
+              values.excerpt?.trim() ||
+              (language === 'zh'
+                ? '末班渡船离岸后，闻秋发现自己的车票上多了个地址。她走上甲板，想问问卖票的老人。'
+                : 'After the last ferry pulled away, Wen found an unfamiliar address on her ticket. She went up on deck to ask the man who had sold it to her.'),
+          },
+          language,
+          randomUUID(),
+        );
     const session = await engine.open(initial.save.id);
     const save = await db.storySave.findUniqueOrThrow({ where: { id: initial.save.id } });
     const conversation = await conversationOf(save);
@@ -335,7 +340,7 @@ async function play(db: PrismaClient) {
 }
 
 async function main() {
-  log('start', { file, language: values.lang }, '真实付费调用 · 日志 ' + file);
+  log('start', { file, story: values.story, language: values.lang }, '真实付费调用 · 日志 ' + file);
   // Web 进程持有 leaf_fiction 的独占锁。仅隔离本次的存档、向量和 Pi 写入。
   const sql = new pg.Client({ connectionString: connection.href });
   await sql.connect();
