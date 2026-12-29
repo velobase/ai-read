@@ -55,15 +55,16 @@ function FictionLibrary({ onReading, active, target, onTargetHandled }: Props) {
   }, [active, push, session?.save.id]);
 
   const remember = useCallback(
-    (value: FictionSession, branch = false) => {
+    (entry: FictionStory, value: FictionSession, branch = false) => {
       const { save } = value;
       setCatalog(
         (old) =>
           old && {
             ...old,
-            saves: [save, ...old.saves.filter((item) => item.id !== save.id)],
+            saves: [{ ...save, story: entry }, ...old.saves.filter((item) => item.id !== save.id)],
           },
       );
+      setStory(entry);
       setFocusChoices(branch);
       setSession(value);
       try {
@@ -83,29 +84,11 @@ function FictionLibrary({ onReading, active, target, onTargetHandled }: Props) {
       setBusy(true);
       setError('');
       try {
-        if (requested || save) {
-          // A reminder can point to a branch written in the other language.
-          // Open that edition without changing the app language or the shelf.
-          const entry =
-            save && save.language !== language
-              ? (
-                  await withFictionClient(controller.signal, (client) =>
-                    client.catalog(save.language),
-                  )
-                ).stories.find((item) => item.id === save.storyId)
-              : requested;
-          if (controller.signal.aborted) return;
-          if (!entry) {
-            setError(language === 'zh' ? '找不到这部作品。' : 'This story is unavailable.');
-            return;
-          }
+        if (requested) {
           const response = await withFictionClient(controller.signal, (client) =>
-            save ? client.read(save.id) : client.startStory(entry.id, language),
+            save ? client.read(save.id) : client.startStory(requested.id, language),
           );
-          if (!controller.signal.aborted) {
-            setStory(entry);
-            remember(response);
-          }
+          if (!controller.signal.aborted) remember(requested, response);
         } else {
           const result = await withFictionClient(controller.signal, (client) =>
             client.catalog(language),
@@ -157,8 +140,10 @@ function FictionLibrary({ onReading, active, target, onTargetHandled }: Props) {
       catalog.saves.find((item) => item.id === target.id) ||
       catalog.saves.find((item) => item.storyId === target.id && item.language === language) ||
       catalog.saves.find((item) => item.storyId === target.id);
-    const requested = catalog.stories.find((item) => item.id === (save?.storyId || target.id));
-    if (requested || save) void load(requested, save);
+    // Unlisted and other-language editions travel with their saves, outside recommendations.
+    const requested =
+      save?.story ?? catalog.stories.find((item) => item.id === (save?.storyId || target.id));
+    if (requested) void load(requested, save);
     else
       notify(
         language === 'zh'
@@ -178,7 +163,7 @@ function FictionLibrary({ onReading, active, target, onTargetHandled }: Props) {
           (save) => save.storyId === story.id && save.language === session.save.language,
         )}
         canGenerate={catalog.canGenerate}
-        commit={remember}
+        commit={(value, branch) => remember(story, value, branch)}
         back={() => setSession(undefined)}
       />
     );
@@ -192,11 +177,7 @@ function FictionLibrary({ onReading, active, target, onTargetHandled }: Props) {
   }
   return (
     <FictionShelf
-      catalog={
-        catalog
-          ? { ...catalog, saves: catalog.saves.filter((save) => save.language === language) }
-          : { stories: [], saves: [], canGenerate: false }
-      }
+      catalog={catalog ?? { stories: [], saves: [], canGenerate: false }}
       error={error}
       busy={busy}
       reload={() => void load()}

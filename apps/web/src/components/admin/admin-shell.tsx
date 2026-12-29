@@ -9,7 +9,7 @@ import { Dialog, DropdownMenu as Menu } from 'radix-ui';
 import {
   ArrowUpRight, Bell, BookOpen, Check, ChevronDown, ChevronRight, ChevronsUpDown, Images, Languages,
   Leaf, LogOut, Menu as MenuIcon, Monitor, Moon, PanelLeft, ReceiptText, Settings2, Shield, WalletCards,
-  Smartphone, Sun, X,
+  Smartphone, Sun, X, BookOpenText,
 } from 'lucide-react';
 import { useIdentity } from '@/components/auth/identity-provider';
 import { useI18n } from '@/lib/i18n/provider';
@@ -20,6 +20,7 @@ type Appearance = 'system' | 'light' | 'dark';
 function navigation(t: Translate) {
   return [
     { href: '/admin', label: t('书城管理', 'Bookstore'), icon: BookOpen },
+    { href: '/admin/stories', label: t('互动故事', 'Interactive stories'), icon: BookOpenText },
     { href: '/admin/assets', label: t('公共素材', 'Public assets'), icon: Images },
     { href: '/admin/billing', label: t('商品与计费', 'Products & billing'), icon: WalletCards },
     { href: '/admin/orders', label: t('订单管理', 'Orders'), icon: ReceiptText },

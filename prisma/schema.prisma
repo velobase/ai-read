@@ -396,6 +396,7 @@ model Story {
   sort      Int
   cover     String
   published Boolean         @default(false)
+  deletedAt DateTime?       @map("deleted_at") @db.Timestamptz(3)
   revisions StoryRevision[]
 }
 

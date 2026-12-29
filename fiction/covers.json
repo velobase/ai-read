@@ -1,5 +1,15 @@
 {
+  "/fiction/alice.jpg": "fiction/0e765dbb1bd1cc9b37e980c3b3541b2da7a837dd693a28e688a892300b6fe950/alice.jpg",
+  "/fiction/frankenstein.jpg": "fiction/0fd6d0f8cec6560576be82818cd82614e00b0a6fdf2aa92531f677b6fe962ddd/frankenstein.jpg",
+  "/fiction/holmes.jpg": "fiction/5e4fc2e5c730405863a4ee139e745eca30bdf609717eed4e55b4b25ecc43c8f5/holmes.jpg",
+  "/fiction/monte-cristo.jpg": "fiction/842798f41134f488752645b6c4eda1d051172c7abbdf5758709848aca8b8274d/monte-cristo.jpg",
+  "/fiction/nautilus.jpg": "fiction/cec7ddd44aa6d995bda73493f90fc19dfe1eb66997c632f8166e25e7579361fd/nautilus.jpg",
   "/fiction/orbit.jpg": "fiction/894e700e6d7f94afb53a3cab84c6fad9fa961c510e884f6fb77d34a830c6e454/orbit.jpg",
+  "/fiction/pride.jpg": "fiction/8d2187504872ee751142527b21cbc13a3c3d9c51e076ae453c96e3da18ae722e/pride.jpg",
   "/fiction/rain.jpg": "fiction/ce7c159a923f9217adbc960b30ade1787015838f1687113e2292d496308e4ff1/rain.jpg",
-  "/fiction/tide.jpg": "fiction/5408480183ee8c181b6d9b6ecc26c713932764dbfe7844776a8731d7d4e6b5f8/tide.jpg"
+  "/fiction/red-chamber.jpg": "fiction/9a209e030837a66a92479e1ba4d8ede31e2da7322165bda59659d3b32b3b2d2d/red-chamber.jpg",
+  "/fiction/three-kingdoms.jpg": "fiction/6f3c9e29801da27b213cb73600840aa93664b6ece66cb90a33bc3f90c2fc0b67/three-kingdoms.jpg",
+  "/fiction/tide.jpg": "fiction/5408480183ee8c181b6d9b6ecc26c713932764dbfe7844776a8731d7d4e6b5f8/tide.jpg",
+  "/fiction/treasure.jpg": "fiction/a612f0c64bbf5adc2c3560bcf96577e0bc590bb01dced4793e58c21b31384408/treasure.jpg",
+  "/fiction/wukong.jpg": "fiction/52217bbcacdf15c5becf777e1389aaf8063274ca9f091c89c79b70097c76f7ee/wukong.jpg"
 }

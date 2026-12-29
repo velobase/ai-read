@@ -147,7 +147,7 @@ function Stories({ language, requested }: { language: FictionLanguage; requested
               <h2 className="mb-2 text-lg font-semibold">{t('我的故事线')}</h2>
               <div className={styles.savedRows}>
                 {saves.map((save) => {
-                  const story = stories.find((item) => item.id === save.storyId);
+                  const story = save.story ?? stories.find((item) => item.id === save.storyId);
                   return (
                     <Link key={save.id} href={savePath(save)} className={styles.saved}>
                       {story?.cover && <img src={story.cover} width={75} height={50} alt="" />}

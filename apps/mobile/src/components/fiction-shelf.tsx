@@ -37,12 +37,16 @@ export function FictionShelf({
   const [page, setPage] = useState(0);
   const [history, setHistory] = useState(false);
   const { stories, saves } = catalog;
-  const featured = stories[page] || stories[0];
-  const recent = saves[0];
-  const recentStory = stories.find((item) => item.id === recent?.storyId);
+  const featured = stories.slice(0, 3);
+  // Keep the first row different from the carousel, even as it changes pages.
+  const recommendations = [...stories.slice(featured.length), ...featured];
+  const currentPage = Math.max(0, Math.min(page, featured.length - 1));
   const pageWidth = Math.min(width, 744) - 44;
+  const compact = pageWidth < 330;
   const serif = zh ? 'SongtiSC-Bold' : 'Georgia';
-  const resume = (story: FictionStory) => saves.find((save) => save.storyId === story.id);
+  const language = zh ? 'zh' : 'en';
+  const resume = (story: FictionStory) =>
+    saves.find((save) => save.storyId === story.id && save.language === language);
   const enter = (story: FictionStory, save = resume(story)) => {
     if (busy) return;
     setHistory(false);
@@ -116,13 +120,13 @@ export function FictionShelf({
           directionalLockEnabled
           showsHorizontalScrollIndicator={false}
           key={pageWidth}
-          contentOffset={{ x: page * pageWidth, y: 0 }}
+          contentOffset={{ x: currentPage * pageWidth, y: 0 }}
           onMomentumScrollEnd={(event) =>
             setPage(Math.round(event.nativeEvent.contentOffset.x / pageWidth))
           }
           style={{ borderRadius: 19, overflow: 'hidden' }}
         >
-          {stories.map((story) => (
+          {featured.map((story) => (
             <Pressable
               key={story.id}
               accessibilityRole="button"
@@ -134,7 +138,7 @@ export function FictionShelf({
                 s.hero,
                 {
                   width: pageWidth,
-                  minHeight: Math.max(265, pageWidth * 0.7),
+                  minHeight: Math.max(265, pageWidth * (2 / 3)),
                   opacity: pressed ? 0.85 : 1,
                 },
               ]}
@@ -150,11 +154,14 @@ export function FictionShelf({
                 </Text>
               </View>
               <Text
+                numberOfLines={2}
+                adjustsFontSizeToFit
+                minimumFontScale={0.78}
                 style={{
                   fontFamily: serif,
                   color: 'white',
-                  fontSize: 31,
-                  lineHeight: 40,
+                  fontSize: compact ? 25 : zh ? 31 : 28,
+                  lineHeight: compact ? 32 : 38,
                   marginVertical: 7,
                   fontWeight: '700',
                   letterSpacing: zh ? 1.5 : 0,
@@ -176,67 +183,31 @@ export function FictionShelf({
             </Pressable>
           ))}
         </ScrollView>
-        {stories.length > 1 && (
+        {featured.length > 1 && (
           <View
             style={[s.row, { gap: 6, justifyContent: 'center', marginTop: 13, marginBottom: 2 }]}
           >
-            {stories.map((item) => (
+            {featured.map((item, index) => (
               <View
                 key={item.id}
                 style={{
-                  width: item === featured ? 17 : 5,
+                  width: index === currentPage ? 17 : 5,
                   height: 5,
                   borderRadius: 3,
-                  backgroundColor: item === featured ? colors.accent : colors.muted,
-                  opacity: item === featured ? 1 : 0.4,
+                  backgroundColor: index === currentPage ? colors.accent : colors.muted,
+                  opacity: index === currentPage ? 1 : 0.4,
                 }}
               />
             ))}
           </View>
         )}
-        {recent && recentStory && (
-          <Pressable
-            accessibilityRole="button"
-            disabled={busy}
-            ph-label="fiction_resume"
-            onPress={() => enter(recentStory, recent)}
-            style={({ pressed }) => [
-              s.row,
-              {
-                backgroundColor: colors.soft,
-                borderRadius: 13,
-                padding: 13,
-                marginTop: 18,
-                gap: 12,
-                opacity: pressed ? 0.6 : 1,
-              },
-            ]}
-          >
-            <Icon name="bookmark" size={19} color={colors.accent} />
-            <View style={{ flex: 1, gap: 5 }}>
-              <Text
-                numberOfLines={1}
-                style={{ color: colors.ink, fontSize: 15, fontWeight: '600' }}
-              >
-                {recent.ended ? (zh ? '回顾结局' : 'Revisit ending') : zh ? '继续阅读' : 'Continue'}
-                {' · '}
-                {recentStory.title}
-              </Text>
-              <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 13 }}>
-                {recent.name} · {recent.preview}
-              </Text>
-            </View>
-            <Icon name="chevron-forward" size={16} color={colors.muted} />
-          </Pressable>
-        )}
-        {stories.length > 1 && (
-          <Text style={[styles.subtitle, { marginTop: 24, color: colors.ink, marginBottom: 4 }]}>
-            {zh ? '更多故事' : 'More stories'}
+        {!!stories.length && (
+          <Text style={[styles.subtitle, { marginTop: 24, color: colors.ink, marginBottom: 14 }]}>
+            {zh ? '推荐故事' : 'Recommended stories'}
           </Text>
         )}
-        {stories
-          .filter((story) => story !== featured)
-          .map((story, index) => (
+        <View style={s.grid}>
+          {recommendations.map((story) => (
             <Pressable
               accessibilityRole="button"
               key={story.id}
@@ -244,50 +215,41 @@ export function FictionShelf({
               accessibilityLabel={story.title}
               ph-label="fiction_open"
               onPress={() => enter(story)}
-              style={({ pressed }) => [
-                s.row,
-                {
-                  paddingVertical: 16,
-                  borderTopColor: colors.border,
-                  borderTopWidth: index ? StyleSheet.hairlineWidth : 0,
-                  gap: 16,
-                  opacity: pressed ? 0.6 : 1,
-                },
-              ]}
+              style={({ pressed }) => [s.tile, { opacity: pressed ? 0.6 : 1 }]}
             >
               <Image
                 source={artwork(story)}
                 resizeMode="cover"
-                style={{
-                  width: '34%',
-                  aspectRatio: 1.2,
-                  borderRadius: 11,
-                  backgroundColor: colors.soft,
-                }}
+                style={[s.artwork, { backgroundColor: colors.soft }]}
               />
-              <View style={{ flex: 1, gap: 6 }}>
-                <Text style={{ color: colors.accent, fontWeight: '500', fontSize: 12 }}>
-                  {story.genre}
-                  {resume(story) && (zh ? ' · 已在读' : ' · Started')}
-                </Text>
-                <Text
-                  style={{ color: colors.ink, fontFamily: serif, fontWeight: '700', fontSize: 19 }}
-                >
-                  {story.title}
-                </Text>
-                <Text
-                  style={{ color: colors.muted, fontSize: 14, lineHeight: 21 }}
-                  numberOfLines={2}
-                >
-                  {story.blurb}
-                </Text>
-              </View>
+              <Text
+                numberOfLines={1}
+                style={{ color: colors.accent, fontWeight: '500', fontSize: 12 }}
+              >
+                {story.genre}
+                {resume(story) && (zh ? ' · 已在读' : ' · Started')}
+              </Text>
+              <Text
+                style={{
+                  color: colors.ink,
+                  fontFamily: serif,
+                  fontWeight: '700',
+                  fontSize: compact ? 16 : 18,
+                  lineHeight: compact ? 21 : 24,
+                }}
+              >
+                {story.title}
+              </Text>
+              <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 19 }} numberOfLines={3}>
+                {story.blurb}
+              </Text>
             </Pressable>
           ))}
+        </View>
       </ScrollView>
       <Sheet visible={history} close={() => setHistory(false)} title={zh ? '我的存档' : 'My saves'}>
         {saves.map((save) => {
-          const story = stories.find((item) => item.id === save.storyId);
+          const story = save.story ?? stories.find((item) => item.id === save.storyId);
           if (!story) return null;
           return (
             <Pressable
@@ -297,10 +259,11 @@ export function FictionShelf({
               onPress={() => enter(story, save)}
               style={[s.row, { gap: 14, paddingVertical: 12 }]}
             >
-              <Image source={artwork(story)} style={{ width: 68, height: 64, borderRadius: 8 }} />
+              <Image source={artwork(story)} style={{ width: 78, height: 52, borderRadius: 8 }} />
               <View style={{ flex: 1, gap: 6 }}>
                 <Text style={{ color: colors.ink, fontSize: 16, fontWeight: '600' }}>
                   {story.title} · {save.name}
+                  {save.language !== language && (zh ? ' · English' : ' · 中文')}
                 </Text>
                 <Text numberOfLines={2} style={{ color: colors.muted, lineHeight: 19 }}>
                   {save.preview}
@@ -319,6 +282,9 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   actions: { flexWrap: 'wrap', columnGap: 14, marginLeft: 'auto', maxWidth: '100%' },
   action: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 6 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -7, rowGap: 22 },
+  tile: { width: '50%', paddingHorizontal: 7, gap: 5 },
+  artwork: { width: '100%', aspectRatio: 3 / 2, borderRadius: 11, marginBottom: 4 },
   hero: { backgroundColor: '#1B3730', justifyContent: 'flex-end', padding: 21, overflow: 'hidden' },
   shade: {
     experimental_backgroundImage:

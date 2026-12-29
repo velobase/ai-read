@@ -52,12 +52,15 @@ export type FictionStory = {
   genre: string;
   blurb: string;
   cover?: string;
+  published: boolean;
 };
 export type FictionCatalog = ContinuationLibrary & { stories: FictionStory[] };
 
 export type FictionSave = {
   id: string;
   storyId: string;
+  /** A saved edition that is not in the current public shelf. */
+  story?: FictionStory;
   title: string;
   source?: ContinuationAnchor;
   language: FictionLanguage;
@@ -180,6 +183,9 @@ export function createFictionClient(
       const data: FictionCatalog = await (await call('?catalog=' + language, signal)).json();
       for (const story of data.stories) {
         if (!isPublicCover(story.cover, 'fiction')) delete story.cover;
+      }
+      for (const { story } of data.saves) {
+        if (story && !isPublicCover(story.cover, 'fiction')) delete story.cover;
       }
       return data;
     },

@@ -332,7 +332,7 @@ export function FictionReader({
     );
   }
   function restart() {
-    if (story) void run((client) => client.startStory(story.id, save.language));
+    if (story?.published) void run((client) => client.startStory(story.id, save.language));
     else show({ kind: 'fork', turn: turns[0] });
   }
   function read(id: string) {

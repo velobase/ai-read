@@ -216,7 +216,9 @@ export function SessionReader({
     storyLanguage: interactive ? save?.language : undefined,
     enabled: !!save,
   });
-  const story = list.data?.stories?.find((item) => item.id === save?.storyId);
+  const story =
+    list.data?.saves.find((item) => item.id === save?.id)?.story ??
+    list.data?.stories?.find((item) => item.id === save?.storyId);
   const sectionTitle = interactive ? t('互动小说') : t('AI 续写');
   const savesTitle = interactive ? t('我的故事线') : t('续写存档');
   const prompt = interactive ? t('你想怎么做？') : t('续写方向（可选）');
@@ -446,7 +448,7 @@ export function SessionReader({
             {modal && (
               <Saves
                 current={save}
-                canRestart={!!story}
+                canRestart={!!story?.published}
                 saves={[
                   save,
                   ...(list.data?.saves || []).filter(

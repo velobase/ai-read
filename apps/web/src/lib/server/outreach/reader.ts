@@ -143,6 +143,7 @@ export async function reader(
           const save = await tx.storySave.findFirst({
             where: {
               userId: user,
+              revision: { story: { deletedAt: null } },
               OR: [{ id: opened.targetId }, { revision: { storyId: opened.targetId } }],
             },
             orderBy: { updatedAt: 'desc' },
