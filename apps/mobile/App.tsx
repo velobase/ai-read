@@ -271,11 +271,20 @@ function SlideScreen({
   );
 }
 
-type MainTab = 'library' | 'store' | 'fiction' | 'profile';
+type MainTab = 'fiction' | 'store' | 'library' | 'profile';
 type Page = 'search' | 'account' | 'notes' | 'notifications';
-const initialTab: MainTab = 'library';
+const homeTab: MainTab = 'fiction';
 
-function Main() {
+function LibraryNavigation() {
+  const { handle, epoch } = useLibrary();
+  const [startupEpoch] = useState(epoch);
+  // Switching libraries, including after a recovery, should reveal the selected shelf.
+  return (
+    <Main key={`${handle.key}:${epoch}`} initialTab={epoch === startupEpoch ? homeTab : 'library'} />
+  );
+}
+
+function Main({ initialTab }: { initialTab: MainTab }) {
   const insets = useSafeAreaInsets();
   const library = useLibrary();
   const libraryControl = useLibraryController();
@@ -288,7 +297,10 @@ function Main() {
   const [boot, setBoot] = useState<'loading' | 'ready' | 'error'>('loading');
   const [tab, setTab] = useState<MainTab>(initialTab);
   const [fictionReading, setFictionReading] = useState(false);
-  const [storyTarget, setStoryTarget] = useState<{ id: string; request: number; user: string }>();
+  const [storyRoute, setStoryRoute] = useState<{
+    request: number;
+    target?: { id: string; user: string };
+  }>({ request: 0 });
   const [continuation, setContinuation] = useState<ContinuationRoute>();
   const [readingSave, setReadingSave] = useState(false);
   const notificationRequest = useRef(0);
@@ -620,8 +632,8 @@ function Main() {
         return true;
       }
       if (tab === 'fiction' && fictionReading) return false;
-      if (tab !== 'library') {
-        selectTab('library');
+      if (tab !== homeTab) {
+        selectTab(homeTab);
         return true;
       }
       return false;
@@ -902,7 +914,7 @@ function Main() {
             setContinuation({ target });
             selectTab('profile');
           } else {
-            setStoryTarget(target);
+            setStoryRoute({ request: target.request, target });
             selectTab('fiction');
           }
           break;
@@ -912,6 +924,9 @@ function Main() {
           openBilling();
           break;
         case 'home':
+          setStoryRoute({ request: ++notificationRequest.current });
+          selectTab(homeTab);
+          break;
         case 'library':
           selectTab('library');
           break;
@@ -935,9 +950,9 @@ function Main() {
     [books],
   );
   const tabs: { key: typeof tab; label: TextKey; icon: IconName; activeIcon: IconName }[] = [
-    { key: 'library', label: 'library', icon: 'library-outline', activeIcon: 'library' },
+    { key: 'fiction', label: 'home', icon: 'home-outline', activeIcon: 'home' },
     { key: 'store', label: 'bookstore', icon: 'compass-outline', activeIcon: 'compass' },
-    { key: 'fiction', label: 'fiction', icon: 'git-branch-outline', activeIcon: 'git-branch' },
+    { key: 'library', label: 'library', icon: 'library-outline', activeIcon: 'library' },
     { key: 'profile', label: 'profile', icon: 'person-outline', activeIcon: 'person' },
   ];
   return (
@@ -994,9 +1009,9 @@ function Main() {
                     {visitedTabs.fiction && (
                       <View style={{ flex: 1, display: tab === 'fiction' ? 'flex' : 'none' }}>
                         <FictionScreen
-                          key={storyTarget?.request}
-                          target={storyTarget}
-                          onTargetHandled={() => setStoryTarget((old) => old && { ...old, id: '' })}
+                          key={storyRoute.request}
+                          target={storyRoute.target}
+                          onTargetHandled={() => setStoryRoute({ request: storyRoute.request })}
                           active={tab === 'fiction' && !page && !detail && !readerVisible && !continuation}
                           onReading={setFictionReading}
                         />
@@ -1572,7 +1587,7 @@ export default function App() {
   const content = (
     <SafeAreaProvider>
       <RecoveryBoundary>
-        <LibraryHost>{(lease) => <Main key={`${lease.handle.key}:${lease.epoch}`} />}</LibraryHost>
+        <LibraryHost>{() => <LibraryNavigation />}</LibraryHost>
       </RecoveryBoundary>
     </SafeAreaProvider>
   );

@@ -8,6 +8,7 @@ export const chineseSerifFont = Platform.OS === 'android' ? 'serif' : 'SongtiSC-
 export const codeFont = Platform.OS === 'android' ? 'monospace' : 'Menlo';
 export type Preferences = {
   locale: Locale;
+  shelfView: 'grid' | 'list';
   theme: 'paper' | 'night';
   fontSize: number;
   lineHeight: number;
@@ -21,6 +22,7 @@ export type Preferences = {
 };
 export const defaultPreferences: Preferences = {
   locale: 'en',
+  shelfView: 'grid',
   theme: 'paper',
   fontSize: 19,
   lineHeight: 1.75,
@@ -35,6 +37,7 @@ export const defaultPreferences: Preferences = {
 export function cleanPreferences(raw: Partial<Preferences>): Preferences {
   return {
     locale: raw.locale === 'zh-CN' ? 'zh-CN' : 'en',
+    shelfView: raw.shelfView === 'list' ? 'list' : defaultPreferences.shelfView,
     theme: raw.theme === 'night' ? 'night' : 'paper',
     fontSize: Number.isFinite(raw.fontSize) ? Math.max(15, Math.min(30, raw.fontSize!)) : 19,
     lineHeight: Number.isFinite(raw.lineHeight)

@@ -31,7 +31,7 @@ import { NoteExcerpt } from '../components/note-excerpt';
 import { useSheetPresentation } from '../components/use-sheet-presentation';
 import { PrivacySheet } from '../components/privacy-sheet';
 import { supportUrl } from '../content/privacy';
-import { BookTile, Cover } from '../components/book-card';
+import { BookCard, BookTile, Cover } from '../components/book-card';
 import {
   CollectionManagerSheet,
   MoveBooksSheet,
@@ -88,10 +88,11 @@ export function LibraryScreen({
   route: LibraryRoute;
   onRouteChange: (route: LibraryRoute) => void;
 }) {
-  const { colors, t, notify } = useApp();
+  const { colors, t, notify, preferences, patch } = useApp();
   const library = useLibrary();
   const { width, fontScale } = useWindowDimensions();
-  const columns = width < 350 || fontScale > 1.3 ? 2 : width > 700 ? 5 : 3;
+  const list = preferences.shelfView === 'list';
+  const columns = list ? 1 : width < 350 || fontScale > 1.3 ? 2 : width > 700 ? 5 : 3;
   const coverWidth = (Math.min(width, 900) - 44 - (columns - 1) * 22) / columns;
   const { filter, sort, collectionId } = route;
   const collections = useCollectionSnapshot();
@@ -238,27 +239,31 @@ export function LibraryScreen({
           width: '100%',
           alignSelf: 'center',
         }}
-        columnWrapperStyle={{ gap: 22 }}
-        renderItem={({ item }) => (
-          <BookTile
-            book={item}
-            width={coverWidth}
-            selection={selection}
-            selected={selected.has(item.id)}
-            open={() => {
+        columnWrapperStyle={list ? undefined : { gap: 22 }}
+        renderItem={({ item }) => {
+          const actions = {
+            book: item,
+            selection,
+            selected: selected.has(item.id),
+            open: () => {
               if (!library.isCurrent() || workingRef.current || moving) return;
               if (selection) toggle(item.id);
               else open(item.id);
-            }}
-            more={() => {
+            },
+            more: () => {
               if (!library.isCurrent() || workingRef.current || moving) return;
               if (selection) toggle(item.id);
               else more(item);
-            }}
-          />
-        )}
+            },
+          };
+          return list ? (
+            <BookCard {...actions} showProgress />
+          ) : (
+            <BookTile {...actions} width={coverWidth} />
+          );
+        }}
         ListHeaderComponent={
-          <View style={{ gap: 16, paddingBottom: 20 }}>
+          <View style={{ gap: 16, paddingBottom: list ? 4 : 20 }}>
             <View style={styles.spread}>
               <Text
                 accessibilityRole="header"
@@ -294,22 +299,31 @@ export function LibraryScreen({
                 </View>
               )}
             </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: 4 }}
-            >
-              {(['all', 'reading', 'finished', 'unread'] as const).map((key) => (
-                <Chip
-                  key={key}
-                  active={filter === key}
-                  disabled={blocked}
-                  onPress={() => changeRoute({ filter: key })}
-                >
-                  {t(key)}
-                </Chip>
-              ))}
-            </ScrollView>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <ScrollView
+                horizontal
+                style={{ flex: 1 }}
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 4 }}
+              >
+                {(['all', 'reading', 'finished', 'unread'] as const).map((key) => (
+                  <Chip
+                    key={key}
+                    active={filter === key}
+                    disabled={blocked}
+                    onPress={() => changeRoute({ filter: key })}
+                  >
+                    {t(key)}
+                  </Chip>
+                ))}
+              </ScrollView>
+              <IconButton
+                icon={list ? 'grid-outline' : 'list-outline'}
+                label={t(list ? 'showBookGrid' : 'showBookList')}
+                disabled={blocked}
+                onPress={() => patch({ shelfView: list ? 'grid' : 'list' })}
+              />
+            </View>
             {collectionId !== undefined && (
               <Pressable
                 accessibilityRole="button"

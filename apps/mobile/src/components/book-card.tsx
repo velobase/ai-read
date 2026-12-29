@@ -96,6 +96,13 @@ export function Cover({ book, width = 64 }: { book: CoverBook; width?: number })
     </View>
   );
 }
+type ShelfItemProps = {
+  book: ShelfBook;
+  open: () => void;
+  more: () => void;
+  selection?: boolean;
+  selected?: boolean;
+};
 export function BookTile({
   book,
   width,
@@ -103,14 +110,7 @@ export function BookTile({
   more,
   selection,
   selected,
-}: {
-  book: ShelfBook;
-  width: number;
-  open: () => void;
-  more: () => void;
-  selection?: boolean;
-  selected?: boolean;
-}) {
+}: ShelfItemProps & { width: number }) {
   const { colors, t } = useApp();
   return (
     <View style={{ width, marginBottom: 26 }}>
@@ -170,12 +170,13 @@ export function BookCard({
   book,
   open,
   more,
-}: {
-  book: ShelfBook;
-  open: () => void;
-  more: () => void;
-}) {
+  selection,
+  selected,
+  showProgress = false,
+}: ShelfItemProps & { showProgress?: boolean }) {
   const { colors, t } = useApp();
+  const reading = !book.finished && (book.lastOpened > 0 || book.hasPosition);
+  const percent = Math.round(book.progress * 100);
   return (
     <View
       style={{
@@ -189,18 +190,67 @@ export function BookCard({
     >
       <Pressable
         onPress={open}
-        accessibilityRole="button"
+        onLongPress={more}
+        accessibilityRole={selection ? 'checkbox' : 'button'}
+        accessibilityState={selection ? { checked: selected } : undefined}
         style={{ flex: 1, flexDirection: 'row', gap: 14, alignItems: 'center' }}
       >
         <Cover book={book} />
-        <View style={{ flex: 1, gap: 8 }}>
+        <View style={{ flex: 1, gap: 6 }}>
           <Text numberOfLines={2} style={{ color: colors.ink, fontSize: 16, fontWeight: '500' }}>
             {book.title}
           </Text>
-          <Text style={{ color: colors.muted, fontSize: 12 }}>{book.author}</Text>
+          {!!book.author && (
+            <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 13 }}>
+              {book.author}
+            </Text>
+          )}
+          {showProgress && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3 }}>
+              {reading && (
+                <View
+                  style={{ width: 64, height: 4, borderRadius: 2, backgroundColor: colors.border }}
+                >
+                  <View
+                    style={{
+                      width: `${percent}%`,
+                      height: 4,
+                      borderRadius: 2,
+                      backgroundColor: colors.accent,
+                    }}
+                  />
+                </View>
+              )}
+              <Text
+                style={{
+                  fontSize: 12,
+                  color: reading || book.finished ? colors.accent : colors.muted,
+                }}
+              >
+                {book.finished
+                  ? t('finished')
+                  : reading
+                    ? t('progress', { n: percent })
+                    : t('unread')}
+              </Text>
+            </View>
+          )}
         </View>
+        {selection && (
+          <Icon
+            name={selected ? 'checkmark-circle' : 'ellipse-outline'}
+            color={selected ? colors.accent : colors.muted}
+            size={24}
+          />
+        )}
       </Pressable>
-      <IconButton icon="ellipsis-horizontal" label={t('more')} onPress={more} />
+      {!selection && (
+        <IconButton
+          icon="ellipsis-horizontal"
+          label={`${t('more')}: ${book.title}`}
+          onPress={more}
+        />
+      )}
     </View>
   );
 }

@@ -290,7 +290,9 @@ const zh = {
   pdfPreviousPage: '上一页',
   pdfNextPage: '下一页',
 
-  home: '阅读',
+  home: '首页',
+  showBookList: '切换到列表视图',
+  showBookGrid: '切换到书架视图',
   profile: '我',
   bookstore: '书城',
   fiction: '互动小说',
@@ -883,7 +885,9 @@ const en: Record<TextKey, string> = {
   pdfPreviousPage: 'Previous page',
   pdfNextPage: 'Next page',
 
-  home: 'Read',
+  home: 'Home',
+  showBookList: 'Switch to list view',
+  showBookGrid: 'Switch to grid view',
   profile: 'Me',
   bookstore: 'Discover',
   fiction: 'Fiction',
@@ -964,7 +968,7 @@ const en: Record<TextKey, string> = {
   continuous: 'Continuous',
   chapterScroll: 'By chapter',
 
-  library: 'Library',
+  library: 'MyBook',
   search: 'Search',
   notes: 'Notes',
   settings: 'Settings',
