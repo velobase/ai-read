@@ -75,6 +75,7 @@ apps/mobile/                     Expo app composition and native UI
   src/adapters/api.ts            Capability check and bounded streaming AI transport
   src/adapters/diagnostics.ts    Bounded, content-free in-memory operation timings
   src/screens/continuation-screen.tsx  In-reader AI writing and saved continuations
+  src/screens/fiction-screen.tsx       Interactive fiction catalog and game saves
   src/adapters/fiction.ts        Native transport for the shared continuation client
 reading/                         Shared import, navigation, validation and progress
 api-client/                      Shared HTTP clients and response types
@@ -84,7 +85,7 @@ prisma/                          Database connection, schema and migrations
 logger.ts                        Server logging
 ```
 
-Mobile imports `reading/` and `api-client/` directly. [AI continuation](ai-continuation.md) uses the Web API at `/api/continuations`. The Next.js process runs the Pi engine and owns database access. Web Docker builds skip Expo.
+Mobile imports `reading/` and `api-client/` directly. [AI continuation and interactive fiction](ai-continuation.md) use the Web API at `/api/continuations`. The Next.js process runs the Pi engine and owns database access. Web Docker builds skip Expo.
 
 ## Current boundaries
 

@@ -77,14 +77,12 @@ export async function readBranch(tx: Tx, id: ConversationId) {
   const memory = await readMemory(tx, id);
   if (head.id !== input.headId || memory.through > head.number) throw changed();
   const opportunity = await opportunityFor(tx, id, head.id);
-  const readerDirection = continuationDirection(input.action);
-  // 自然续写以最近一段的实际内容召回相关记忆，避免对「继续」两个字做语义检索。
+  // 先在同一事务中取得可用摘要。由已验证的存档类型决定是否用它进行自然续写。
   const summary =
-    !readerDirection && head.number > 0 && memory.through === head.number
+    input.shortcut && head.number > 1 && memory.through === head.number
       ? (await tx.doc(noteByTurn, id, head.id, null)).note?.sceneSummary
       : undefined;
-  const query = readerDirection ?? summary ?? (head.number > 0 ? head.content : '');
-  return { actionId: input.actionId, readerDirection, query, episodes, memory, opportunity };
+  return { input, summary, episodes, memory, opportunity };
 }
 
 export function storyExtension(load: (id: ConversationId) => ReturnType<typeof readBranch>) {
@@ -95,22 +93,33 @@ export function storyExtension(load: (id: ConversationId) => ReturnType<typeof r
       hook(GenerationTask, {
         async beforeRequest(_request, api, context) {
           const [
-            { actionId, readerDirection, query, episodes, memory, opportunity },
-            { definition, language },
+            { input, summary, episodes, memory, opportunity },
+            { definition, language, isContinuation },
           ] = await Promise.all([
             load(api.conversationId),
             storyFor(api, BigInt(api.conversationId), context),
           ]);
           const { title, premise, characters, direction } = definition;
           const story = { title, premise, characters, direction };
+          const { action, actionId } = input;
+          const intent = isContinuation
+            ? { readerDirection: continuationDirection(action) }
+            : { action };
           // 嵌入检索在事务外进行。每次只将当前分支的正式剧情和记忆投影给模型。
-          const branch = await recall(memory, episodes, query, actionId, context.abortSignal);
+          const branch = await recall(
+            memory,
+            episodes,
+            intent,
+            summary,
+            actionId,
+            context.abortSignal,
+          );
           return normalizeContext({
-            systemPrompt: instructions(language),
+            systemPrompt: instructions(language, isContinuation),
             messages: [
               {
                 role: 'user',
-                content: JSON.stringify({ story, branch, opportunity, readerDirection }),
+                content: JSON.stringify({ story, branch, opportunity, ...intent }),
                 timestamp: api.now(),
               },
             ],

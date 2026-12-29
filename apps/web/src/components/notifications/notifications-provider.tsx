@@ -159,7 +159,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       return;
     const event: OutreachRequest['event'] = path.startsWith('/read/')
       ? 'read'
-      : continuation
+      : continuation || path.startsWith('/fiction/')
         ? 'story'
         : undefined;
     const send = (name: OutreachRequest['event'], targetId?: string) => {

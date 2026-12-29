@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, extname, join, relative } from 'node:path';
 import { putPublicAsset } from '../apps/web/src/lib/server/public-assets';
+import covers from '../fiction/covers.json';
 import { database } from '../prisma/database';
 import { logException } from '../logger';
 import { syncCatalogCovers } from './sync-catalog-covers';
@@ -63,6 +65,15 @@ async function collect() {
   const { version } = JSON.parse(await readFile(join(pdf, 'version.json'), 'utf8'));
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid PDF.js version');
   await tree(pdf, `pdfjs/${version}`);
+  for (const [source, key] of Object.entries(covers)) {
+    const path = join('release-assets/public', source);
+    const digest = createHash('sha256')
+      .update(await readFile(path))
+      .digest('hex');
+    if (key !== `fiction/${digest}/${basename(source)}`)
+      throw new Error(`Fiction cover did not match build manifest: ${source}`);
+    add(path, key);
+  }
   add('release-assets/public/favicon.svg', 'favicon.svg', mutable);
   for (const name of await readdir('release-assets/public/logos')) {
     if (/^[a-z0-9-]+\.svg$/.test(name))

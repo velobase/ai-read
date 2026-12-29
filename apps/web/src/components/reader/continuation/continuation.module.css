@@ -84,6 +84,15 @@
   margin: 0 auto;
   padding: 32px 0 calc(80px + env(safe-area-inset-bottom));
 }
+.frontispiece {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2.3;
+  object-fit: cover;
+  border-radius: 8px;
+  margin-bottom: 36px;
+}
 .article {
   font-family: var(--font-serif);
   font-size: 20px;
@@ -199,6 +208,10 @@
   }
   .column {
     padding-top: 20px;
+  }
+  .frontispiece {
+    aspect-ratio: 1.8;
+    margin-bottom: 24px;
   }
   .article {
     font-size: 18px;

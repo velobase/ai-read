@@ -26,6 +26,13 @@ const data = z.object({
 });
 type Scene = z.infer<typeof data>;
 export type Episode = Scene & { entryId: EntryId; origin: ConversationId };
+
+// 小说中的尝试、对白是剧情上下文。书内的写作方向只引导当次生成，不作为正文事实。
+export function sceneContext(turn: Scene['turn'], isContinuation: boolean) {
+  const { number, content, action } = turn;
+  return isContinuation ? { number, content } : { number, action, content };
+}
+
 export const TurnEntry = defineEntry<Scene>('leafread.turn');
 export const ActionEntry = defineEntry<{
   actionId: string;

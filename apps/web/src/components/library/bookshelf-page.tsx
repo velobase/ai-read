@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { ContinuationHistory } from '@/components/reader/continuation/common';
-import { ContinuationReader } from '@/components/reader/continuation/reader';
+import { SessionReader } from '@/components/reader/continuation/reader';
 import { Modal } from '@/components/reader/reader-dialogs';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -33,7 +33,7 @@ import { BookCover, Empty, ImportButton, LibraryShell, PageHeading, SearchBar } 
 export function BookshelfPage() {
   const continuation = useSearchParams().get('continuation');
   return continuation ? (
-    <ContinuationReader key={continuation} sessionId={continuation} />
+    <SessionReader key={continuation} sessionId={continuation} mode="continuation" />
   ) : (
     <Bookshelf />
   );

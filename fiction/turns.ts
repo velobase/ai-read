@@ -26,8 +26,8 @@ function actionFor(head: FictionTurn, move: FictionMove) {
     throw new FictionError(
       'invalid_action',
       400,
-      '请选择或输入续写方向。',
-      'Choose or describe how to continue.',
+      '请选择一个选项或输入内容。',
+      'Choose an option or type how to continue.',
     );
   return action;
 }
@@ -118,7 +118,9 @@ export async function advance(
             actionId,
             headId,
             action,
-            shortcut: move.choice !== undefined || continuationDirection(action) === null,
+            shortcut:
+              move.choice !== undefined ||
+              (session.source !== null && continuationDirection(action) === null),
           },
         },
         requestId: actionId,

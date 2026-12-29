@@ -1,18 +1,24 @@
-# 叶子阅读 · AI 续写
+# 叶子阅读 · AI 续写与互动小说
 
 在 Web 或 App 的阅读器中选择「AI 续写」。确认页展示起始段落，可选中文或英文。留空方向即可自然续写，也可以指定希望如何展开。生成的正文标为 AI 续写，和原书、译文、笔记及阅读进度分开保存。读者可以回原文，或从任一已保存的段落另建分支。
+
+## 互动小说
+
+在 Web 的 `/fiction` 或 App 底部的「互动小说」打开作品。读者可选择开篇提供的行动，也可以自由输入。每轮按故事设定和玩家行动生成正文，提供三个可选行动或自然结局。封面来自[原创插画](fiction-covers.md)。互动小说不会读取读者导入的书籍。
+
+两种入口共用生成、流式响应、记忆和存档机制。没有原书来源的小说存档归属对应作品，带原书来源的续写存档归属对应书籍。两类存档分开列出，通知按读者身份和存档类型返回正确的入口。
 
 ## 原文和存档
 
 - [共用客户端](../api-client/fiction.ts)按章节和段落 ID 定位读者所在处。定位失败或没有可用文字时不能开始。只有读者确认后才发送书名、章节和段落信息、本章开头到该段末尾的原文及续写要求。请求不附带后文、笔记、插图、PDF 文件或整本书对象。
 - [服务端](../apps/web/src/app/api/continuations/route.ts)在同一 Next.js 进程中通过 [Pi Durable](../fiction/pi/harness.ts) 管理续写。原文保存在读者会话的第 0 段。写作模型获取原文和本分支的上下文，按原文的叙述视角和文体接写。模型生成的是想象的后续，可能和原作不符。
-- `StorySave.source` 记录分支起点和原书锚点。共用的两条语言设定不包含读者内容，也不会发布到公开目录。既有存档继续关联创建时的版本，在续写记录中按原身份打开。删除本机书籍不会删除服务端存档。
+- `StorySave.source` 记录分支起点和原书锚点。共用的两条语言设定不包含读者内容，也不会发布到公开目录。已有互动小说存档仍绑定创建时的版本，在互动小说目录中按原身份打开。删除本机书籍不会删除服务端存档。
 - 读者必须有生成权限。登录状态、访客权益和积分由服务端判断。建档和续写分别使用既有的 `fiction.start` 与 `fiction.turn` 计费配置。建档本身不请求生成模型。单独使用续写不会开启书库同步。
 
 ## 服务端接口
 
-- `GET /api/continuations` 只列出当前身份的存档，按最近更新时间排序。可用 `bookId` 筛选本书，或用 `sessionId` 打开单个存档。Web 使用账号或本机访客标识，App 使用账号令牌或设备访客标识。
-- `POST /api/continuations` 处理建档、续写、分支和改名。建档接受 `source`、`language` 和 `requestId`。续写接受当前存档和末段 ID、操作 ID，以及方向文本或候选编号。正文通过 NDJSON 流式返回，最终帧包含持久化后的存档。
+- `GET /api/continuations` 默认只列出当前身份的书内续写，按最近更新时间排序。传入 `catalog=zh` 或 `catalog=en` 则返回相应语言的已发布作品与当前身份的小说存档。可用 `bookId` 筛选本书，或用 `sessionId` 打开单个存档。Web 使用账号或本机访客标识，App 使用账号令牌或设备访客标识。
+- `POST /api/continuations` 处理建档、续写、分支和改名。书中续写使用 `start` 提交 `source`，互动小说使用 `startStory` 提交 `storyId`，两者均传入 `language` 和 `requestId`。续写接受当前存档和末段 ID、操作 ID，以及方向文本或候选编号。正文通过 NDJSON 流式返回，最终帧包含持久化后的存档。
 - [服务启动](../apps/web/src/instrumentation.ts)调用 `resumeStories()` 恢复任务。[账号注销](../apps/web/src/lib/server/account-deletion.ts)在注销事务中调用 `eraseAccountStories` 清理读者数据。
 
 ## 本地运行
@@ -29,6 +35,7 @@
 
 ```sh
 npm run fiction:trace -- 继续 1 1 2
+npm run fiction:trace -- --story tide 2 1
 npm run fiction:trace -- --excerpt "钟响时，岛上的灯同时熄灭。" --full -i "写出守灯人的视角"
 ```
 

@@ -106,7 +106,7 @@ export async function prepareChannels(locale: Locale) {
   const zh = locale === 'zh-CN';
   const names = {
     reading: zh ? '阅读提醒' : 'Reading reminders',
-    story: zh ? 'AI 续写' : 'AI continuations',
+    story: zh ? '互动小说与 AI 续写' : 'Stories and AI continuations',
     account: zh ? '账号与服务' : 'Account & service',
     marketing: zh ? '活动与推荐' : 'Events & recommendations',
   };

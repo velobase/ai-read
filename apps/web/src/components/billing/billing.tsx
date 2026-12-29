@@ -76,10 +76,11 @@ export function BillingHost() {
   );
   useEffect(() => {
     if (!user) return;
-    if (path.startsWith('/read/') || continuation)
+    const story = path.startsWith('/fiction/') || continuation;
+    if (path.startsWith('/read/') || story)
       void c.open({
         trigger: 'low',
-        action: continuation ? 'fiction.turn' : 'reading.assistant',
+        action: story ? 'fiction.turn' : 'reading.assistant',
       });
   }, [user, c, path, continuation]);
   return (

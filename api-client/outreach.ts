@@ -67,6 +67,7 @@ export const defaultPreferences: Preferences = {
 };
 export type NotificationPayload = {
   storySaveId?: string;
+  isContinuation?: boolean;
   deliveryId: string;
   title: string;
   body: string;

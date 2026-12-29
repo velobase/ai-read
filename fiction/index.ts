@@ -2,7 +2,16 @@ import 'server-only';
 import type { ContinuationSource, FictionLanguage, FictionMove } from '@/api-client/fiction';
 import { advance } from './turns';
 import { storyModel } from './pi/models';
-import { continuations, fork, ownedSession, read, rename, start } from './saves';
+import {
+  catalog,
+  continuations,
+  fork,
+  ownedSession,
+  read,
+  rename,
+  start,
+  startStory,
+} from './saves';
 import { FictionError, type Owner } from './types';
 
 export { FictionError, type Owner } from './types';
@@ -14,6 +23,12 @@ export { storyModel };
 // The host authenticates the reader. Keep database records and Pi handles inside the engine.
 export function storiesFor(owner: Owner, { canGenerate }: { canGenerate: boolean }) {
   return {
+    async catalog(language: FictionLanguage) {
+      return catalog(owner, language, canGenerate && Boolean(await storyModel()));
+    },
+    async startStory(storyId: string, language: FictionLanguage, requestId: string) {
+      return read(await startStory(owner, storyId, language, requestId), canGenerate);
+    },
     async continuations(bookId?: string) {
       return continuations(owner, bookId, canGenerate && Boolean(await storyModel()));
     },
