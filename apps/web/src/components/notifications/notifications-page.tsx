@@ -23,7 +23,7 @@ const labels = {
   preview: '显示通知预览',
 } as const;
 
-function destination({ target, targetId }: NotificationPayload) {
+function destination({ target, targetId, storySaveId }: NotificationPayload) {
   const id = targetId && targetId !== '.' && targetId !== '..' ? encodeURIComponent(targetId) : '';
   switch (target) {
     case 'home':
@@ -31,7 +31,11 @@ function destination({ target, targetId }: NotificationPayload) {
     case 'library':
       return '/library';
     case 'story':
-      return id ? '/fiction/' + id : '/fiction';
+      return storySaveId
+        ? '/fiction/' + encodeURIComponent(storySaveId)
+        : id
+          ? '/fiction?story=' + id
+          : '/fiction';
     case 'book':
       return id ? '/read/' + id : '/library';
     case 'billing':
@@ -149,7 +153,7 @@ function Inbox() {
             className="mt-3 w-full text-start [overflow-wrap:anywhere]"
             disabled={busy}
             onClick={async () => {
-              const res = await command({ op: 'open', id: m.deliveryId });
+              const res = await command({ op: 'open', id: m.deliveryId, via: 'inbox' });
               if (res?.opened) router.push(destination(res.opened));
             }}
           >
@@ -212,14 +216,15 @@ export function NotificationsPage() {
   const router = useRouter();
   const settings = params.get('settings') === '1';
   const delivery = params.get('deliveryId');
+  const via = params.get('utm_campaign') ? 'email' : 'push';
   const last = useRef<string | null>(null);
   useEffect(() => {
     if (!delivery || !snapshot || busy || last.current === delivery) return;
     last.current = delivery;
-    void command({ op: 'open', id: delivery }).then((result) => {
+    void command({ op: 'open', id: delivery, via }).then((result) => {
       if (result?.opened) router.replace(destination(result.opened));
     });
-  }, [busy, delivery, command, snapshot, router]);
+  }, [busy, delivery, command, snapshot, router, via]);
   const retry = () => {
     last.current = null;
     void command({ op: 'snapshot' });

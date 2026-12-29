@@ -135,7 +135,7 @@ module.exports = {
   },
   android: {
     package: 'com.velobase.bypage',
-    versionCode: 4,
+    versionCode: 6,
     ...(googleServicesFile ? { googleServicesFile } : {}),
     allowBackup: false,
     blockedPermissions: [

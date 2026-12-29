@@ -178,7 +178,35 @@ export function Reports({
                       {name(r.campaignId)} · {r.variant}{' '}
                       {r.isTest && <span className="admin-badge">{t('试发', 'Test')}</span>}
                     </td>
-                    <td>{r.channels.map((ch) => label(ch, t)).join(' / ')}</td>
+                    <td>
+                      <details>
+                        <summary className="cursor-pointer">
+                          {r.channels.map((ch) => label(ch, t)).join(' / ')}
+                        </summary>
+                        {r.attempts.map((attempt, index) => (
+                          <div className="py-1" key={index}>
+                            <strong>{attempt.provider}</strong> · {label(attempt.status, t)} ×{' '}
+                            {attempt.tries}
+                            {attempt.error && <div>{attempt.error}</div>}
+                            {attempt.receiptAt && (
+                              <div>
+                                {t('网关回执', 'Gateway receipt')} {date(attempt.receiptAt)}
+                              </div>
+                            )}
+                            {attempt.deliveredAt && (
+                              <div>
+                                {t('送达', 'Delivered')} {date(attempt.deliveredAt)}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                        {r.openedChannel && (
+                          <div>
+                            {t('打开渠道', 'First open')} · {label(r.openedChannel, t)}
+                          </div>
+                        )}
+                      </details>
+                    </td>
                     <td>
                       <span
                         className="admin-badge"

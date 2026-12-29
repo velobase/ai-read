@@ -209,7 +209,15 @@ async function emit(tx: Tx, r: Release, c: Campaign, p: Profile, job: Job, test 
     s.replace(/\{\{(title|amount|days)\}\}/g, (_, k: string) => vars[k]);
   const copy = localize(v.templates, p.locale),
     deliveryId = randomUUID();
-  const payload: NotificationPayload = {
+  const payload: NotificationPayload & {
+    pushCopies: Record<string, { title: string; body: string }>;
+  } = {
+    pushCopies: Object.fromEntries(
+      Object.entries(v.templates).map(([locale, copy]) => [
+        locale,
+        { title: render(copy.title), body: render(copy.body) },
+      ]),
+    ),
     deliveryId,
     category: c.category,
     title: render(copy.title),
@@ -237,6 +245,7 @@ async function emit(tx: Tx, r: Release, c: Campaign, p: Profile, job: Job, test 
   if (
     done &&
     !test &&
+    r.config.channels.email &&
     c.emailFollowupHours &&
     !ctx.follow &&
     c.channels.includes('email') &&

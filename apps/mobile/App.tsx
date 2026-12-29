@@ -880,7 +880,7 @@ function Main() {
           if (message.targetId) void open(message.targetId);
           break;
         case 'story':
-          setStoryTarget((old) => ({ id: message.targetId, request: (old?.request || 0) + 1, user }));
+          setStoryTarget((old) => ({ id: message.storySaveId || message.targetId, request: (old?.request || 0) + 1, user }));
           selectTab('fiction');
           break;
         case 'billing':

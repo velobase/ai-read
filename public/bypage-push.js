@@ -52,7 +52,7 @@ async function receive({ title, body, data }) {
   const tag = 'bypage:' + data.deliveryId;
   if (!(await self.registration.getNotifications({ tag })).length) {
     const preview = snapshot.preferences.preview;
-    await self.registration.showNotification(preview ? title : 'ByPage', {
+    await self.registration.showNotification(preview ? title : 'LeafRead', {
       body: preview ? body : '',
       tag,
       renotify: false,

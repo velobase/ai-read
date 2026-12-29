@@ -230,8 +230,8 @@ function createPush(user: string, revision: number, locale: Locale, scene: () =>
     }
     return data;
   }
-  async function open(id: string) {
-    const result = await send({ op: 'open', id });
+  async function open(id: string, via: 'push' | 'inbox' = 'inbox') {
+    const result = await send({ op: 'open', id, via });
     if (!result || !current()) return false;
     // Never follow the native payload directly. Only the account-authorized
     // delivery may supply the destination and the app only uses internal routes.
@@ -265,7 +265,7 @@ function createPush(user: string, revision: number, locale: Locale, scene: () =>
     if (handled.has(id)) return;
     handled.add(id);
     if (handled.size > 50) handled.delete(handled.values().next().value!);
-    if (!(await open(id))) {
+    if (!(await open(id, 'push'))) {
       if (!current()) {
         handled.delete(id);
         return;

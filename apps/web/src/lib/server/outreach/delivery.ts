@@ -20,7 +20,7 @@ import {
   sendEmail,
   sendPush,
 } from './delivery-providers';
-import { current } from './config';
+import { current, localize } from './config';
 import { disableEndpoint, pollReceipts, retryAt } from './delivery-receipts';
 
 export { validateSubscription } from './delivery-providers';
@@ -32,7 +32,7 @@ type Job = {
   category: Category;
   channels: Channel[];
   strategy: 'all' | 'fallback';
-  payload: NotificationPayload;
+  payload: NotificationPayload & { pushCopies?: Record<string, { title: string; body: string }> };
   attempts: number;
   is_test: boolean;
   lease_token: string;
@@ -177,7 +177,10 @@ async function prepare(tx: Tx, job: Job, channel: Channel, installation: string)
     message: {
       userId: job.user_id,
       campaignId: job.campaign_id,
-      payload: job.payload,
+      payload:
+        endpoint && job.payload.pushCopies
+          ? { ...job.payload, ...localize(job.payload.pushCopies, endpoint.locale) }
+          : job.payload,
       preview: preferences.preview,
       locale: endpoint?.locale || recipient.locale,
     },

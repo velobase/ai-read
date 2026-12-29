@@ -63,6 +63,7 @@ const schema = identity.extend({
   subscription: z.unknown().optional(),
   preferences: preference.optional(),
   id: z.uuid().optional(),
+  via: z.enum(['push', 'email', 'inbox']).optional(),
   cursor: z.uuid().nullish(),
   event: z.enum(['visit', 'login', 'read', 'story', 'favorite']).optional(),
   targetId: z.string().max(512).optional(),
@@ -128,14 +129,29 @@ export async function reader(
         { payload: NotificationPayload }[]
       >`UPDATE outreach_delivery SET
    delivered_at=coalesce(delivered_at,now()),
+   opened_channel=CASE WHEN ${op}='open' AND opened_at IS NULL AND ${q.via ?? null}::text=ANY(channels)
+    THEN ${q.via ?? null}::text ELSE opened_channel END,
    opened_at=CASE WHEN ${op}='open' THEN coalesce(opened_at,now()) ELSE opened_at END,
    read_at=CASE WHEN ${op} IN ('open','read') THEN coalesce(read_at,now()) ELSE read_at END,
    deleted_at=CASE WHEN ${op}='delete' THEN now() ELSE deleted_at END
    WHERE id=${id} AND user_id=${user} AND deleted_at IS NULL AND (inbox_at IS NOT NULL OR ${op} IN ('received','open'))
-   RETURNING payload`;
+   RETURNING payload-'pushCopies' AS payload`;
       if (!row) throw new OutreachError('找不到这条通知', 404);
-      if (op === 'open') opened = row.payload;
-      if (op === 'received')
+      if (op === 'open') {
+        opened = row.payload;
+        if (opened.target === 'story' && opened.targetId) {
+          const save = await tx.storySave.findFirst({
+            where: {
+              userId: user,
+              OR: [{ id: opened.targetId }, { revision: { storyId: opened.targetId } }],
+            },
+            orderBy: { updatedAt: 'desc' },
+            select: { id: true },
+          });
+          if (save) opened = { ...opened, storySaveId: save.id };
+        }
+      }
+      if (op === 'received' || (op === 'open' && q.via === 'push'))
         await tx.$executeRaw`UPDATE outreach_attempt SET delivered_at=coalesce(delivered_at,now()) WHERE delivery_id=${id} AND channel='push' AND installation_id=${device}`;
     }
     const [summary] = await tx.$queryRaw<
@@ -151,7 +167,7 @@ export async function reader(
         openedAt: Date | null;
       }[]
     >`
- SELECT payload,inbox_at AS "createdAt",read_at AS "readAt",opened_at AS "openedAt" FROM outreach_delivery
+ SELECT payload-'pushCopies' AS payload,inbox_at AS "createdAt",read_at AS "readAt",opened_at AS "openedAt" FROM outreach_delivery
  WHERE user_id=${user} AND inbox_at IS NOT NULL AND deleted_at IS NULL AND
  (${q.cursor ?? null}::text IS NULL OR (inbox_at,id)<(SELECT inbox_at,id FROM outreach_delivery WHERE id=${q.cursor ?? null} AND user_id=${user}))
  ORDER BY inbox_at DESC,id DESC LIMIT 31`;
@@ -164,14 +180,12 @@ export async function reader(
       preferences,
       opened,
       primer: { ...primer, ...localize(templates, p.locale) },
-      messages: rows
-        .slice(0, 30)
-        .map((r) => ({
-          ...r.payload,
-          createdAt: r.createdAt.toISOString(),
-          readAt: r.readAt?.toISOString() ?? null,
-          openedAt: r.openedAt?.toISOString() ?? null,
-        })),
+      messages: rows.slice(0, 30).map((r) => ({
+        ...r.payload,
+        createdAt: r.createdAt.toISOString(),
+        readAt: r.readAt?.toISOString() ?? null,
+        openedAt: r.openedAt?.toISOString() ?? null,
+      })),
       cursor: rows.length > 30 ? rows[29].payload.deliveryId : null,
     };
   });

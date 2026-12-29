@@ -26,6 +26,7 @@ export function FictionShelf() {
   const { zh, say } = useFictionLocale();
   const router = useRouter();
   const selected = useSearchParams().get('language');
+  const requested = useSearchParams().get('story');
   const language: FictionLanguage =
     selected === 'zh' || selected === 'en' ? selected : zh ? 'zh' : 'en';
   const [catalog, setCatalog] = useState<FictionCatalog>();
@@ -82,7 +83,8 @@ export function FictionShelf() {
   }
 
   const saves = catalog?.saves.filter((save) => save.language === language) ?? [];
-  const stories = catalog?.stories ?? [];
+  // Feature an unopened recommendation without starting a new save on a link click.
+  const stories = [...(catalog?.stories ?? [])].sort((a,b)=>Number(b.id===requested)-Number(a.id===requested));
 
   const cover = (story: FictionStory, hero: boolean) => {
     const save = saves.find((entry) => entry.storyId === story.id);

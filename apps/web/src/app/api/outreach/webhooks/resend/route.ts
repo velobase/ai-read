@@ -117,7 +117,8 @@ async function receive(event: Webhook) {
       WHERE delivery_id=${id} AND provider='resend'`;
     await tx.$executeRaw`UPDATE outreach_delivery d SET sent_at=least(sent_at,${at}),
       delivered_at=least(delivered_at,${type === 'email.delivered' ? at : null}::timestamptz),
-      opened_at=least(opened_at,${type === 'email.opened' ? at : null}::timestamptz),
+      opened_channel=CASE WHEN ${type === 'email.opened' || type === 'email.clicked'} AND (opened_at IS NULL OR opened_at>${at}) THEN 'email' ELSE opened_channel END,
+      opened_at=least(opened_at,${type === 'email.opened' || type === 'email.clicked' ? at : null}::timestamptz),
       clicked_at=least(clicked_at,${type === 'email.clicked' ? at : null}::timestamptz),
       bounced_at=least(bounced_at,${bounce ? at : null}::timestamptz),
       complained_at=least(complained_at,${complaint ? at : null}::timestamptz),

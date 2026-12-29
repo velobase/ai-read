@@ -32,7 +32,10 @@ async function report(q: z.infer<typeof request>) {
     >`SELECT version,actor,reason,created_at AS "createdAt" FROM outreach_config ORDER BY version DESC`,
     database.$queryRaw<AdminOutreachSnapshot['records']>(Prisma.sql`
  SELECT d.id,d.user_id AS "userId",d.campaign_id AS "campaignId",d.variant,d.status,d.channels,d.created_at AS "createdAt",
- d.sent_at AS "sentAt",d.delivered_at AS "deliveredAt",d.opened_at AS "openedAt",d.is_test AS "isTest"
+ d.sent_at AS "sentAt",d.delivered_at AS "deliveredAt",d.opened_at AS "openedAt",d.is_test AS "isTest",d.opened_channel AS "openedChannel",
+ coalesce((SELECT jsonb_agg(jsonb_build_object('channel',t.channel,'provider',t.provider,'status',t.status,
+  'tries',t.attempts,'error',t.last_error,'receiptAt',t.receipt_at,'deliveredAt',t.delivered_at) ORDER BY t.created_at)
+ FROM outreach_attempt t WHERE t.delivery_id=d.id),'[]'::jsonb) attempts
  FROM outreach_delivery d WHERE ${filter} ORDER BY d.created_at DESC LIMIT 200`),
     database.$queryRaw<AdminOutreachSnapshot['stats']>(Prisma.sql`
  WITH selected AS (
@@ -51,11 +54,11 @@ async function report(q: z.infer<typeof request>) {
  SELECT campaign_id AS "campaignId",variant,count(*)::int AS queued,
  count(*) FILTER(WHERE CASE WHEN ${!!q.channel} THEN d.sent ELSE sent_at IS NOT NULL END)::int AS sent,
  count(*) FILTER(WHERE CASE WHEN ${!!q.channel} THEN d.delivered ELSE delivered_at IS NOT NULL END)::int AS delivered,
- count(*) FILTER(WHERE opened_at IS NOT NULL AND (${!q.channel} OR d.sent))::int AS opened,
+ count(*) FILTER(WHERE opened_at IS NOT NULL AND (${!q.channel} OR d.opened_channel=${q.channel ?? null}))::int AS opened,
  count(*) FILTER(WHERE CASE WHEN ${!!q.channel} THEN d.failed AND NOT d.sent ELSE status='failed' END)::int AS failed,
  count(*) FILTER(WHERE a.reading)::int AS "read",count(*) FILTER(WHERE a.story)::int AS story,
  count(*) FILTER(WHERE a.purchase)::int AS purchase,count(*) FILTER(WHERE a.subscription)::int AS subscription
- FROM selected d LEFT JOIN attributed a ON d.id=a.id AND (${!q.channel} OR d.sent)
+ FROM selected d LEFT JOIN attributed a ON d.id=a.id AND (${!q.channel} OR d.opened_channel=${q.channel ?? null})
  GROUP BY campaign_id,variant ORDER BY campaign_id,variant`),
   ]);
   const e = process.env;

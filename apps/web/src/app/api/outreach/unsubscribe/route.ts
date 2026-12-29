@@ -7,10 +7,10 @@ function page(message: string, confirm = false, status = 200) {
   return new Response(
     `<!doctype html><html lang="en"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Bypage</title><style>
+    <title>LeafRead</title><style>
       body{font:17px/1.6 system-ui;color:#15362c;background:#faf9f6;margin:15vh auto;max-width:30rem;padding:1.5rem}
       button{background:#184736;color:white;font:inherit;border:none;border-radius:12px;cursor:pointer;padding:.65rem 1.15rem}
-    </style><main><h1>Bypage</h1><p>${message}</p>
+    </style><main><h1>LeafRead</h1><p>${message}</p>
     ${confirm ? '<form method="post"><button name="List-Unsubscribe" value="One-Click">Unsubscribe · 确认退订</button></form>' : ''}
     </main></html>`,
     {
@@ -40,7 +40,7 @@ function invalid() {
 export function GET(request: Request) {
   if (!tokenFrom(request)) return invalid();
   return page(
-    'Stop receiving email notifications from Bypage?<br>要退订 Bypage 的邮件通知吗？',
+    'Stop receiving email notifications from LeafRead?<br>要退订 LeafRead 的邮件通知吗？',
     true,
   );
 }
@@ -70,7 +70,7 @@ export async function POST(request: Request) {
       return true;
     });
     return known
-      ? page('You have unsubscribed from Bypage email notifications.<br>已退订 Bypage 的邮件通知。')
+      ? page('You have unsubscribed from LeafRead email notifications.<br>已退订 LeafRead 的邮件通知。')
       : invalid();
   } catch (error) {
     logException('outreach.unsubscribe', error, { requestId: request.headers.get('x-request-id') });

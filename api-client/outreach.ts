@@ -66,6 +66,7 @@ export const defaultPreferences: Preferences = {
   marketing: false,
 };
 export type NotificationPayload = {
+  storySaveId?: string;
   deliveryId: string;
   title: string;
   body: string;
@@ -123,6 +124,7 @@ export type OutreachRequest = {
   subscription?: unknown;
   preferences?: Partial<Preferences>;
   id?: string;
+  via?: Channel;
   event?: 'visit' | 'read' | 'story' | 'favorite' | 'login';
   targetId?: string;
   cursor?: string;
@@ -242,6 +244,16 @@ export type AdminOutreachSnapshot = {
     deliveredAt: string | null;
     openedAt: string | null;
     isTest: boolean;
+    attempts: {
+      channel: Channel;
+      provider: string;
+      status: string;
+      tries: number;
+      error: string | null;
+      receiptAt: string | null;
+      deliveredAt: string | null;
+    }[];
+    openedChannel: Channel | null;
   }[];
   estimate?: number;
   message?: string;

@@ -99,54 +99,54 @@ function localized(locale: string) {
   switch (language) {
     case 'zh':
       if (/tw|hant|hk/i.test(locale))
-        return { preview: '你有一則新訊息', open: '開啟 Bypage', unsubscribe: '取消訂閱郵件通知' };
-      return { preview: '你有一条新消息', open: '打开 Bypage', unsubscribe: '退订邮件通知' };
+        return { preview: '你有一則新訊息', open: '開啟 LeafRead', unsubscribe: '取消訂閱郵件通知' };
+      return { preview: '你有一条新消息', open: '打开 LeafRead', unsubscribe: '退订邮件通知' };
     case 'de':
       return {
         preview: 'Du hast eine neue Benachrichtigung',
-        open: 'Bypage öffnen',
+        open: 'LeafRead öffnen',
         unsubscribe: 'E-Mail-Benachrichtigungen abbestellen',
       };
     case 'ar':
       return {
         preview: 'لديك إشعار جديد',
-        open: 'فتح Bypage',
+        open: 'فتح LeafRead',
         unsubscribe: 'إلغاء الاشتراك في إشعارات البريد الإلكتروني',
       };
     case 'pt':
       return {
         preview: 'Você tem uma nova notificação',
-        open: 'Abrir Bypage',
+        open: 'Abrir LeafRead',
         unsubscribe: 'Cancelar notificações por e-mail',
       };
     case 'ja':
       return {
         preview: '新しいお知らせがあります',
-        open: 'Bypage を開く',
+        open: 'LeafRead を開く',
         unsubscribe: '配信停止',
       };
     case 'ko':
       return {
         preview: '새 알림이 있습니다',
-        open: 'Bypage 열기',
+        open: 'LeafRead 열기',
         unsubscribe: '알림 이메일 구독 취소',
       };
     case 'es':
       return {
         preview: 'Tienes una notificación nueva',
-        open: 'Abrir Bypage',
+        open: 'Abrir LeafRead',
         unsubscribe: 'Cancelar suscripción',
       };
     case 'fr':
       return {
         preview: 'Vous avez une nouvelle notification',
-        open: 'Ouvrir Bypage',
+        open: 'Ouvrir LeafRead',
         unsubscribe: 'Se désabonner',
       };
     default:
       return {
         preview: 'You have a new notification',
-        open: 'Open Bypage',
+        open: 'Open LeafRead',
         unsubscribe: 'Unsubscribe from email notifications',
       };
   }
@@ -155,7 +155,7 @@ function localized(locale: string) {
 function notification({ userId, campaignId, payload, preview, locale }: Message) {
   const { deliveryId, target, targetId, category } = payload;
   return {
-    title: preview ? payload.title : 'Bypage',
+    title: preview ? payload.title : 'LeafRead',
     body: preview ? payload.body : localized(locale).preview,
     data: { schema: 1, userId, deliveryId, campaignId, target, targetId, category },
   };

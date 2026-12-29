@@ -48,7 +48,7 @@ async function notifyStory(session: Save, episodes: Episode[], action: string) {
   // A retried Pi request must not notify the reader twice.
   try {
     await database.$executeRaw`INSERT INTO outreach_event(id,user_id,kind,target_id)
-      SELECT concat(${session.id}::text,':',${action}::text,':',k),${session.userId},k,${session.revision.storyId}
+      SELECT concat(${session.id}::text,':',${action}::text,':',k),${session.userId},k,${session.id}
       FROM unnest(${scene.turn.ending ? ['story_ready', 'ending'] : ['story_ready']}::text[]) k
       ON CONFLICT DO NOTHING`;
   } catch (error) {
