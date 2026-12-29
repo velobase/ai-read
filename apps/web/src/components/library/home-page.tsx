@@ -1,6 +1,8 @@
 'use client';
 
+import { useLayoutEffect } from 'react';
 import Link from 'next/link';
+import { setReplayHomeMounted } from '@/lib/observability/client';
 import { ChevronRight } from 'lucide-react';
 import { useI18n } from '@/lib/i18n/provider';
 import { readingProgress } from '@/reading/progress';
@@ -16,6 +18,10 @@ import {
 } from './library-ui';
 
 export function HomePage({ discover = false }: { discover?: boolean }) {
+  useLayoutEffect(() => {
+    setReplayHomeMounted(true);
+    return () => setReplayHomeMounted(false);
+  }, [discover]);
   const { t, locale } = useI18n();
   const { books, state, positions, readBook } = useLibrary();
   const recent = books
@@ -31,7 +37,7 @@ export function HomePage({ discover = false }: { discover?: boolean }) {
   const otherRecent = recent.filter((book) => book.id !== continuing?.id).slice(0, 4);
 
   return (
-    <LibraryShell>
+    <LibraryShell replayHome>
       <main className="library-container">
         <PageHeading title={t(discover ? '书城' : '阅读')}>
           {!discover && <ImportButton />}
@@ -40,7 +46,7 @@ export function HomePage({ discover = false }: { discover?: boolean }) {
           <>
             <SearchBar className="mb-8" />
             {continuing && (
-              <section aria-label={t('继续阅读')}>
+              <section className="ph-no-capture" aria-label={t('继续阅读')}>
                 <button
                   className="home-continue w-full text-start"
                   onClick={() => void readBook(continuing)}
@@ -68,7 +74,7 @@ export function HomePage({ discover = false }: { discover?: boolean }) {
               </section>
             )}
             {otherRecent.length > 0 && (
-              <section className="my-10" aria-label={t('最近阅读')}>
+              <section className="my-10 ph-no-capture" aria-label={t('最近阅读')}>
                 <div className="mb-5 flex items-center justify-between">
                   <h2 className="text-xl font-semibold">{t('最近阅读')}</h2>
                   <Link href="/library" className="text-sm text-primary">

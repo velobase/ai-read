@@ -1,5 +1,5 @@
 export const supportUrl = 'https://leafread.ai/bypage/support.html';
-export const privacyUpdated = '2026-10-23';
+export const privacyUpdated = '2026-12-29';
 
 export const privacyContent = {
   'zh-CN': [
@@ -18,6 +18,10 @@ export const privacyContent = {
     [
       '可选的账号书库',
       '如果你单独开启书库同步并进入账号书库，该书库中的书籍正文和支持的插图、阅读进度、笔记与书签会与官方服务同步，并可能在后台切换回前台或本机内容变更后继续同步。账号书库与本机书库分开保存；只有你明确选择复制的本机书籍才会进入账号书库。保存的译文、AI 对话历史、阅读设置以及保留的 PDF 原文件不通过书库同步上传。返回本机书库会停止当前账号书库的自动同步，但不会删除服务端已有副本；删除服务端数据请使用账号管理或删除功能。',
+    ],
+    [
+      '可选的使用统计与界面录制',
+      '此功能默认关闭。你在「我」中明确允许后，叶子阅读会通过 leaf.leafread.ai 向 PostHog 美国服务发送当前标签页名称及基础设备信息，只对书城和互动小说目录启用界面录制。文字、输入和图片会被遮罩。阅读器、账号、搜索和笔记页不录制，不采集麦克风、触点坐标、控制台日志或网络内容。回放保留 30 天。可点击录制提示或回到「我」关闭。此设置仅保存在本机。',
     ],
     [
       '诊断、分享与客服',
@@ -48,6 +52,10 @@ export const privacyContent = {
     [
       'Optional account library',
       'If you enable library synchronization and open your account library, its book text and supported illustrations, reading positions, notes and bookmarks are synchronized with the official service. Synchronization may continue when you return to the foreground or edit library content. Account and device libraries are stored separately; device books enter the account library only when you explicitly copy them. Saved translations, AI conversation history, reading preferences and retained original PDF files are not uploaded through library synchronization. Returning to the device library stops automatic synchronization of the current account library without deleting existing server copies. Use account-management or deletion features to remove server data.',
+    ],
+    [
+      'Optional analytics and session replay',
+      'This feature is off by default. If you allow it in Me, LeafRead sends tab names and basic device information to PostHog in the US through leaf.leafread.ai. Replay is limited to the bookstore and story catalog. Text, inputs and images are masked. Reading, account, search and notes screens are excluded. We do not record audio, touch coordinates, console logs or network content. Replays are retained for 30 days. Tap the recording indicator or go to Me to turn this off. Your choice stays on this device.',
     ],
     [
       'Diagnostics, sharing and support',

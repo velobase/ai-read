@@ -4,7 +4,7 @@ The browser and web server share an [event schema](../api-client/telemetry.ts). 
 
 ## Local diagnostics
 
-Open **Settings → Diagnostics & privacy** (`/me/diagnostics`). The page shows LCP, INP and CLS when the browser reports them, recent operations and errors, and a downloadable JSON report. A dash means a metric has not been reported, not a zero measurement. Development compilation and unsupported browser APIs can affect these values; compare production builds on representative devices.
+Open **Me → Diagnostics & privacy** (`/me/diagnostics`). The page shows LCP, INP and CLS when the browser reports them, recent operations and errors, and a downloadable JSON report. A dash means a metric has not been reported, not a zero measurement. Development compilation and unsupported browser APIs can affect these values; compare production builds on representative devices.
 
 The ring buffer holds at most 160 events in page memory. Five fixed slots retain the latest Web Vitals separately, so a long session does not lose its measurements when older operations leave the ring. Reloading clears both. They contain operation categories, bounded numeric durations/counts and route categories such as `reader`, never identifiers or text. Clearing diagnostics clears both measurements and the pending analytics queue, and aborts an outstanding analytics request where possible. Export is an explicit browser download, not an upload; report version 2 includes the latest `vitals` alongside recent `events`.
 
@@ -75,20 +75,13 @@ OpenTelemetry 3 requires Node.js 22.15 or newer. See the installed SDK types and
 
 ## Optional PostHog
 
-Configure **both** server environment variables:
+Set `POSTHOG_PROJECT_TOKEN` to the public `phc_` project token at runtime in the production web deployment with `APP_ORIGIN=https://leafread.ai`. Leave it blank to disable collection. Never supply a personal API key. The standalone server reads the setting per request. `GET /api/telemetry` returns `{ enabled: true, host, token }` without caching, or `{ enabled: false }` outside production, with invalid configuration or with DNT/GPC. The only ingestion origin is `https://leaf.leafread.ai`.
 
-```dotenv
-POSTHOG_PROJECT_TOKEN=your-project-token
-POSTHOG_HOST=https://eu.i.posthog.com
-```
+On the web, both switches under **Me → Diagnostics & privacy** start off. Existing analytics consent does not grant replay consent. A device-local preference controls both, independent of account sync and book backups. Turning off analytics stops both, drops queued events and aborts the in-flight analytics request when possible. Cross-tab revocation and DNT/GPC also stop collection. Already transmitted data cannot be recalled.
 
-Use the ingestion region for your project (EU, US, or a self-hosted HTTPS origin) and a **project token**, not a personal API key. The host must be an origin without credentials, path, query or fragment. Configuration is read at runtime; no analytics token is added to the browser bundle. Details: [PostHog capture API](https://posthog.com/docs/api/capture).
-
-Configuration alone does not enable browser analytics. Each browser must explicitly opt in under **Diagnostics & privacy**. Consent is device-local and is not part of account sync or reading backups. DNT/GPC privacy signals override consent. Turning it off discards queued events and aborts any outstanding browser analytics request where possible; data that has reached the server cannot be recalled. This also applies when another tab revokes consent. Responses from an older consent session cannot overwrite the current delivery status.
-
-The browser batches only events collected after opt-in and configuration availability. It sends at most 20 at a time to `/api/telemetry`, with one outstanding request per page. Keepalive fetches omit cookies and referrers, including when the page becomes hidden. The server validates the schema, limits bodies to 24 KiB, bounds per-process export concurrency and rate, and forwards to PostHog with `$process_person_profile: false` and `$geoip_disable: true`. No browser cookies, IP headers, user agent or referrer are forwarded. A random in-memory UUID identifies this page lifetime; it rotates on reload or re-enabling consent. This is not a stable user or account identifier. SPA route changes remain within the same page lifetime.
-
-Events use the `bypage_` prefix. There is no autocapture, DOM capture, session replay, user identification, feature-flag fetch or browser PostHog SDK. Analytics failures are dropped without retrying or blocking reading. Rate limiting is per process; configure ingress limits for hostile traffic or large deployments.
+- Anonymous analytics uses the existing event allowlist. The browser sends batches of up to 20 events to `POST /api/telemetry`, omitting cookies and referrers. The server checks a 24 KiB body limit, validates the schema and forwards the `bypage_` events once to `/batch/`, with no user profile or GeoIP enrichment. A random in-memory UUID rotates on reload or when analytics is re-enabled.
+- Replay requires both switches and the project’s recording feature. The browser loads the bundled PostHog recorder only on Home and Bookstore. It records public interface interactions and layout, with private sections blocked and text and inputs masked. It stops when leaving those pages. SDK event autocapture, pageviews, console logging, network payloads and canvas recording are disabled. Replay goes directly to the proxy. The US project retains recordings for 30 days.
+- Native clients use their own in-app permission before requesting the same public configuration. Mobile collection is independent of the browser settings.
 
 ## Validation boundaries
 

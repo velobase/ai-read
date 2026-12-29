@@ -99,3 +99,9 @@ Signing and distribution must use the user's Apple team and provisioning profile
 Use `npm run typecheck`, `npm run mobile:typecheck`, and `npm run mobile:build` for static checks and compilation. Simulator checks and their observed outcomes are recorded in `docs/mobile-verification.md`. A successful Metro export alone does not verify native modules or persistence.
 
 Use the SDK 58 template's SceneDelegate for iOS. Run `npx expo install --check` in `apps/mobile` to verify the supported React and React Native versions. The `@expo/fingerprint` override pins a patched minimatch release. Revisit the pin when upgrading fingerprint and confirm that `npx expo-updates runtimeversion:resolve --platform ios --workflow managed` still computes the runtime version.
+
+## Optional mobile analytics
+
+On a release build, the reader can opt in under Me → Analytics & session replay. Consent stays on the device, separate from synced reading preferences. The app fetches the public PostHog project token from the official service at `GET /api/telemetry` after consent. Only `https://leaf.leafread.ai` is accepted as the destination. The native plugin requires a new iOS build.
+
+Screen events contain fixed tab names. Replay is enabled only for the foreground bookstore and story catalog with text and images masked, touches and network telemetry disabled, and an on-screen control to withdraw consent. The project retains replays for 30 days.

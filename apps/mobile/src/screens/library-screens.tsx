@@ -999,7 +999,7 @@ export function SettingsContent({
   openNotes: () => void;
   noteCount?: number;
 }) {
-  const { colors, preferences, patch, t, notify } = useApp();
+  const { colors, preferences, patch, t, notify, analytics } = useApp();
   const library = useLibrary();
   const zh = preferences.locale === 'zh-CN';
   const [busy, setBusy] = useState(false);
@@ -1065,6 +1065,26 @@ export function SettingsContent({
           />
         </View>
         <View style={cardStyle}>
+          {analytics.available && (
+            <MenuRow
+              icon="pulse-outline"
+              label={zh ? '使用统计与界面录制' : 'Analytics & session replay'}
+              value={analytics.enabled ? (zh ? '已开启' : 'On') : zh ? '已关闭' : 'Off'}
+              onPress={() => {
+                if (analytics.enabled) return analytics.change(false);
+                Alert.alert(
+                  zh ? '允许使用统计与界面录制？' : 'Allow analytics and session replay?',
+                  zh
+                    ? '允许后，叶子会向 PostHog（美国）发送页面名称，并录制书城与互动小说目录的界面。文字和图片会被遮罩，不录制阅读、账号、笔记或输入内容。回放保留 30 天，可随时在这里关闭。'
+                    : 'Share tab names and masked recordings of the bookstore and story catalog with PostHog (US). Text and images are masked. Reading, account, notes and input content are excluded. Replays are retained for 30 days. Turn this off here at any time.',
+                  [
+                    { text: zh ? '暂不开启' : 'Not now', style: 'cancel' },
+                    { text: zh ? '允许' : 'Allow', onPress: () => analytics.change(true) },
+                  ],
+                );
+              }}
+            />
+          )}
           <MenuRow
             icon="help-circle-outline"
             label={t('helpSupport')}

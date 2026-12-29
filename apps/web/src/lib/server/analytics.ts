@@ -3,22 +3,15 @@ import { safeClientEvent, type ClientEvent } from '@/api-client/telemetry';
 import { beginOperation } from '@/logger';
 
 export function analyticsConfig() {
-  if (!process.env.POSTHOG_PROJECT_TOKEN || !process.env.POSTHOG_HOST) return null;
-  try {
-    const host = new URL(process.env.POSTHOG_HOST);
-    if (
-      host.protocol !== 'https:' ||
-      host.username ||
-      host.password ||
-      host.search ||
-      host.hash ||
-      host.pathname !== '/'
-    )
-      return null;
-    return { host: host.origin, token: process.env.POSTHOG_PROJECT_TOKEN };
-  } catch {
+  const token = process.env.POSTHOG_PROJECT_TOKEN?.trim();
+  if (
+    process.env.NODE_ENV !== 'production' ||
+    process.env.APP_ORIGIN !== 'https://leafread.ai' ||
+    !token ||
+    !/^phc_[A-Za-z0-9_-]+$/.test(token)
+  )
     return null;
-  }
+  return { host: 'https://leaf.leafread.ai', token };
 }
 
 export function analyticsBatch(input: Record<string, unknown>) {
@@ -44,9 +37,10 @@ export function analyticsBatch(input: Record<string, unknown>) {
 let windowStart = 0;
 let batches = 0;
 let active = 0;
-export async function exportAnalytics(batch: NonNullable<ReturnType<typeof analyticsBatch>>) {
-  const config = analyticsConfig();
-  if (!config) return 204;
+export async function exportAnalytics(
+  config: NonNullable<ReturnType<typeof analyticsConfig>>,
+  batch: NonNullable<ReturnType<typeof analyticsBatch>>,
+) {
   if (Date.now() - windowStart > 60000) {
     windowStart = Date.now();
     batches = 0;
@@ -72,9 +66,20 @@ export async function exportAnalytics(batch: NonNullable<ReturnType<typeof analy
         })),
       }),
     });
+    if (!response.ok) {
+      const error = new Error('PostHog batch request failed', {
+        cause: {
+          status: response.status,
+          headers: Object.fromEntries(response.headers),
+          body: await response.text(),
+        },
+      });
+      measurement.finish('error', response.status, error);
+      return 502;
+    }
     await response.body?.cancel();
-    measurement.finish(response.ok ? 'ok' : 'error', response.status);
-    return response.ok ? 204 : 502;
+    measurement.finish('ok', response.status);
+    return 204;
   } catch (error) {
     measurement.finish('error', 502, error);
     return 502;

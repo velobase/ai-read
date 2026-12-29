@@ -164,8 +164,30 @@ export function DiagnosticsPage() {
             )}
           </div>
           <p className="diagnostics-hint">
-            {t('不采集账号、完整网址或搜索词，不创建用户画像，不录屏。')}
+            {t('统计不含账号、完整网址或搜索词，不创建用户画像。')}
           </p>
+          <div className="mt-4 flex items-start justify-between gap-5 border-t pt-4">
+            <div>
+              <h2 id="replay-title">{t('公开页面操作回放')}</h2>
+              <p id="replay-description">
+                {t(
+                  '默认关闭。开启匿名统计后，可单独允许 PostHog 录制首页和书城的点击与滚动。文字和输入会被遮挡，私人内容不录制。',
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={status.replay && !status.blocked}
+              aria-labelledby="replay-title"
+              aria-describedby="replay-description"
+              className="diagnostics-switch"
+              disabled={!status.configured || !status.enabled || status.blocked}
+              onClick={() => setAnalyticsConsent(status.enabled, !status.replay)}
+            >
+              <span />
+            </button>
+          </div>
         </section>
 
         <section className="diagnostics-section" aria-labelledby="events-title">

@@ -100,9 +100,12 @@ export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
                   </h2>
                   <p>
                     本应用不含广告。本次会话的性能和操作诊断只保存在页面内存。部署者可配置 PostHog
-                    匿名统计；只有你在“设置 →
-                    诊断与隐私”主动开启后，操作类型、耗时和错误类别才会发送。统计不含账号、书名、正文、笔记、问题、密钥、完整网址或搜索词，不创建用户画像或录屏；你可随时关闭，浏览器的
-                    DNT/GPC
+                    匿名统计。只有你在“我 →
+                    诊断与隐私”主动开启后，操作类型、耗时和错误类别才会发送。统计不含账号、书名、正文、笔记、问题、密钥、完整网址或搜索词，不创建用户画像。
+                    网页端还可单独开启操作回放，让 PostHog
+                    记录首页和书城公开区域的布局、点击与滚动。文字和输入会被遮挡，个人书籍、笔记、对话、互动小说和登录页面均不录制。
+                    数据通过 leaf.leafread.ai 发往位于美国的 PostHog，回放保留 30
+                    天。两项功能默认关闭，可随时撤回同意。关闭统计会同时关闭回放。浏览器的 DNT/GPC
                     隐私信号也会阻止发送。服务端排障日志保留完整异常、原因链和上游错误响应，沿用已有访问控制；受保护的运行指标和可选
                     trace 记录操作分类与耗时。你可以随时在“我 →
                     数据与备份”中导出完整阅读备份（JSON）或将笔记导出为
@@ -166,11 +169,16 @@ export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
                   <p>
                     LeafRead has no advertising. Session performance and activity diagnostics stay
                     in page memory. Deployments may configure anonymous PostHog analytics, sent only
-                    after you opt in under Settings → Diagnostics & privacy. Events contain action
-                    types, timings and error categories, excluding accounts, book titles, text,
-                    notes, questions, keys, full URLs and search terms. No person profiles or
-                    session recordings are created. You may turn analytics off at any time; browser
-                    DNT/GPC signals also prevent sending. Server diagnostic logs retain complete
+                    after you opt in under Me → Diagnostics & privacy. Events contain action types,
+                    timings and error categories, excluding accounts, book titles, text, notes,
+                    questions, keys, full URLs and search terms. We do not create user profiles. On
+                    the web you can separately allow PostHog to replay the layout, clicks and
+                    scrolling in public areas of Home and Bookstore. Text and inputs are masked.
+                    Private books, notes, conversations, interactive fiction and login pages are
+                    excluded. Data goes through leaf.leafread.ai to PostHog in the United States.
+                    Replays are retained for 30 days. Both options are off by default. You may
+                    withdraw consent at any time. Turning off analytics also stops replay. Browser
+                    DNT/GPC signals prevent sending. Server diagnostic logs retain complete
                     exceptions, cause chains and upstream error responses under the existing access
                     controls. Protected operational metrics and optional traces record operation
                     classifications and timings. You can export your books, notes, and reading
