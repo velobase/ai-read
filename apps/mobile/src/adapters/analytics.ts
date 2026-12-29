@@ -1,13 +1,11 @@
 import Constants from 'expo-constants';
-import { channel } from 'expo-updates';
 import PostHog from 'posthog-react-native';
 import { apiOrigin } from './server-origin';
 
-function previewAnalytics() {
+function createAnalytics() {
   const token = Constants.expoConfig?.extra?.previewPostHogKey;
   if (
     __DEV__ ||
-    channel !== 'preview' ||
     apiOrigin !== 'https://leafread.ai' ||
     typeof token !== 'string' ||
     !token.startsWith('phc_')
@@ -34,7 +32,7 @@ function previewAnalytics() {
   });
 }
 
-export const analytics = previewAnalytics();
+export const analytics = createAnalytics();
 
 export function trackScreen(name: string) {
   void analytics?.screen(name).catch((error) => console.error('[PostHog] screen', error));

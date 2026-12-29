@@ -47,11 +47,26 @@ Web 服务使用 `RESEND_API_KEY` 和 `AUTH_EMAIL_FROM` 发送登录邮件。缺
 
 仅在「邮箱登录」开启时使用以下流程。关闭期间不要将邮箱验证码作为提审登录方式。
 
-Apple 和 Google Play 各用一个独立的审核账号。审核人员选择邮箱登录，输入分配的邮箱，点击发送验证码，再输入对应的六位固定码。服务端不会给审核邮箱发信。审核人员无需登录个人 Apple 或 Google 账号。
+LIF 生产环境的两个审核账号已开通，分别拥有独立的书库和钱包。两者均无管理员权限，开通时的 18 项会员功能可不限次数使用至 2099 年 12 月 31 日（UTC），不自动续费。
+
+| 提审平台 | 登录邮箱 | GCP Secret Manager |
+| --- | --- | --- |
+| Apple App Store | `apple-review@leafread.ai` | [lif-apple-review](https://console.cloud.google.com/security/secret-manager/secret/lif-apple-review/versions?project=project-5d0aab6e-1e10-4d20-952) |
+| Google Play | `google-review@leafread.ai` | [lif-google-review](https://console.cloud.google.com/security/secret-manager/secret/lif-google-review/versions?project=project-5d0aab6e-1e10-4d20-952) |
+
+**提审时**，从对应 Secret 的线上版本取冒号后的六位数字作为固定验证码。只向该商店提供本行邮箱和六位码。不要提交用户 UUID 或完整 Secret，也不要把明文验证码写入 Git。
+
+**登录时**，选择「邮箱登录」，输入审核邮箱，点「发送验证码」，直接填入对应的固定码。每次登录都要点一次发送，固定码可重复使用，无需收信或额外验证。
+
+可复制到商店审核备注的英文说明如下。
+
+> Tap **Sign in with email** below the Apple and Google buttons. Enter the review email address provided, tap **Send code**, then enter the six-digit code provided with the account. No email will be sent. You can reuse the same code each time you sign in.
+
+#### 权限与维护
 
 - 仅为预留的两个地址启用。服务端在申请和验证时都核对预置的用户 ID、邮箱、唯一的 `store-review` 邮箱身份和非管理员状态。缺少凭据、账号被删除或身份不一致时拒绝登录。预留地址不能注册、绑定或改用普通验证码。
 - 每次申请生成独立的单次挑战，10 分钟有效，输错 5 次作废。每个审核账号一小时内的挑战合计最多输错 10 次，每个 IP 仍限每小时 30 次申请。多台设备可以同时申请。
-- 初次开通时为每个账号生成独立的 UUIDv4 和随机六位码。将 `用户 UUID:六位码` 分别保存到 GCP Secret Manager 的 `lif-apple-review` 和 `lif-google-review`。通过 `leafread-runtime` 注入 `LIF_APPLE_REVIEW` 和 `LIF_GOOGLE_REVIEW`。只向对应商店提供本店凭据。
+- 初次开通时为每个账号生成独立的 UUIDv4 和随机六位码。将 `用户 UUID:六位码` 分别保存到上表的两个 Secret，通过 `leafread-runtime` 注入 `LIF_APPLE_REVIEW` 和 `LIF_GOOGLE_REVIEW`。
 - 在可访问目标数据库的 Web 容器中通过标准输入执行 `node --input-type=module - "$APPLE_USER_ID" "$GOOGLE_USER_ID" < scripts/provision-review-accounts.mjs`。参数仅传 UUID，单独开通一方时在另一方位置传 `-`。脚本在事务中拒绝覆盖已有身份，按开通时的计费项目授予不可售、不续费、零积分的审核会员，并记录授权。审核账号不能合并游客订单。
 - 轮换时保留用户 UUID，更新该商店的 Secret 版本和运行时配置，然后滚动更新 Web 实例。停用时移除该项运行时配置并滚动更新。已有会话按原有效期存续，需要立即退出时同时撤销该账号的会话。
 
