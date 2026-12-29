@@ -38,7 +38,7 @@ export const privacyContent = {
     ],
     [
       '在线服务运维',
-      '使用在线功能时，服务器会记录 API 请求类别、状态和耗时。根据客户端提供的信息，还可能记录平台、应用版本、构建号、更新标识、系统版本、设备型号、语言及随机生成的会话和请求标识。每次安装会生成独立的随机标识，网页端保存在本站浏览器存储中。App 还会在可用时发送 iOS 供应商标识（IDFV）或 Android ID。登录后，服务器会把经验证的账号标识与安装实例关联，记录登录、退出和最近活跃时间，用于排障和分析服务性能。Cloudflare 根据 IP 地址估算位置，服务器可能记录所在洲、国家或地区、区域名称及代码、城市、都会区代码、邮编、时区和大致经纬度。此过程不使用 GPS，也不需要定位权限。我们通过服务端日志和请求链路排查故障、分析性能。这些数据由 Google Cloud 托管，并受访问权限控制。这些记录独立于本机诊断和内测版的使用统计。',
+      '使用在线功能时，服务器会记录 API 请求类别、状态和耗时。根据客户端提供的信息，还可能记录平台、应用版本、构建号、更新标识、系统版本、设备型号、语言及随机生成的会话和请求标识。每次安装会生成独立的随机标识，网页端保存在本站浏览器存储中。App 还会在可用时发送 iOS 供应商标识（IDFV）或 Android ID。登录后，服务器会把经验证的账号标识与安装实例关联，记录登录、退出和最近活跃时间，用于排障和分析服务性能。Cloudflare 根据 IP 地址估算位置，服务器可能记录所在洲、国家或地区、区域名称及代码、城市、都会区代码、邮编、时区和大致经纬度。此过程不使用 GPS，也不需要定位权限。我们通过服务端日志和请求链路排查故障、分析性能。这些数据由 Google Cloud 托管，并受访问权限控制。这些记录独立于本机诊断。',
     ],
     [
       '广告归因与跟踪授权',
@@ -50,7 +50,7 @@ export const privacyContent = {
     ],
     [
       '隐私承诺与联系',
-      `${appName('zh-CN')}不展示第三方广告，也不出售阅读数据。内测版使用 PostHog 记录应用内页面访问、操作事件和会话回放，发送到 leaf.leafread.ai。回放可能包含屏幕上显示的书籍、笔记和输入内容，遮挡和采样由内测项目设置控制。正式版不启用此功能。我们不要求通讯录、定位、相册或麦克风权限来阅读。政策更新会在此页面显示日期。隐私问题与删除请求请联系 leafread-support@googlegroups.com。`,
+      `${appName('zh-CN')}不展示第三方广告，也不出售阅读数据。我们不要求通讯录、定位、相册或麦克风权限来阅读。政策更新会在此页面显示日期。隐私问题与删除请求请联系 leafread-support@googlegroups.com。`,
     ],
   ],
   en: [
@@ -88,7 +88,7 @@ export const privacyContent = {
     ],
     [
       'Online service operations',
-      'When you use online features, the server records the API request category, status and duration. It may also record the platform, app version, build number, update ID, OS version, device model, language and randomly generated session and request IDs. Each installation gets a random ID, stored in site storage on the web. When available, the app also sends the iOS identifier for vendor (IDFV) or Android ID. After sign-in, the server links the verified account ID to the installation and records sign-in, sign-out and last activity times for troubleshooting and performance analysis. Cloudflare estimates your location from your IP address. The server may record the continent, country or territory, region and region code, city, metro code, postal code, time zone and approximate latitude and longitude. This does not use GPS or require location permission. We use access-controlled server logs and request traces hosted on Google Cloud to troubleshoot problems and analyze performance. These records are separate from on-device diagnostics and preview analytics.',
+      'When you use online features, the server records the API request category, status and duration. It may also record the platform, app version, build number, update ID, OS version, device model, language and randomly generated session and request IDs. Each installation gets a random ID, stored in site storage on the web. When available, the app also sends the iOS identifier for vendor (IDFV) or Android ID. After sign-in, the server links the verified account ID to the installation and records sign-in, sign-out and last activity times for troubleshooting and performance analysis. Cloudflare estimates your location from your IP address. The server may record the continent, country or territory, region and region code, city, metro code, postal code, time zone and approximate latitude and longitude. This does not use GPS or require location permission. We use access-controlled server logs and request traces hosted on Google Cloud to troubleshoot problems and analyze performance. These records are separate from on-device diagnostics.',
     ],
     [
       'Ad attribution and tracking permission',
@@ -100,7 +100,7 @@ export const privacyContent = {
     ],
     [
       'Privacy choices and contact',
-      `${appName('en')} does not display third-party ads or sell reading data. Internal preview builds use PostHog for screen views, interaction events and session replay through leaf.leafread.ai. Replays may include visible books, notes and input. The preview project controls masking and sampling. Public builds disable this feature. Reading does not require Contacts, Location, Photos or Microphone permission. Policy updates are dated on this page. For privacy questions and deletion requests, contact leafread-support@googlegroups.com.`,
+      `${appName('en')} does not display third-party ads or sell reading data. Reading does not require Contacts, Location, Photos or Microphone permission. Policy updates are dated on this page. For privacy questions and deletion requests, contact leafread-support@googlegroups.com.`,
     ],
   ],
 } as const;
