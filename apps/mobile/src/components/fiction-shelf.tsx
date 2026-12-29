@@ -62,7 +62,7 @@ export function FictionShelf({
       >
         <View style={[s.row, { flexWrap: 'wrap', columnGap: 8, marginBottom: 14 }]}>
           <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
-            {t('fiction')}
+            Home
           </Text>
           <View style={[s.row, s.actions]}>
             <Pressable
