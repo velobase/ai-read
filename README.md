@@ -36,7 +36,7 @@ Book details also let you correct the original language, including PDF/TXT impor
 - [apps/mobile](apps/mobile) contains the Expo app and native reading modules.
 - [reading](reading) holds the import, navigation and progress code shared by both apps.
 - [api-client](api-client) holds HTTP clients and data types for both apps.
-- [fiction](fiction) runs [interactive fiction](docs/interactive-fiction.md) inside the Next.js server. Pi Durable handles saves and background tasks. The story agents use pi-ai and retrieve past scenes with pgvector.
+- [fiction](fiction) runs [interactive fiction](docs/interactive-fiction.md) inside the Next.js server with the Vercel AI SDK and PostgreSQL turn trees across three isolated narrative perspectives.
 - [prisma](prisma) holds the database schema, migrations and connection. [logger.ts](logger.ts) writes server logs.
 - [public](public) holds the static files served by Next.js.
 

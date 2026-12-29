@@ -25,10 +25,8 @@
     "mobile:typecheck": "npm --prefix apps/mobile run typecheck"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "^3.0.112",
     "@auth/prisma-adapter": "^2.11.3",
-    "@earendil-works/chord": "1.12.0",
-    "@earendil-works/pi-ai": "1.12.0",
-    "@earendil-works/pi-durable": "1.12.0",
     "@fontsource-variable/dm-sans": "^6.0.1",
     "@fontsource/lora": "^6.0.1",
     "@google-cloud/storage": "^9.1.0",
@@ -39,7 +37,7 @@
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "@xmldom/xmldom": "^0.9.12",
-    "chord-postgres": "0.7.0",
+    "ai": "^7.1.22",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dotenv": "^18.0.10",
@@ -50,7 +48,6 @@
     "next-auth": "5.0.0-beta.32",
     "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1",
-    "pgvector": "0.3.1",
     "radix-ui": "^1.10.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

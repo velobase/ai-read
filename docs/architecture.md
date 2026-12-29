@@ -4,7 +4,7 @@
 
 The Next.js app lives in [apps/web](../apps/web). The Expo app lives in [apps/mobile](../apps/mobile). Both apps use `@/reading` and `@/api-client` to import [reading](../reading) and [api-client](../api-client) directly. Run `npm ci` at the root for Web. Run `npm run mobile:install` for Expo, which uses its own lockfile.
 
-Both apps send [interactive fiction](interactive-fiction.md) requests to the same Web route. It checks the reader and the request, calls [fiction/index.ts](../fiction/index.ts) and streams the response. Pi Durable runs inside that Next.js process.
+Both apps send [interactive fiction](interactive-fiction.md) requests to the same Web route. It checks the reader and the request, calls [fiction/index.ts](../fiction/index.ts) and streams the response. The engine runs statelessly inside Next.js using the Vercel AI SDK and standard PostgreSQL tables.
 
 ```text
 apps/web (browser) ──┐
@@ -14,10 +14,10 @@ apps/mobile ─────────┘                                     �
                                                            │
                                                    fiction/index.ts
                                                            │
-                                           PostgreSQL (public, leaf_fiction)
+                                                 PostgreSQL (public)
 ```
 
-The [writer](../fiction/agents/writer.ts) generates the current turn. The [memory agent](../fiction/agents/memory.ts) records what happened in the background. When a story stalls, the [director](../fiction/agents/director.ts) can suggest a new event. Pi manages these tasks and branches in the `leaf_fiction` schema. Each story save links a reader and a story revision to a Pi conversation.
+Each turn separates three epistemic perspectives in [fiction/prompts.ts](../fiction/prompts.ts) and [fiction/advance.ts](../fiction/advance.ts): the omniscient director updates a bounded world ledger and emits a spoiler-safe stage cue, the lens narrator streams pure prose from public story context, and the player-blind agency step proposes three distinct choices from visible prose alone. Story trees, turns, saves and stepped public recaps live in standard PostgreSQL tables with row-level save leases.
 
 ## Browser reader
 
@@ -50,12 +50,12 @@ Question -> scope selection -> optional multilingual query expansion
 | [apps/web/src/lib](../apps/web/src/lib)                               | Browser storage, sync, imports, translation preferences and locale data                                                                       |
 | [apps/web/src/lib/server](../apps/web/src/lib/server)                 | Session handling, sync, catalog, AI services and EAS Update administration                                                                    |
 | [apps/web/src/proxy.ts](../apps/web/src/proxy.ts)                     | Host and origin checks and security headers                                                                                                   |
-| [apps/web/src/instrumentation.ts](../apps/web/src/instrumentation.ts) | Server initialization and resumption of unfinished story tasks                                                                                |
+| [apps/web/src/instrumentation.ts](../apps/web/src/instrumentation.ts) | Server initialization, background workers and tracing                                                                                         |
 | [apps/mobile/src](../apps/mobile/src)                                 | Expo screens, UI and SQLite adapters                                                                                                          |
 | [apps/mobile/modules](../apps/mobile/modules)                         | Native authentication, documents, PDF and reading                                                                                             |
 | [reading](../reading)                                                 | Reading logic and data formats                                                                                                                |
 | [api-client](../api-client)                                           | Shared HTTP clients, [AI endpoint validation](../api-client/ai-endpoint.ts) and [event definitions](../api-client/telemetry.ts)               |
-| [fiction](../fiction)                                                 | Story saves, Pi tasks, prompts and memory                                                                                                     |
+| [fiction](../fiction)                                                 | Interactive fiction saves, turn trees, multi-perspective prompts and streaming                                                                |
 | [prisma](../prisma)                                                   | [Schema](../prisma/schema.prisma), migrations and [database connection](../prisma/database.ts). Prisma generates `prisma/generated/client.ts` |
 | [logger.ts](../logger.ts)                                             | Server logs                                                                                                                                   |
 | [public](../public)                                                   | Static files, story art and PDF.js assets. Next.js serves this directory through the `apps/web/public` link                                   |
