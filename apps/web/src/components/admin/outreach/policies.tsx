@@ -51,6 +51,89 @@ export function PrimerEditor({ config: { primer: p }, patch }: Props) {
   );
 }
 
+function DeliveryPolicy({ config: { policy }, patch }: Props) {
+  const t = useAdminLanguage();
+  const update = (fields: Partial<OutreachConfig['policy']>) =>
+    patch({ policy: { ...policy, ...fields } });
+  return (
+    <>
+      <Block
+        title={t('P1 免打扰与冷却', 'P1 quiet hours and cooldown')}
+        note={t(
+          '按用户当地时区计算。起止时间相同时，关闭该时段限制。',
+          'Quiet hours use each recipient’s local time. Set equal start and end times to disable them.',
+        )}
+      >
+        <div className="out-grid">
+          <Text
+            title={t('P1 免打扰开始', 'P1 quiet hours start')}
+            type="time"
+            value={policy.p1QuietStart}
+            onChange={(p1QuietStart) => update({ p1QuietStart })}
+          />
+          <Text
+            title={t('P1 免打扰结束', 'P1 quiet hours end')}
+            type="time"
+            value={policy.p1QuietEnd}
+            onChange={(p1QuietEnd) => update({ p1QuietEnd })}
+          />
+          <NumberField
+            title={t('P1 冷却时间（小时）', 'P1 cooldown (hours)')}
+            value={policy.p1CooldownHours}
+            onChange={(p1CooldownHours) => update({ p1CooldownHours })}
+          />
+        </div>
+      </Block>
+      <Block
+        title={t('触达上限和连续未打开处理', 'Contact limits and consecutive unopened messages')}
+      >
+        <div className="out-grid">
+          <NumberField
+            title={t('注册首周触达上限', 'First-week limit')}
+            value={policy.firstWeekLimit}
+            onChange={(firstWeekLimit) => update({ firstWeekLimit })}
+          />
+          <NumberField
+            title={t('每周邮件上限', 'Weekly email limit')}
+            value={policy.weeklyEmailLimit}
+            onChange={(weeklyEmailLimit) => update({ weeklyEmailLimit })}
+          />
+          <NumberField
+            title={t(
+              '连续未打开多少次后降频',
+              'Reduce frequency after this many unopened messages',
+            )}
+            value={policy.slowAfter}
+            onChange={(slowAfter) => update({ slowAfter })}
+          />
+          <NumberField
+            title={t('连续未打开多少次后暂停', 'Pause after this many unopened messages')}
+            value={policy.pauseAfter}
+            onChange={(pauseAfter) => update({ pauseAfter })}
+          />
+          <NumberField
+            title={t('暂停天数', 'Pause duration (days)')}
+            value={policy.pauseDays}
+            onChange={(pauseDays) => update({ pauseDays })}
+          />
+        </div>
+        <div className="admin-actions">
+          <Check
+            title={t('避免重复发送相同内容', 'Avoid sending identical content')}
+            checked={policy.noRepeat}
+            onChange={(noRepeat) => update({ noRepeat })}
+          />
+          <Check
+            title={t('推送到所有已订阅设备', 'Push to all subscribed devices')}
+            checked={policy.allDevices}
+            onChange={(allDevices) => update({ allDevices })}
+          />
+        </div>
+      </Block>
+    </>
+  );
+}
+
 export function Policies({
   config: c,
   patch,
@@ -134,6 +217,7 @@ export function Policies({
           />
         </div>
       </Block>
+      <DeliveryPolicy config={c} patch={patch} />
       <Block title={t('自动重试和转化归因', 'Retries and conversion attribution')}>
         <div className="out-grid">
           <NumberField

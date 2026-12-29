@@ -30,7 +30,11 @@ export function Campaigns({
   const [kind, setKind] = useState('any');
   const [search, setSearch] = useState('');
   const [recipient, setRecipient] = useState('');
-  const [estimate, setEstimate] = useState<{ item: Campaign; count: number }>();
+  const [estimate, setEstimate] = useState<{
+    item: Campaign;
+    count: number;
+    reachable: AdminOutreachSnapshot['reachable'];
+  }>();
   const list = config.campaigns
     .filter(
       (c) =>
@@ -44,6 +48,9 @@ export function Campaigns({
     .sort((a, b) => a.priority.localeCompare(b.priority));
   const c = list.find((c) => c.id === selected) ?? list[0];
   const count = estimate?.item === c ? estimate?.count : undefined;
+  const reach = estimate?.item === c ? estimate?.reachable : undefined;
+  const byChannel =
+    reach && c ? c.channels.map((ch) => label(ch, t) + ' · ' + reach[ch].toLocaleString()) : [];
   const title = (item: Campaign) => item.name || t('未命名活动', 'Untitled campaign');
   const add = (item: Campaign) => {
     change([...config.campaigns, item]);
@@ -179,7 +186,7 @@ export function Campaigns({
                   setEstimate(undefined);
                   const result = await run({ op: 'estimate', campaign: c, version });
                   if (result?.estimate !== undefined)
-                    setEstimate({ item: c, count: result.estimate });
+                    setEstimate({ item: c, count: result.estimate, reachable: result.reachable });
                 }}
               >
                 <Users size={14} />
@@ -191,10 +198,20 @@ export function Campaigns({
                 <strong>
                   {t('匹配人数', 'Matching users')} · {count.toLocaleString()}
                 </strong>
+                {byChannel.length > 0 && (
+                  <div className="admin-actions my-2">
+                    <span>{t('分渠道可达人数', 'Reachable by channel')}</span>
+                    {byChannel.map((line) => (
+                      <span className="admin-badge" key={line}>
+                        {line}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <p className="admin-note">
                   {t(
-                    '实际送达还取决于用户偏好、可用渠道、取消条件和频控。',
-                    'Delivery depends on consent, channel availability, cancellation rules and frequency limits.',
+                    '同一用户可能通过多个渠道触达。实际送达还取决于用户偏好、可用渠道、取消条件和频控。',
+                    'Users can appear in multiple channels. Delivery depends on consent, channel availability, cancellation rules and frequency limits.',
                   )}
                 </p>
               </div>
@@ -212,7 +229,8 @@ export function Campaigns({
                           t('确认向以下人群正式发送？', 'Launch this broadcast?'),
                           summary,
                           'v' + version,
-                          t('预计人数', 'Estimate') + ' · ' + count,
+                          t('匹配人数', 'Matching users') + ' · ' + count,
+                          ...byChannel,
                         ].join('\n'),
                       )
                     )

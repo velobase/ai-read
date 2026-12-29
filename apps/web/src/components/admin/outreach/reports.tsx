@@ -20,6 +20,11 @@ const metrics = [
   'story',
   'purchase',
   'subscription',
+  'returned',
+  'clicked',
+  'unsubscribed',
+  'bounced',
+  'complained',
 ] as const;
 type Metric = (typeof metrics)[number];
 const rates = (a: number, b: number) => (b ? ((100 * a) / b).toFixed(1) + '%' : '—');
@@ -234,8 +239,8 @@ export function Reports({
           <Block
             title={t('触达漏斗', 'Delivery funnel')}
             note={t(
-              '百分比按入队数量计算。推送服务接收和设备确认送达分别统计。',
-              'Percentages use enqueued messages. Provider acceptance and delivery confirmations are counted separately.',
+              '回访率按送达数量计算，其余百分比按入队数量计算。推送服务接收和设备确认送达分别统计。',
+              'The 24-hour return rate uses delivered messages. Other percentages use enqueued messages. Provider acceptance and delivery confirmations are counted separately.',
             )}
           >
             {(['queued', 'sent', 'delivered', 'opened'] as const).map((metric) => (
@@ -246,13 +251,28 @@ export function Reports({
                 <span>{rates(totals(metric), totals('queued'))}</span>
               </div>
             ))}
+            <div
+              className="out-bar"
+              title={t(
+                '送达后 24 小时内回访占送达数比例',
+                'Return rate within 24 hours of delivery',
+              )}
+            >
+              <span>{t('回访 / 送达', '24h returns / delivered')}</span>
+              <progress value={totals('returned')} max={Math.max(1, totals('delivered'))} />
+              <b>{totals('returned')}</b>
+              <span>{rates(totals('returned'), totals('delivered'))}</span>
+            </div>
             <div className="out-metrics">
-              {metrics.slice(4).map((metric) => (
-                <div key={metric}>
-                  <span className="admin-subtle">{title(metric)}</span>
-                  <b>{totals(metric)}</b>
-                </div>
-              ))}
+              {metrics
+                .slice(4)
+                .filter((m) => m !== 'returned')
+                .map((metric) => (
+                  <div key={metric}>
+                    <span className="admin-subtle">{title(metric)}</span>
+                    <b>{totals(metric)}</b>
+                  </div>
+                ))}
             </div>
           </Block>
           <Block title={t('活动与分流效果', 'Campaign and variant performance')}>
@@ -265,6 +285,7 @@ export function Reports({
                       <th key={m}>{title(m)}</th>
                     ))}
                     <th>{t('打开 / 发送', 'Opens / sent')}</th>
+                    <th>{t('24 小时回访 / 送达', '24h returns / delivered')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -277,6 +298,7 @@ export function Reports({
                         <td key={m}>{r[m]}</td>
                       ))}
                       <td>{rates(r.opened, r.sent)}</td>
+                      <td>{rates(r.returned, r.delivered)}</td>
                     </tr>
                   ))}
                 </tbody>

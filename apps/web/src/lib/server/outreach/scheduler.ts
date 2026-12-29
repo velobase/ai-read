@@ -240,8 +240,8 @@ async function emit(tx: Tx, r: Release, c: Campaign, p: Profile, job: Job, test 
     return 'suppressed';
   }
   const done =
-    await tx.$executeRaw`INSERT INTO outreach_delivery(id,user_id,campaign_id,version,variant,category,channels,strategy,payload,due_at,dedupe_key,is_test,locale,attribution_hours)
- VALUES(${deliveryId},${p.user_id},${c.id},${r.version},${v.id},${c.category},${selected}::text[],${c.strategy},${JSON.stringify(payload)}::jsonb,now(),${job.id},${test},${p.locale},${r.config.attributionHours}) ON CONFLICT(dedupe_key) DO NOTHING`;
+    await tx.$executeRaw`INSERT INTO outreach_delivery(id,user_id,campaign_id,version,variant,category,channels,strategy,payload,due_at,dedupe_key,is_test,locale,attribution_hours,priority)
+ VALUES(${deliveryId},${p.user_id},${c.id},${r.version},${v.id},${c.category},${selected}::text[],${c.strategy},${JSON.stringify(payload)}::jsonb,now(),${job.id},${test},${p.locale},${r.config.attributionHours},${c.priority}) ON CONFLICT(dedupe_key) DO NOTHING`;
   if (
     done &&
     !test &&
@@ -318,8 +318,8 @@ async function run(tx: Tx, r: Release, c: Campaign, p: Profile, j: Job) {
   }
   if (c.priority !== 'p0') {
     const clock = minutes(local(p, now).time),
-      start = minutes(cfg.quietStart),
-      end = minutes(cfg.quietEnd);
+      start = minutes(c.priority === 'p1' ? cfg.policy.p1QuietStart : cfg.quietStart),
+      end = minutes(c.priority === 'p1' ? cfg.policy.p1QuietEnd : cfg.quietEnd);
     if (
       start < end ? clock >= start && clock < end : start !== end && (clock >= start || clock < end)
     ) {
@@ -327,20 +327,73 @@ async function run(tx: Tx, r: Release, c: Campaign, p: Profile, j: Job) {
       return null;
     }
   }
-  const [cap] = await tx.$queryRaw<{ daily: number; weekly: number; cool: boolean }[]>`SELECT
-  count(*) FILTER(WHERE created_at>=now()-interval '24 hours')::int daily,
-  count(*) FILTER(WHERE created_at>=now()-interval '7 days')::int weekly,
-  bool_or(campaign_id=${c.id} AND created_at>now()-${c.cooldownHours}*interval '1 hour') cool FROM outreach_delivery
-  WHERE user_id=${p.user_id} AND NOT is_test AND status NOT IN ('skipped','failed','cancelled')
-  AND created_at>=now()-greatest(168,${c.cooldownHours})*interval '1 hour'`;
-  if (!j.context.follow && c.cooldownHours && cap.cool) return 'cooldown';
-  if (
-    c.priority !== 'p0' &&
-    ((cfg.dailyLimit && cap.daily >= cfg.dailyLimit) ||
-      (cfg.weeklyLimit && cap.weekly >= cfg.weeklyLimit))
+  if (c.priority === 'p0') return emit(tx, r, c, p, j);
+  const policy = cfg.policy;
+  const cooldown = Math.max(c.cooldownHours, c.priority === 'p1' ? policy.p1CooldownHours : 0);
+  // Count each accepted channel once per message. Reserve pending sends in this
+  // account's serialized batch, then release the slot on skip or permanent failure.
+  const [cap] = await tx.$queryRaw<
+    {
+      daily: number;
+      weekly: number;
+      emails: number;
+      ignored: number;
+      cool: boolean;
+      previous: string | null;
+      last_push: Date | null;
+    }[]
+  >`WITH history AS (
+    SELECT d.campaign_id,d.priority,d.created_at,d.opened_at,
+     coalesce(a.pushed,false) pushed,coalesce(a.mailed,false) mailed,
+     d.status IN ('queued','sending') AND 'push'=ANY(d.channels) AS pending_push,
+     d.status IN ('queued','sending') AND 'email'=ANY(d.channels) AS pending_email
+    FROM outreach_delivery d
+    LEFT JOIN LATERAL (
+     SELECT bool_or(channel='push' AND status='sent') pushed,bool_or(channel='email' AND status='sent') mailed
+     FROM outreach_attempt t WHERE t.delivery_id=d.id
+    ) a ON true
+    WHERE d.user_id=${p.user_id} AND NOT d.is_test AND d.status NOT IN ('skipped','failed','cancelled')
+  ), activity AS (
+    SELECT greatest(${p.last_seen}::timestamptz,max(opened_at)) AS last_active FROM history
+  ), regular AS (
+    SELECT * FROM history WHERE priority='p2'
+  ), ignored AS (
+    SELECT created_at,lag(created_at) OVER(ORDER BY created_at) prev FROM regular
+    WHERE pushed AND created_at>(SELECT last_active FROM activity)
   )
-    return 'capped';
-  return emit(tx, r, c, p, j);
+  SELECT
+   (SELECT count(*)::int FROM regular WHERE (pushed OR pending_push) AND created_at>now()-interval '24 hours') daily,
+   (SELECT count(*)::int FROM regular WHERE (pushed OR pending_push) AND created_at>now()-interval '7 days') weekly,
+   (SELECT count(*)::int FROM regular WHERE (mailed OR pending_email) AND created_at>now()-interval '7 days') emails,
+   (SELECT count(*)::int FROM ignored WHERE created_at>=coalesce(
+    (SELECT max(created_at) FROM ignored WHERE ${policy.pauseDays}>0 AND created_at-prev>=${policy.pauseDays}*interval '1 day'),'-infinity'::timestamptz)) ignored,
+   EXISTS (SELECT 1 FROM history WHERE campaign_id=${c.id} AND created_at>now()-${cooldown}*interval '1 hour') cool,
+   (SELECT campaign_id FROM regular ORDER BY created_at DESC LIMIT 1) previous,
+   (SELECT max(created_at) FROM ignored) last_push`;
+  if (!j.context.follow && cooldown && cap.cool) return 'cooldown';
+  if (c.priority === 'p1') return emit(tx, r, c, p, j);
+  if (
+    !j.context.follow &&
+    policy.noRepeat &&
+    cap.previous === c.id &&
+    c.trigger !== 'daily' &&
+    c.trigger !== 'reading_reminder'
+  )
+    return 'repeated';
+  const weekly = now - p.registered.getTime() < 7 * day ? policy.firstWeekLimit : cfg.weeklyLimit;
+  const sinceLastPush = cap.last_push ? (now - cap.last_push.getTime()) / day : Infinity;
+  const slow = policy.slowAfter > 0 && cap.ignored >= policy.slowAfter && sinceLastPush < 7;
+  const paused =
+    policy.pauseAfter > 0 && cap.ignored >= policy.pauseAfter && sinceLastPush < policy.pauseDays;
+  const push = !(
+    slow ||
+    paused ||
+    (cfg.dailyLimit && cap.daily >= cfg.dailyLimit) ||
+    (weekly && cap.weekly >= weekly)
+  );
+  const mail = !policy.weeklyEmailLimit || cap.emails < policy.weeklyEmailLimit;
+  const channels = c.channels.filter((k) => (k === 'push' ? push : k === 'email' ? mail : true));
+  return channels.length ? emit(tx, r, { ...c, channels }, p, j) : 'capped';
 }
 async function due(tx: Tx, r: Release) {
   const rows = await tx.$queryRaw<

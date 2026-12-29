@@ -262,6 +262,13 @@ async function processJob(job: Job, config: OutreachConfig) {
             AND enabled ORDER BY updated_at DESC,installation_id`
           : [{ installation_id: '' }];
       for (const { installation_id } of destinations) {
+        if (channel === 'push' && !config.policy.allDevices) {
+          const [started] = await database.$queryRaw<
+            { installation_id: string; status: string }[]
+          >`SELECT installation_id,status FROM outreach_attempt WHERE delivery_id=${job.id} AND channel='push' AND status IN ('sent','retry','sending') ORDER BY created_at LIMIT 1`;
+          if (started?.status === 'sent') break;
+          if (started && started.installation_id !== installation_id) continue;
+        }
         const next = await transmit(job, channel, installation_id);
         if (next && (!retry || retry < next)) retry = next;
       }

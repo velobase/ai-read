@@ -205,6 +205,18 @@ export type OutreachConfig = {
   retryMinutes: number;
   dailyLimit: number;
   weeklyLimit: number;
+  policy: {
+    p1QuietStart: string;
+    p1QuietEnd: string;
+    p1CooldownHours: number;
+    firstWeekLimit: number;
+    weeklyEmailLimit: number;
+    slowAfter: number;
+    pauseAfter: number;
+    pauseDays: number;
+    noRepeat: boolean;
+    allDevices: boolean;
+  };
   quietStart: string;
   quietEnd: string;
   attributionHours: number;
@@ -217,6 +229,11 @@ export type OutreachStats = {
   campaignId: string;
   variant: string;
   queued: number;
+  returned: number;
+  unsubscribed: number;
+  bounced: number;
+  complained: number;
+  clicked: number;
   sent: number;
   delivered: number;
   opened: number;
@@ -256,6 +273,7 @@ export type AdminOutreachSnapshot = {
     openedChannel: Channel | null;
   }[];
   estimate?: number;
+  reachable?: Record<Channel, number>;
   message?: string;
 };
 export type AdminOutreachRequest = {

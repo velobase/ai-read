@@ -18,6 +18,7 @@ export type Profile = {
   reads: number;
   stories: number;
   registered: Date;
+  verified: boolean;
   paid: boolean;
   expires: Date | null;
   trial: boolean;
@@ -32,11 +33,13 @@ export async function profiles(tx: Tx, after = '', ids?: string[]) {
   if (ids && !ids.length) return [];
   return tx.$queryRaw<Profile[]>(Prisma.sql`
  SELECT p.*,u."createdAt" AT TIME ZONE 'UTC' registered,coalesce(w.turns,0) turns,coalesce(w.tags,'{}') tags,
+  (u."emailVerified" IS NOT NULL OR EXISTS(SELECT 1 FROM "Account" ac WHERE ac."userId"=p.user_id AND ac.provider IN ('apple','google'))) verified,
   EXISTS(SELECT 1 FROM billing_purchase b WHERE b.wallet=w.id AND b.amount>b.refunded AND b.txn NOT LIKE 'sandbox:%') paid,
   s.ends expires,coalesce(s.ends>now() AND s.trial,false) trial,
   b.id bucket,b.expires credit_expiry,b.amount::text balance,
   coalesce((SELECT jsonb_agg(jsonb_build_object('platform',e.platform,'locale',e.locale))
-  FROM outreach_endpoint e WHERE e.user_id=p.user_id AND e.enabled),'[]'::jsonb) devices
+  FROM outreach_endpoint e WHERE e.user_id=p.user_id AND e.enabled AND
+  (e.session_id IS NULL OR EXISTS(SELECT FROM "Session" ms WHERE ms.id=e.session_id AND ms.expires>(now() AT TIME ZONE 'UTC')))),'[]'::jsonb) devices
  FROM outreach_profile p JOIN "User" u ON u.id=p.user_id LEFT JOIN billing_wallet w ON w.owner=p.user_id
  LEFT JOIN LATERAL (SELECT s.ends,EXISTS(SELECT 1 FROM billing_purchase a WHERE a.wallet=w.id AND a.source=s.source
    AND a.period_start=s.starts AND a.amount=0) trial FROM billing_subscription s WHERE s.wallet=w.id AND s.source NOT LIKE 'sandbox:%'
@@ -52,9 +55,9 @@ export function matches(p: Profile, c: Campaign, now: number) {
     idle = (now - p.last_seen.getTime()) / day;
   const subscriber = !!p.expires && p.expires.getTime() > now;
   const stages = [
-    age < 3 && 'S1',
-    p.stories > 0 && 'S2',
-    !p.paid && 'S3',
+    p.turns < 2 && 'S1',
+    (p.stories > 0 || p.turns >= 2) && !subscriber && 'S2',
+    !p.paid && !subscriber && 'S3',
     subscriber && 'S4',
     (p.paid || p.expires) && 'S5',
     idle >= 7 && 'S6',

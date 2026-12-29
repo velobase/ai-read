@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { database } from '@/prisma/database';
 import { Prisma } from '@/prisma/generated/client';
-import { channels, type AdminOutreachSnapshot, type OutreachConfig } from '@/api-client/outreach';
+import {
+  defaultPreferences,
+  channels,
+  type AdminOutreachSnapshot,
+  type OutreachConfig,
+} from '@/api-client/outreach';
 import { current, initial, configSchema, campaignSchema, OutreachError } from './config';
 import { launch, preview } from './scheduler';
 import { profiles, matches } from './audience';
@@ -56,6 +61,11 @@ async function report(q: z.infer<typeof request>) {
  count(*) FILTER(WHERE CASE WHEN ${!!q.channel} THEN d.delivered ELSE delivered_at IS NOT NULL END)::int AS delivered,
  count(*) FILTER(WHERE opened_at IS NOT NULL AND (${!q.channel} OR d.opened_channel=${q.channel ?? null}))::int AS opened,
  count(*) FILTER(WHERE CASE WHEN ${!!q.channel} THEN d.failed AND NOT d.sent ELSE status='failed' END)::int AS failed,
+ count(*) FILTER(WHERE (CASE WHEN ${!!q.channel} THEN d.delivered ELSE delivered_at IS NOT NULL END) AND EXISTS(SELECT 1 FROM outreach_event v WHERE v.user_id=d.user_id AND v.created_at>=d.delivered_at AND v.created_at<d.delivered_at+interval '24 hours' AND v.kind IN ('visit','read','story','login')))::int AS returned,
+ count(*) FILTER(WHERE d.unsubscribed_at IS NOT NULL AND ${!q.channel || q.channel === 'email'})::int AS unsubscribed,
+ count(*) FILTER(WHERE d.bounced_at IS NOT NULL AND ${!q.channel || q.channel === 'email'})::int AS bounced,
+ count(*) FILTER(WHERE d.complained_at IS NOT NULL AND ${!q.channel || q.channel === 'email'})::int AS complained,
+ count(*) FILTER(WHERE d.clicked_at IS NOT NULL AND ${!q.channel || q.channel === 'email'})::int AS clicked,
  count(*) FILTER(WHERE a.reading)::int AS "read",count(*) FILTER(WHERE a.story)::int AS story,
  count(*) FILTER(WHERE a.purchase)::int AS purchase,count(*) FILTER(WHERE a.subscription)::int AS subscription
  FROM selected d LEFT JOIN attributed a ON d.id=a.id AND (${!q.channel} OR d.opened_channel=${q.channel ?? null})
@@ -72,15 +82,45 @@ async function report(q: z.infer<typeof request>) {
 }
 export async function admin(actor: string, raw: unknown): Promise<AdminOutreachSnapshot> {
   const q = request.parse(raw);
+  let reachable: AdminOutreachSnapshot['reachable'];
   let estimate: number | undefined;
   if (q.op === 'estimate') {
     const campaign = campaignSchema.parse(q.campaign);
+    reachable = { push: 0, email: 0, inbox: 0 };
+    const { config } = await current();
     let after = '',
       count = 0;
     const now = Date.now();
     for (;;) {
       const page = await profiles(database, after);
-      for (const p of page) if (matches(p, campaign, now)) count++;
+      for (const p of page) {
+        if (!matches(p, campaign, now)) continue;
+        count++;
+        const pref = { ...defaultPreferences, ...p.preferences };
+        const a = campaign.audience;
+        for (const ch of campaign.channels) {
+          if (!config.enabled || !config.channels[ch] || !pref[ch]) continue;
+          if (
+            ch === 'email' &&
+            (!p.verified || !process.env.RESEND_API_KEY || !process.env.OUTREACH_EMAIL_FROM)
+          )
+            continue;
+          if (
+            ch === 'push' &&
+            !p.devices.some(
+              (e) =>
+                config.platforms[e.platform] &&
+                (!a.platforms.length || a.platforms.includes(e.platform)) &&
+                (!a.locales.length ||
+                  a.locales.some((l) =>
+                    (e.locale.toLowerCase() + '-').startsWith(l.toLowerCase() + '-'),
+                  )),
+            )
+          )
+            continue;
+          reachable[ch]++;
+        }
+      }
       if (page.length < 300) break;
       after = page.at(-1)!.user_id;
     }
@@ -118,5 +158,5 @@ export async function admin(actor: string, raw: unknown): Promise<AdminOutreachS
       await tx.$executeRaw`INSERT INTO outreach_config(version,actor,reason,config) VALUES(${r.version + 1},${actor},${q.reason},${JSON.stringify(checked)}::jsonb)`;
     });
   }
-  return { ...(await current()), ...(await report(q)), estimate };
+  return { ...(await current()), ...(await report(q)), estimate, reachable };
 }
