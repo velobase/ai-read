@@ -12,11 +12,15 @@ import expo.modules.core.interfaces.ReactActivityLifecycleListener
 // Receive grants before the JS bridge starts, including singleTask warm launches.
 class ByPageDocumentsPackage : Package {
   override fun createReactActivityLifecycleListeners(activityContext: Context) =
-    listOf<ReactActivityLifecycleListener>(OpenDocuments(activityContext.applicationContext))
+    listOf<ReactActivityLifecycleListener>(OpenDocuments())
 }
 
-private class OpenDocuments(private val context: Context) : ReactActivityLifecycleListener {
+private class OpenDocuments : ReactActivityLifecycleListener {
+  // Expo constructs the listeners before Android attaches the Activity's base context.
+  private lateinit var context: Context
+
   override fun onCreate(activity: Activity, savedInstanceState: Bundle?) {
+    context = activity.applicationContext
     if (savedInstanceState == null) activity.intent?.let { receive(it) }
   }
 
