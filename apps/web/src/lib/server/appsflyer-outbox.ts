@@ -62,7 +62,7 @@ export async function queueAppsFlyer(
         AND (${registration} OR b.bound_at<=${at}::timestamptz)
       ORDER BY b.updated_at DESC LIMIT 1
     ) d ON true
-    WHERE c.platform=${platform} AND c.enabled AND c.encrypted_s2s_key IS NOT NULL AND ${name}=ANY(c.events)
+    WHERE c.platform=${platform} AND c.enabled AND ${name}=ANY(c.events)
       AND ${at}::timestamptz>=c.updated_at AND ${at}::timestamptz>now()-interval '24 hours'
       AND (${guest} OR (NOT u."isAdmin" AND lower(u.email) NOT IN ('apple-review@leafread.ai','google-review@leafread.ai')))
       AND (d.uid IS NOT NULL OR (${registration} AND (c.platform='android' OR EXISTS (
@@ -85,7 +85,7 @@ async function claim() {
         AND d.installation_id=o.installation_id
       JOIN appsflyer_settings c ON c.platform=o.platform AND c.version=o.version
       WHERE o.state='pending' AND o.next_attempt_at<=now() AND o.occurred_at>now()-interval '24 hours'
-        AND d.uid IS NOT NULL AND c.enabled AND c.encrypted_s2s_key IS NOT NULL AND o.event_name=ANY(c.events)
+        AND d.uid IS NOT NULL AND c.enabled AND o.event_name=ANY(c.events)
         AND (o.binding_id=d.binding_id OR (o.binding_id IS NULL AND o.event_name='af_complete_registration'
           AND o.occurred_at>now()-interval '10 minutes'))
       ORDER BY o.next_attempt_at,o.occurred_at LIMIT 8 FOR UPDATE OF o SKIP LOCKED
@@ -112,7 +112,7 @@ async function deliver(event: Claimed): Promise<Outcome> {
       AND d.version=o.version AND d.binding_id=o.binding_id AND d.installation_id=o.installation_id
     WHERE o.user_id=${userId} AND o.event_id=${id} AND o.attempts=${attempts}
       AND o.state='pending' AND o.next_attempt_at>now() AND d.uid IS NOT NULL
-      AND c.enabled AND c.encrypted_s2s_key IS NOT NULL AND o.event_name=ANY(c.events)`;
+      AND c.enabled AND o.event_name=ANY(c.events)`;
   if (!device) return 'cancelled';
   const ios = platform === 'ios';
   const app = ios ? 'id' + config.appId : config.appId;
@@ -121,20 +121,24 @@ async function deliver(event: Claimed): Promise<Outcome> {
     att: ios ? 3 : undefined,
     customer_user_id: ios || userId.startsWith('guest:') ? undefined : userId,
     eventName: name,
-    eventValue: values,
+    eventValue: config.api === 'api2' ? JSON.stringify(values) : values,
     eventTime: at.toISOString().slice(0, -1).replace('T', ' '),
     eventCurrency: values.af_currency,
     bundleIdentifier: ios ? 'com.velobase.bypage' : config.appId,
     os: device.os ?? undefined,
   });
-  const info = { eventId: id, eventName: name, platform, attempts };
-  if (Buffer.byteLength(body) > 1024) {
+  const info = { eventId: id, eventName: name, platform, attempts, api: config.api };
+  if (config.api === 'api3' && Buffer.byteLength(body) > 1024) {
     logException('appsflyer.payload', new Error('Event exceeds AppsFlyer API3 1KB limit'), info);
     return 'rejected';
   }
-  const response = await fetch('https://api3.appsflyer.com/inappevent/' + encodeURIComponent(app), {
+  const endpoint =
+    config.api === 'api2'
+      ? 'https://api2.appsflyer.com/inappevent/'
+      : 'https://api3.appsflyer.com/inappevent/';
+  const response = await fetch(endpoint + encodeURIComponent(app), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', authentication: config.s2sKey },
+    headers: { 'Content-Type': 'application/json', authentication: config.authentication },
     redirect: 'error',
     body,
     signal: AbortSignal.timeout(10000),
@@ -191,7 +195,7 @@ async function cleanup() {
     WHERE o.state='pending' AND (o.occurred_at<=now()-interval '24 hours'
       OR (o.binding_id IS NULL AND o.occurred_at<=now()-interval '10 minutes')
       OR NOT EXISTS (SELECT 1 FROM appsflyer_settings c WHERE c.platform=o.platform AND c.version=o.version
-        AND c.enabled AND c.encrypted_s2s_key IS NOT NULL AND o.event_name=ANY(c.events))
+        AND c.enabled AND o.event_name=ANY(c.events))
       OR (o.binding_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM appsflyer_eligible_device d
         WHERE d.installation_id=o.installation_id AND d.binding_id=o.binding_id)))`;
 }

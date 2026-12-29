@@ -75,7 +75,7 @@ export async function storyActivationEvent(
       JOIN "Story" s ON s.id=${storyId} AND s.published AND s.deleted_at IS NULL
       JOIN appsflyer_device d ON d.user_id=${userId} AND d.platform=c.platform
         AND d.version=c.version AND d.installation_id=${installationId}::uuid
-      WHERE c.platform=${platform} AND c.enabled AND c.encrypted_s2s_key IS NOT NULL
+      WHERE c.platform=${platform} AND c.enabled
         AND (('first_interaction'=ANY(c.events)
           AND NOT EXISTS (SELECT 1 FROM appsflyer_outbox WHERE user_id=${userId} AND event_id=${first}))
         OR ('UserActivated'=ANY(c.events)
@@ -119,7 +119,7 @@ export async function storyOpenEvents(
     const [published] = await tx.$queryRaw<unknown[]>`
       SELECT 1 FROM "Story" s JOIN appsflyer_settings c ON c.platform=${platform}
       WHERE s.id=${storyId} AND s.published AND s.deleted_at IS NULL
-        AND c.enabled AND c.encrypted_s2s_key IS NOT NULL`;
+        AND c.enabled`;
     if (!published) return;
     const values = { af_content_id: storyId, af_content_type: 'story' };
     const session = currentAppSessionId();

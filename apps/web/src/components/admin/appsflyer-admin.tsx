@@ -59,14 +59,15 @@ function PlatformSettings({ initial, stories }: { initial: Setting; stories: Sto
     events.some((name) => !saved.events.includes(name));
   const missingKey =
     enabled && !(keys.devKey === undefined ? saved.hasDevKey : keys.devKey?.trim());
+  const useApi3 = keys.s2sKey === undefined ? saved.hasS2sKey : !!keys.s2sKey?.trim();
   const fields = [
     {
       name: 'devKey',
       title: 'Dev Key',
       configured: saved.hasDevKey,
       note: t(
-        '启用后会下发给手机 SDK。请勿填入服务端密钥。',
-        'Sent to the mobile SDK when enabled. Never enter a server key here.',
+        '启用后下发给手机 SDK，也用于 API2 回传。请勿填入服务端密钥。',
+        'Sent to the mobile SDK when enabled and used for API2. Never enter a server key here.',
       ),
     },
     {
@@ -74,8 +75,8 @@ function PlatformSettings({ initial, stories }: { initial: Setting; stories: Sto
       title: t('S2S Key（可选）', 'S2S Key (optional)'),
       configured: saved.hasS2sKey,
       note: t(
-        '仅服务器使用。未配置时不回传业务事件。',
-        'Server only. Required for all in-app event postbacks.',
+        '仅服务器使用。配置后使用 API3，未配置或清除后使用 API2。',
+        'Server only. Set this key for API3. Leave it unset or clear it to use API2.',
       ),
     },
   ] as const;
@@ -243,9 +244,30 @@ function PlatformSettings({ initial, stories }: { initial: Setting; stories: Sto
         })}
       </div>
       <fieldset disabled={locked}>
-        <legend className="mb-2 text-sm font-medium">
-          {t('服务端回传事件 · 需要 S2S Key', 'Server events · Requires S2S Key')}
-        </legend>
+        <legend className="text-sm font-medium">{t('服务端回传事件', 'Server events')}</legend>
+        <div className="admin-actions mt-2">
+          <span className="admin-badge" role="status">
+            {dirty ? t('保存后', 'After saving') : t('当前', 'Current')} ·{' '}
+            {useApi3 ? 'API3 + S2S Key' : 'API2 + Dev Key'}
+            {(!enabled || !events.length) && t(' · 回传关闭', ' · Postbacks off')}
+          </span>
+          <button
+            type="button"
+            className="admin-button admin-ghost"
+            onClick={() => {
+              setEvents(events.length ? [] : appsFlyerEvents.map(({ name }) => name));
+              setStatus('idle');
+            }}
+          >
+            {events.length ? t('取消全选', 'Deselect all') : t('全选', 'Select all')}
+          </button>
+        </div>
+        <p className="admin-note mb-2">
+          {t(
+            '回传失败时不会换接口重发。取消勾选所有事件可停止业务回传，保留 SDK 的安装和启动统计。',
+            'Failed events stay on the selected API. Deselect all events to stop postbacks while keeping SDK install and launch reporting.',
+          )}
+        </p>
         <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
           {appsFlyerEvents.map(({ name, zh, en }) => (
             <label key={name} className="flex cursor-pointer items-start gap-2 py-1 text-sm">
@@ -383,7 +405,7 @@ function PlatformSettings({ initial, stories }: { initial: Setting; stories: Sto
           </span>
         )}
       </label>
-      {dirty && saved.enabled && saved.hasS2sKey && (
+      {dirty && saved.enabled && saved.events.length > 0 && (
         <p className="admin-note admin-warning" role="status">
           {t(
             '保存后，此平台旧配置下尚未发送的服务端事件将停止投递。',

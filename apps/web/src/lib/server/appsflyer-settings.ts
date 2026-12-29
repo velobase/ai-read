@@ -60,7 +60,7 @@ export async function appsFlyerConfig(
     }[]
   >`
     SELECT encrypted_dev_key, version, att_prompt_trigger AS "attPromptTrigger",
-      (encrypted_s2s_key IS NOT NULL AND cardinality(events) > 0) AS "s2sEnabled",
+      cardinality(events) > 0 AS "s2sEnabled",
       coalesce(${id}::uuid = ANY(debug_installations), false) AS debug
     FROM appsflyer_settings
     WHERE platform = ${platform} AND enabled`;
@@ -104,21 +104,44 @@ export async function appsFlyerStoryOptions() {
     GROUP BY s.id ORDER BY s.sort, s.id`;
 }
 
-export async function appsFlyerS2SConfig(
-  platform: Platform,
-): Promise<
+export async function appsFlyerS2SConfig(platform: Platform): Promise<
   | { enabled: false }
-  | { enabled: true; s2sKey: string; appId: string; events: string[]; version: number }
+  | {
+      enabled: true;
+      api: 'api2' | 'api3';
+      authentication: string;
+      appId: string;
+      events: string[];
+      version: number;
+    }
 > {
   const [row] = await database.$queryRaw<
-    { encrypted_s2s_key: string | null; events: string[]; version: number }[]
+    {
+      encrypted_dev_key: string;
+      encrypted_s2s_key: string | null;
+      events: string[];
+      version: number;
+    }[]
   >`
-    SELECT encrypted_s2s_key, events, version FROM appsflyer_settings
-    WHERE platform = ${platform} AND enabled`;
-  if (!row?.encrypted_s2s_key) return { enabled: false };
-  const appId = appIds[platform];
-  const s2sKey = await unseal(row.encrypted_s2s_key, platform, 's2s');
-  return { enabled: true, appId, s2sKey, events: row.events, version: row.version };
+    SELECT encrypted_dev_key, encrypted_s2s_key, events, version FROM appsflyer_settings
+    WHERE platform = ${platform} AND enabled AND cardinality(events) > 0`;
+  if (!row?.encrypted_dev_key) return { enabled: false };
+  // Choose the protocol only from the saved settings. A failed API3 request
+  // or an invalid encrypted key must never trigger a second delivery via API2.
+  const api = row.encrypted_s2s_key === null ? 'api2' : 'api3';
+  const authentication = await unseal(
+    row.encrypted_s2s_key ?? row.encrypted_dev_key,
+    platform,
+    api === 'api2' ? 'sdk' : 's2s',
+  );
+  return {
+    enabled: true,
+    appId: appIds[platform],
+    api,
+    authentication,
+    events: row.events,
+    version: row.version,
+  };
 }
 
 type Status = {

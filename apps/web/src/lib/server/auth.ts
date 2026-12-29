@@ -43,7 +43,7 @@ async function noteAndroidSignup(userId: string, provider: string) {
       return;
     await database.$executeRaw`INSERT INTO "NativeAuthUse"(id, expires)
       SELECT ${androidSignupId(userId, provider, state)}, (now() AT TIME ZONE 'UTC') + interval '15 minutes'
-      FROM appsflyer_settings WHERE platform='android' AND enabled AND encrypted_s2s_key IS NOT NULL
+      FROM appsflyer_settings WHERE platform='android' AND enabled
         AND 'af_complete_registration'=ANY(events)
       ON CONFLICT DO NOTHING`;
   } catch (error) {
