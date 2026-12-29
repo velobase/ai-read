@@ -1,3 +1,6 @@
+import { reportBillingFailure } from '@/api-client/billing-events';
+import { randomUUID } from 'expo-crypto';
+import { deviceHeaders } from './billing-identity';
 import { fetch as nativeFetch } from 'expo/fetch';
 import {
   effectiveBookLanguage,
@@ -59,6 +62,7 @@ export function bookTranslationSession(
     method: 'GET' | 'POST',
     query: Record<string, string> = {},
     body?: unknown,
+    requestKey?: string,
   ) {
     check();
     // Leaving the page must not cancel an already submitted ensure request.
@@ -77,6 +81,8 @@ export function bookTranslationSession(
           signal: scope.signal,
           headers: {
             ...headers,
+            ...deviceHeaders(),
+            ...(method === 'POST' ? { 'Idempotency-Key': requestKey || randomUUID() } : {}),
             Accept: 'application/json',
             Origin: scope.origin,
             ...(body ? { 'Content-Type': 'application/json' } : {}),
@@ -93,6 +99,10 @@ export function bookTranslationSession(
         throw new Error('invalid_translation_response', { cause: { error, text } });
       }
       scope.assertCurrent();
+      if (response.status === 402 && body && typeof body === 'object' && 'action' in body && body.action === 'visible') {
+        check();
+        reportBillingFailure(response.status, value);
+      }
       if (!response.ok)
         throw Object.assign(new Error('translation_unavailable', { cause: value }), {
           status: response.status,
@@ -290,11 +300,18 @@ export function bookTranslationSession(
     return saved;
   }
 
+  let pending: { chapter: number; action: string; key: string } | undefined;
   return {
-    ensure: (chapter: number, action: 'ensure' | 'retry' = 'ensure') =>
-      request('POST', {}, { book: translationBookSource(book), language, chapter, action }).then(
-        selected,
-      ),
+    async ensure(chapter: number, action: 'ensure' | 'retry' = 'ensure') {
+      if (pending?.chapter !== chapter || pending.action !== action)
+        pending = { chapter, action, key: randomUUID() };
+      const raw = await request(
+        'POST', {}, { book: translationBookSource(book), language, chapter, action }, pending.key,
+      );
+      const result = await selected(raw);
+      pending = undefined;
+      return result;
+    },
     read: () => request('GET').then(selected),
     download,
     translateVisible,

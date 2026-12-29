@@ -1,5 +1,6 @@
 'use client';
 
+import { BillingEntry } from '@/components/billing/billing';
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/lib/contact';
 
 import { useI18n } from '@/lib/i18n/provider';
@@ -56,6 +57,7 @@ export function ProfilePage() {
           </div>
         )}
         <div className="settings-group">
+          <BillingEntry />
           <SettingsRow title={t('账号与安全')} href="/me/account" />
           <SettingsRow title={t('阅读偏好')} href="/me/appearance" />
           <SettingsRow title={t('界面语言')} href="/me/language" />

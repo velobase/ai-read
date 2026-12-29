@@ -1,3 +1,5 @@
+import { reportBillingFailure } from './billing-events';
+
 export type FictionLanguage = 'zh' | 'en';
 export type FictionStory = {
   id: string;
@@ -65,7 +67,8 @@ type FictionFrame =
   | { type: 'done'; session: FictionSession }
   | ({ type: 'error' } & FictionFailure);
 
-function failure(body: FictionFailure) {
+function failure(body: FictionFailure, status = 0) {
+  reportBillingFailure(status, body);
   return Object.assign(new Error(body.message || body.error), { code: body.error });
 }
 
@@ -88,13 +91,25 @@ export function createFictionClient(
   create: ReturnType<typeof saveRequests>,
 ): FictionClient {
   async function call(path: string, signal?: AbortSignal, payload?: object) {
+    const key =
+      payload &&
+      ('actionId' in payload
+        ? payload.actionId
+        : 'requestId' in payload
+          ? payload.requestId
+          : null);
     const response = await request('/api/stories' + path, {
       method: payload ? 'POST' : 'GET',
       signal,
-      headers: payload ? { 'Content-Type': 'application/json' } : {},
+      headers: payload
+        ? {
+            'Content-Type': 'application/json',
+            ...(typeof key === 'string' ? { 'Idempotency-Key': key } : {}),
+          }
+        : {},
       body: payload ? JSON.stringify(payload) : undefined,
     });
-    if (!response.ok) throw failure(await response.json());
+    if (!response.ok) throw failure(await response.json(), response.status);
     return response;
   }
   function createSave(payload: object, signal?: AbortSignal) {

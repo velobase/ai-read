@@ -26,7 +26,11 @@ async function currentAction(tx: Tx, id: ConversationId) {
 }
 
 // onYield 的子任务在读者的 Submission 结算之前执行。任务完成和剧情前进是同一次提交。
-const CommitTurn = defineTask<TurnOutput, { phase: 'commit' }, null>({
+const CommitTurn = defineTask<
+  TurnOutput & { usage?: { input: number; output: number; cache: number } },
+  { phase: 'commit' },
+  null
+>({
   name: 'leafread.commitTurn',
   version: 1,
   initial: () => ({ phase: 'commit' }),
@@ -48,7 +52,13 @@ const CommitTurn = defineTask<TurnOutput, { phase: 'commit' }, null>({
         };
         await scheduleMemory(tx, id, turn.number);
         await tx.appendEntry(TurnEntry, id, {
-          data: { turn, actionId, shortcut, createdAt: new Date().toISOString() },
+          data: {
+            turn,
+            actionId,
+            shortcut,
+            usage: task.input.usage,
+            createdAt: new Date().toISOString(),
+          },
         });
         return { status: 'terminal', outcome: { status: 'completed', result: null } };
       }, context);
@@ -99,7 +109,16 @@ export function storyExtension(load: (id: ConversationId) => ReturnType<typeof r
         },
         onYield(answer, api) {
           try {
-            return { kind: 'tasks', tasks: [hookTask(CommitTurn, parseTurn(answer))] };
+            const { input, output, cacheRead, cacheWrite } = answer.usage;
+            return {
+              kind: 'tasks',
+              tasks: [
+                hookTask(CommitTurn, {
+                  ...parseTurn(answer),
+                  usage: { input: input + cacheWrite, output, cache: cacheRead },
+                }),
+              ],
+            };
           } catch (error) {
             logStoryResponse(error, answer, {
               taskId: api.taskId,

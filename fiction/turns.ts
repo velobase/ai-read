@@ -45,10 +45,14 @@ export async function advance(
   session: Save,
   move: FictionMove,
   onText: (text: string) => void,
+  onUsage?: (usage: Episode['usage']) => void,
 ): Promise<FictionSession> {
   await pendingErasure();
   const episodes = await history(session);
-  if (committed(episodes, move)) return view(session, episodes);
+  if (committed(episodes, move)) {
+    onUsage?.(episodes.find((e) => e.actionId === move.actionId)?.usage);
+    return view(session, episodes);
+  }
   const head = episodes.at(-1)!.turn;
   if (head.id !== move.headId || head.ending) throw changed();
   const action = actionFor(head, move);
@@ -133,6 +137,7 @@ export async function advance(
         'Generation stopped. Your save is intact. Please retry.',
       );
     }
+    onUsage?.(updated.find((e) => e.actionId === move.actionId)?.usage);
     return view(session, updated);
   } finally {
     await watch.stop();

@@ -1,0 +1,71 @@
+.orders-admin .orders-overview strong {
+  display: block;
+  font-size: 17px;
+  margin-top: 4px;
+}
+.orders-admin .orders-search {
+  position: relative;
+  flex: 1 1 20rem;
+}
+.orders-admin .orders-search input {
+  padding-left: 34px;
+}
+.orders-admin .orders-search svg {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--subtle);
+}
+.orders-admin .b-table :is(th, td) {
+  min-width: 122px;
+}
+.orders-admin .orders-table > table > :is(thead, tbody) > tr > :is(th, td):first-child {
+  min-width: 205px;
+}
+.orders-admin .orders-table > table > :is(thead, tbody) > tr > :is(th, td):nth-child(2) {
+  min-width: 158px;
+}
+.orders-admin .orders-table > table > :is(thead, tbody) > tr > :is(th, td):nth-child(7) {
+  min-width: 148px;
+}
+.orders-admin .b-table td.orders-dates {
+  min-width: 205px;
+}
+.orders-admin .b-table td.orders-expanded {
+  background: var(--wash);
+}
+.orders-admin .orders-expanded .b-scroll {
+  background: var(--canvas);
+}
+.orders-admin .orders-table > table > tbody > tr:hover {
+  background: var(--rail);
+}
+.orders-admin .admin-actions > select {
+  width: auto;
+}
+.orders-admin .orders-json {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  max-height: 52dvh;
+  overflow: auto;
+}
+.orders-admin :is(code, dd) {
+  overflow-wrap: anywhere;
+}
+.orders-admin dd {
+  margin-top: 4px;
+  font-weight: 500;
+}
+.orders-admin :is(thead, tbody) code {
+  font-size: 12px;
+}
+@media (max-width: 600px) {
+  .orders-admin .orders-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .orders-admin .orders-overview strong {
+    font-size: 15px;
+  }
+}

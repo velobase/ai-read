@@ -1,0 +1,8 @@
+{
+  "name": "bypage-billing",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ByPage App Store and Google Play purchases",
+  "license": "MIT",
+  "main": "index.ts"
+}

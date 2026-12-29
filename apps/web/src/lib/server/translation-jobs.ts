@@ -1,8 +1,6 @@
-import {
-  TRANSLATION_SOURCE_SCHEME,
-  translationChapterFingerprint,
-} from '@/reading';
+import { TRANSLATION_SOURCE_SCHEME, translationChapterFingerprint } from '@/reading';
 import 'server-only';
+import { reserve, digest } from './billing/charging';
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@/prisma/generated/client';
 import { translationBookSource } from '../translation-edition';
@@ -528,73 +526,85 @@ export async function translateVisibleParagraphs(
 
   if (missing.length) {
     const config = await serverAIConfig(userId);
-    const translated = await translateBatch(
-      config,
-      {
-        editionId,
-        bookId: source.id,
-        title: source.title,
-        chapter: input.chapter,
-        chapterTitle: chapterSource.title,
-        sourceLanguage: effectiveBookLanguage(source),
-        language: row.edition.targetLanguage,
-      },
-      missing,
-    );
-    await database.$transaction(
-      async (tx) => {
-        await tx.$queryRaw`SELECT id FROM "TranslationEdition" WHERE id = ${editionId} FOR UPDATE`;
-        const fresh = await tx.translationChapter.findUniqueOrThrow({
-          where: { editionId_chapterIndex: { editionId, chapterIndex: input.chapter } },
-        });
-        const merged: Record<string, string> = {
-          ...((fresh.paragraphs || {}) as Record<string, string>),
-        };
-        for (const [id, text] of translated) {
-          if (!merged[id]?.trim()) merged[id] = text;
-        }
-        for (const p of chapterSource.paragraphs) {
-          if (requestedSet.has(p.id) && !p.text.trim() && merged[p.id] === undefined) {
-            merged[p.id] = p.text;
-          }
-        }
-        const completed = chapterSource.paragraphs.filter(
-          (p) =>
-            Object.hasOwn(merged, p.id) &&
-            typeof merged[p.id] === 'string' &&
-            (!p.text.trim() || merged[p.id].trim()),
-        ).length;
-        const ready = completed === chapterSource.paragraphs.length;
-        await tx.translationChapter.update({
-          where: { editionId_chapterIndex: { editionId, chapterIndex: input.chapter } },
-          data: {
-            paragraphs: merged,
-            completedChunks: completed,
-            totalChunks: chapterSource.paragraphs.length,
-            ...(ready ? { state: 'ready', error: null } : {}),
-          },
-        });
-        if (ready) {
-          const remaining = await tx.translationChapter.count({
-            where: { editionId, state: { not: 'ready' } },
+    const charge = await reserve({
+      user: userId,
+      action: 'reading.translate',
+      model: config.model,
+      key:
+        'visible:' +
+        digest(JSON.stringify([editionId, input.chapter, missing.map((p) => p.paragraphId)])),
+      characters: charBudget,
+    });
+    try {
+      const { result: translated, usage } = await translateBatch(
+        config,
+        {
+          editionId,
+          bookId: source.id,
+          title: source.title,
+          chapter: input.chapter,
+          chapterTitle: chapterSource.title,
+          sourceLanguage: effectiveBookLanguage(source),
+          language: row.edition.targetLanguage,
+        },
+        missing,
+      );
+      await database.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "TranslationEdition" WHERE id = ${editionId} FOR UPDATE`;
+          const fresh = await tx.translationChapter.findUniqueOrThrow({
+            where: { editionId_chapterIndex: { editionId, chapterIndex: input.chapter } },
           });
-          if (remaining === 0) {
-            await tx.translationEdition.update({
-              where: { id: editionId },
-              data: { state: 'ready', error: null },
-            });
+          const merged: Record<string, string> = {
+            ...((fresh.paragraphs || {}) as Record<string, string>),
+          };
+          const billable = missing.filter((part) => !merged[part.paragraphId]?.trim());
+          await charge?.finish(billable.length > 0, usage, undefined, tx, {
+            characters: billable.reduce((n, x) => n + Array.from(x.text).length, 0),
+          });
+          for (const [id, text] of translated) {
+            if (!merged[id]?.trim()) merged[id] = text;
           }
-        }
-      },
-      { timeout: 30000 },
-    );
+          for (const p of chapterSource.paragraphs) {
+            if (requestedSet.has(p.id) && !p.text.trim() && merged[p.id] === undefined) {
+              merged[p.id] = p.text;
+            }
+          }
+          const completed = chapterSource.paragraphs.filter(
+            (p) =>
+              Object.hasOwn(merged, p.id) &&
+              typeof merged[p.id] === 'string' &&
+              (!p.text.trim() || merged[p.id].trim()),
+          ).length;
+          const ready = completed === chapterSource.paragraphs.length;
+          await tx.translationChapter.update({
+            where: { editionId_chapterIndex: { editionId, chapterIndex: input.chapter } },
+            data: {
+              paragraphs: merged,
+              completedChunks: completed,
+              totalChunks: chapterSource.paragraphs.length,
+              ...(ready ? { state: 'ready', error: null } : {}),
+            },
+          });
+          if (ready) {
+            const remaining = await tx.translationChapter.count({
+              where: { editionId, state: { not: 'ready' } },
+            });
+            if (remaining === 0) {
+              await tx.translationEdition.update({
+                where: { id: editionId },
+                data: { state: 'ready', error: null },
+              });
+            }
+          }
+        },
+        { timeout: 30000 },
+      );
+    } catch (error) {
+      await charge?.cancel();
+      throw error;
+    }
   }
 
-  return readTranslationChapter(
-    userId,
-    source.id,
-    input.language.trim(),
-    editionId,
-    input.chapter,
-  );
+  return readTranslationChapter(userId, source.id, input.language.trim(), editionId, input.chapter);
 }

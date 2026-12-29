@@ -1,4 +1,12 @@
 import 'server-only';
+import {
+  billingFailure,
+  requestKey,
+  reserve,
+  usageOf,
+  type Charge,
+  type Usage,
+} from './billing/charging';
 import type { ServerAIConfig } from './ai-config';
 import { normalizeAIUrl } from '@/api-client/ai-endpoint';
 import { isLocalAI } from '../ai-availability';
@@ -73,7 +81,12 @@ function describeError(error: unknown, aborted: boolean) {
   };
 }
 
-export async function handleAI(request: Request, server: ServerAIConfig): Promise<Response> {
+export async function handleAI(
+  request: Request,
+  server: ServerAIConfig,
+  userId?: string,
+  original = request,
+): Promise<Response> {
   if (!request.headers.get('content-type')?.startsWith('application/json'))
     return json(415, { error: '需要 JSON 请求。' });
   if (active >= 4) return json(429, { error: '当前请求较多，请稍后重试。' });
@@ -89,6 +102,9 @@ export async function handleAI(request: Request, server: ServerAIConfig): Promis
   request.signal.addEventListener('abort', abort, { once: true });
   if (request.signal.aborted) abort();
   let streaming = false;
+  let charge: Charge | undefined, usage: Usage | undefined;
+  let received = false,
+    doneEvent = false;
   let finished = false;
   let onStreamAbort: (() => void) | undefined;
   const finish = () => {
@@ -153,6 +169,28 @@ Never invent quotes or citations.`;
       passages: sources,
     };
 
+    const meter =
+      action === 'terms'
+        ? 'reading.terms'
+        : body.mode === 'explain'
+          ? 'reading.explain'
+          : 'reading.assistant';
+    if (userId)
+      charge = await reserve({
+        user: userId,
+        action: meter,
+        key: meter + ':' + requestKey(original),
+        model,
+        characters: [
+          payload.title,
+          payload.question,
+          payload.selectedPassage,
+          payload.readingPassage,
+          payload.scope,
+          ...history.map((m) => m.content),
+          ...sources.map((s) => s.text),
+        ].reduce((n, v) => n + Array.from(v).length, 0),
+      });
     const upstream = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
@@ -162,6 +200,7 @@ Never invent quotes or citations.`;
       body: JSON.stringify({
         model,
         stream: action !== 'terms',
+        ...(charge && action !== 'terms' ? { stream_options: { include_usage: true } } : {}),
         messages: [
           { role: 'system', content: `${common}\n${instruction}` },
           ...history,
@@ -195,6 +234,9 @@ Never invent quotes or citations.`;
     }
     if (action === 'terms') {
       const data = await upstream.json();
+      if (data.error || !data.choices?.[0]?.message?.content)
+        throw new ProviderError('检索关键词生成失败', 502, JSON.stringify(data));
+      await charge?.finish(true, usageOf(data.usage));
       return json(200, { text: str(data.choices?.[0]?.message?.content, 1500) });
     }
     if (!upstream.body || !upstream.headers.get('content-type')?.includes('text/event-stream')) {
@@ -222,9 +264,16 @@ Never invent quotes or citations.`;
           .filter((line) => line.startsWith('data:'))
           .map((line) => line.slice(5).trimStart())
           .join('\n');
-        if (!data || data.trim() === '[DONE]') continue;
+        if (data.trim() === '[DONE]') {
+          doneEvent = true;
+          continue;
+        }
+        if (!data) continue;
         try {
           const payload = JSON.parse(data);
+          usage = usageOf(payload.usage) ?? usage;
+          if (payload.choices?.[0]?.delta?.content) received = true;
+          if (payload.choices?.[0]?.finish_reason === 'stop') doneEvent = true;
           if (
             payload.error ||
             ['length', 'content_filter'].includes(payload.choices?.[0]?.finish_reason)
@@ -256,6 +305,7 @@ Never invent quotes or citations.`;
     const failStream = (output: ReadableStreamDefaultController<Uint8Array>, error: unknown) => {
       if (finished) return;
       logException('ai.stream', error, { requestId: measurement.traceId });
+      void charge?.cancel();
       const { message, status } = describeError(error, controller.signal.aborted);
       outcome = request.signal.aborted ? 'cancelled' : 'error';
       responseStatus = status;
@@ -284,6 +334,7 @@ Never invent quotes or citations.`;
           if (finished) return;
           inspectEvents(value, done);
           if (done) {
+            await charge?.finish(outcome === 'ok' && received && doneEvent, usage);
             finish();
             reader.releaseLock();
             output.close();
@@ -300,6 +351,7 @@ Never invent quotes or citations.`;
         if (finished) return;
         outcome = 'cancelled';
         finish();
+        await charge?.cancel();
         abort();
         await closeReader();
       },
@@ -314,6 +366,13 @@ Never invent quotes or citations.`;
     });
   } catch (error) {
     logException('ai.completion', error, { requestId: measurement.traceId });
+    await charge?.cancel();
+    const billing = billingFailure(error);
+    if (billing) {
+      outcome = 'error';
+      responseStatus = billing.status;
+      return billing;
+    }
     const { message, status } = describeError(error, controller.signal.aborted);
     outcome = request.signal.aborted ? 'cancelled' : 'error';
     responseStatus = status;

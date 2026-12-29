@@ -227,14 +227,36 @@ export function AccountPage() {
             <p className="mt-4 text-sm leading-7 text-muted-foreground">
               {confirmation === 'delete'
                 ? locale.startsWith('zh')
-                  ? '这会永久删除云端资料、书籍、笔记、书签、译文、对话和 AI 配置，并撤销所有登录。游客书库和单独导出的备份不会删除。此操作无法撤销。'
-                  : 'This permanently deletes your cloud profile, books, notes, bookmarks, translations, conversations and AI settings, and revokes all sessions. Guest books and exported backups are retained. This cannot be undone.'
+                  ? '这会永久删除云端资料、积分账户、书籍、笔记、书签、译文、对话和 AI 配置，并撤销所有登录。游客书库和单独导出的备份不会删除。此操作无法撤销。'
+                  : 'This permanently deletes your cloud profile, credit balance, books, notes, bookmarks, translations, conversations and AI settings, and revokes all sessions. Guest books and exported backups are retained. This cannot be undone.'
                 : confirmation === 'signout'
                   ? t('本机书籍和笔记会保留在这个账号的阅读空间。退出后，打开的是原有游客书库。')
                   : t(
                       '所选会话将立即失效，这些设备需要重新登录才能继续使用账号。当前设备不受影响。',
                     )}
             </p>
+            {confirmation === 'delete' && (
+              <p className="mt-3 text-sm leading-6">
+                {locale.startsWith('zh') ? (
+                  <>
+                    如有订阅，请先取消续订。网页订阅可前往
+                    <Link className="text-primary underline" href="/me/billing">
+                      积分与会员
+                    </Link>
+                    管理。Apple App Store 或 Google Play 订阅需在原商店取消，注销账号不会自动取消。
+                  </>
+                ) : (
+                  <>
+                    Cancel renewal before deleting your account. Manage web subscriptions under{' '}
+                    <Link className="text-primary underline" href="/me/billing">
+                      Credits &amp; membership
+                    </Link>
+                    . Cancel Apple App Store or Google Play subscriptions in the original store.
+                    Deleting your account does not cancel them.
+                  </>
+                )}
+              </p>
+            )}
             <div className="mt-7 flex gap-3">
               <Button
                 variant="secondary"

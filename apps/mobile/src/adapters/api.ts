@@ -1,3 +1,6 @@
+import { reportBillingFailure } from '@/api-client/billing-events';
+import { randomUUID } from 'expo-crypto';
+import { deviceHeaders } from './billing-identity';
 import { fetch as nativeFetch } from 'expo/fetch';
 import { CompletionStream, createApiClient, type ReadingQuestion } from '@/api-client';
 import { measured } from './diagnostics';
@@ -56,6 +59,8 @@ async function readingCompletion(
         headers: {
           'Content-Type': 'application/json',
           Accept: 'text/event-stream',
+          ...deviceHeaders(),
+          'Idempotency-Key': randomUUID(),
           Origin: scope.origin,
           ...headers,
         },
@@ -71,6 +76,7 @@ async function readingCompletion(
           // Keep a non-JSON upstream response intact in the error cause.
         }
         scope.assertCurrent();
+        reportBillingFailure(response.status, body);
         const message =
           body && typeof body === 'object' && 'error' in body && typeof body.error === 'string'
             ? body.error

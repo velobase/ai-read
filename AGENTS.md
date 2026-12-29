@@ -9,6 +9,7 @@
 ## General rules
 
 - Keep work focused on multilingual reading and evidence-based AI assistance.
+- ByPage 原生支付和 Web 支付统一采用 velobase/velobase-harness 订单体系。先生成业务订单和支付记录，再调起渠道。以服务端验单驱动交易流水、订阅周期、幂等发货、退款或补单。所有渠道都必须能在后台按订单追溯，禁止绕开订单直接充值。
 - Preserve browser-local data and keep API keys out of persisted UI state and source control.
 - Unless the user explicitly requests otherwise, preserve complete server errors, including name, message, stack, causes, upstream error responses and request correlation. Do not encrypt, redact, truncate or omit diagnostic details by default. A generic client error must not replace the original server exception in logs. Keep logs within the existing protected logging system.
 - Do not add or run unit, integration, or end-to-end tests unless explicitly requested by the user. Type checking, building, and static source review are allowed. Report unverified behavior honestly.

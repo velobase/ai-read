@@ -87,7 +87,7 @@ const zh = {
   accountDelete: '注销账号',
   accountDeleteTitle: '永久注销账号？',
   accountDeleteBody:
-    '将永久删除云端资料、书籍、笔记、书签、译文、对话和 AI 配置，并撤销所有登录。本设备的账号缓存会清除。本机书库和单独导出的备份不会删除。此操作无法撤销。',
+    '如有订阅，请先在原购买渠道取消续订。注销账号不会自动取消 Apple App Store 或 Google Play 订阅。\n\n将永久删除云端资料、积分账户、书籍、笔记、书签、译文、对话和 AI 配置，并撤销所有登录。本设备的账号缓存会清除。本机书库和单独导出的备份不会删除。此操作无法撤销。',
   accountDeleteConfirm: '永久注销',
   accountDeleted: '账号已注销',
   accountDeleteRetained: '本机书库已保留。',
@@ -627,7 +627,7 @@ const en: Record<TextKey, string> = {
   accountDelete: 'Delete account',
   accountDeleteTitle: 'Permanently delete account?',
   accountDeleteBody:
-    'This permanently deletes your cloud profile, books, notes, bookmarks, translations, conversations and AI settings, and revokes all sessions. Account caches on this device will be cleared. Device books and separately exported backups are retained. This cannot be undone.',
+    'If you subscribe, cancel renewal where you purchased it first. Deleting your account does not cancel Apple App Store or Google Play subscriptions.\n\nThis permanently deletes your cloud profile, credit balance, books, notes, bookmarks, translations, conversations and AI settings, and revokes all sessions. Account caches on this device will be cleared. Device books and separately exported backups are retained. This cannot be undone.',
   accountDeleteConfirm: 'Delete permanently',
   accountDeleted: 'Account deleted',
   accountDeleteRetained: 'Your device library has been preserved.',

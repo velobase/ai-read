@@ -14,6 +14,8 @@ import {
 export const fiction = createFictionClient(
   (path, init) => {
     const headers = new Headers(init.headers);
+    if (init.method === 'POST' && !headers.has('Idempotency-Key'))
+      headers.set('Idempotency-Key', crypto.randomUUID());
     const user = storageUserId();
     if (user) {
       headers.set('X-Reader-User', user);

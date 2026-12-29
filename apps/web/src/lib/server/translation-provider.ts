@@ -1,4 +1,5 @@
 import 'server-only';
+import { usageOf } from './billing/charging';
 import { randomUUID } from 'node:crypto';
 import { normalizeAIUrl } from '@/api-client/ai-endpoint';
 import type { ServerAIConfig } from './ai-config';
@@ -158,7 +159,7 @@ export async function translateBatch(
         usage: data.usage,
       }),
     );
-    return result;
+    return { result, usage: usageOf(data.usage) };
   } catch (error) {
     logException('translation.batch.failed', error, {
       requestId,

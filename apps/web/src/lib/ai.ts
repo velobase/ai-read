@@ -1,3 +1,4 @@
+import { reportBillingFailure } from '@/api-client/billing-events';
 import { effectiveBookLanguage, readingScopeParagraphs } from '@/reading';
 import { storageUserId } from './storage-scope';
 import { translationFingerprint } from './translation-prompt';
@@ -29,7 +30,11 @@ export class AIRequestError extends Error {
 async function request(settings: Settings, body: Request, signal: AbortSignal) {
   const response = await fetch('/api/ai', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-reader-user': storageUserId() || '' },
+    headers: {
+      'Content-Type': 'application/json',
+      'x-reader-user': storageUserId() || '',
+      'Idempotency-Key': crypto.randomUUID(),
+    },
     signal,
     body: JSON.stringify({
       ...body,
@@ -38,6 +43,7 @@ async function request(settings: Settings, body: Request, signal: AbortSignal) {
   });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
+    reportBillingFailure(response.status, data);
     throw new AIRequestError(
       data.error || `请求失败（${response.status}）`,
       response.status === 408 || response.status === 429 || response.status >= 500,
@@ -95,6 +101,7 @@ async function readAIStream(
     }
     if (chunk.error) {
       const code = Number(chunk.error.code);
+      reportBillingFailure(code, chunk.error);
       throw new AIRequestError(
         chunk.error.message || '模型返回错误。',
         chunk.error.retryable ?? (code === 408 || code === 429 || code >= 500),

@@ -20,6 +20,10 @@ export const privacyContent = {
       '如果你单独开启书库同步并进入账号书库，该书库中的书籍正文和支持的插图、阅读进度、笔记与书签会与官方服务同步，并可能在后台切换回前台或本机内容变更后继续同步。账号书库与本机书库分开保存；只有你明确选择复制的本机书籍才会进入账号书库。保存的译文、AI 对话历史、阅读设置以及保留的 PDF 原文件不通过书库同步上传。返回本机书库会停止当前账号书库的自动同步，但不会删除服务端已有副本；删除服务端数据请使用账号管理或删除功能。',
     ],
     [
+      '可选的积分、购买与订阅',
+      '开启积分功能时，服务器会按账号或游客标识记录余额、积分收支、任务和邀请奖励，以及相关功能的计费用量。开启付费并使用购买或恢复功能时，iOS 通过 Apple App Store、Android 通过 Google Play 处理付款。App 使用独立的购买账号标识，向服务器提交商品和订单标识、签名交易或购买令牌，用于核实付款、发放权益、处理续订与退款和恢复购买。服务器会记录金额、币种、订单和订阅状态。我们不接收完整银行卡号。游客购买仅在你确认后关联到登录账号，小说存档仍属于游客。注销账号前，请在原购买渠道取消自动续订，注销账号不会自动取消商店订阅。',
+    ],
+    [
       '诊断、分享与客服',
       'App 的操作类别、耗时、结果等诊断保存在本机，不含书籍正文、笔记、搜索词或密钥，不会自动上传。导出阅读包、笔记或诊断会打开系统分享面板，只有你选定的接收方获得文件。联系客服时，你主动发送的邮箱、消息和附件将用于处理请求；不要发送密码或 API Key。客服信息保留至处理所需期间，之后可联系支持邮箱请求删除。',
     ],
@@ -48,6 +52,10 @@ export const privacyContent = {
     [
       'Optional account library',
       'If you enable library synchronization and open your account library, its book text and supported illustrations, reading positions, notes and bookmarks are synchronized with the official service. Synchronization may continue when you return to the foreground or edit library content. Account and device libraries are stored separately; device books enter the account library only when you explicitly copy them. Saved translations, AI conversation history, reading preferences and retained original PDF files are not uploaded through library synchronization. Returning to the device library stops automatic synchronization of the current account library without deleting existing server copies. Use account-management or deletion features to remove server data.',
+    ],
+    [
+      'Optional credits, purchases and subscriptions',
+      'When credits are enabled, the server records your balance, credit activity, metered usage, tasks and referral rewards under your account or guest ID. When paid features are enabled and you buy or restore a purchase, the Apple App Store handles iOS payments and Google Play handles Android payments. The app sends a separate billing account ID, product and order IDs, and a signed transaction or purchase token to the server. We use these details to verify payments, grant benefits, process renewals and refunds, and restore purchases. We record the amount, currency, order and subscription status. We do not receive full card numbers. You must confirm before linking guest purchases to an account. Story saves stay with the guest identity. Before deleting your account, cancel automatic renewal in the original store. Deleting your account does not cancel store subscriptions.',
     ],
     [
       'Diagnostics, sharing and support',

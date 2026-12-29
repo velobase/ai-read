@@ -1,4 +1,6 @@
 'use client';
+import { translationBilling } from '@/api-client/billing-events';
+import { useI18n } from '@/lib/i18n/provider';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useIdentity } from '@/components/auth/identity-provider';
 import { storageUserId } from '@/lib/storage-scope';
@@ -63,6 +65,7 @@ async function api(
   userId: string | null,
   query: Record<string, string> = {},
   command?: { chapter: number; action: 'ensure' | 'retry' },
+  requestKey?: string,
 ) {
   const response = await fetch(
     command
@@ -73,7 +76,7 @@ async function api(
       cache: 'no-store',
       headers: {
         'x-reader-user': userId || '',
-        ...(command ? { 'Content-Type': 'application/json' } : {}),
+        ...(command ? { 'Content-Type': 'application/json', 'Idempotency-Key': requestKey || crypto.randomUUID() } : {}),
       },
       ...(command
         ? { body: JSON.stringify({ book: translationBookSource(book), language, ...command }) }
@@ -114,6 +117,8 @@ export function useBookTranslation(
   const [error, setError] = useState('');
   const [online, setOnline] = useState(true);
   const [refresh, setRefresh] = useState(0);
+  const { locale } = useI18n();
+  const billing = useRef(translationBilling());
   const retryRequested = useRef(false);
   useEffect(() => {
     setError('');
@@ -257,6 +262,7 @@ export function useBookTranslation(
     const active = () => !disposed && storageUserId() === requestUserId;
     let syncing = false;
     let ensured = false;
+    let requestKey: string | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const local = async () => {
       const next = await readManifest(book.id, settings.language);
@@ -319,6 +325,7 @@ export function useBookTranslation(
           requestUserId,
           {},
           !ensured ? { chapter: options.chapter, action } : undefined,
+          !ensured ? (requestKey ??= crypto.randomUUID()) : undefined,
         );
         if (!active()) return;
         ensured = true;
@@ -330,6 +337,7 @@ export function useBookTranslation(
         const hashes = await source;
         if (!active()) return;
         const selected = next.editions.find((e) => e.id === next.selectedId);
+        const payment = billing.current.observe(scope, selected);
         nextPoll = selected?.state === 'ready' ? null : selected?.state === 'active' ? 2000 : 5000;
         if (selected && matchesTranslationSource(selected, hashes.hash, hashes.fingerprint)) {
           const nearby = selected.chapters
@@ -366,11 +374,15 @@ export function useBookTranslation(
             await local();
           }
         }
-        if (active()) setError('');
+        if (active()) setError(payment);
       } catch (cause) {
         nextPoll = 5000;
         console.error('Background translation synchronization failed', { bookId: book.id, cause });
-        if (active()) setError(cause instanceof Error ? cause.message : '翻译进度暂时无法读取。');
+        if (active()) {
+          const payment = billing.current.reject(scope, cause);
+          if (payment) nextPoll = null;
+          setError(payment || (cause instanceof Error ? cause.message : '翻译进度暂时无法读取。'));
+        }
       } finally {
         syncing = false;
         if (active() && nextPoll !== null) timer = setTimeout(() => void sync(), nextPoll);
@@ -427,16 +439,20 @@ export function useBookTranslation(
       : '');
   const loaded = dataCurrent && data.loaded && exactLoaded;
   const completed = edition?.progress?.completed || 0;
+  const issue = error || edition?.error || '';
+  const zh = locale.startsWith('zh');
   const total =
     edition?.progress?.total || book.chapters.reduce((n, c) => n + c.paragraphs.length, 0);
   return {
     sameLanguage,
     loaded,
     online,
-    error: error || edition?.error || '',
+    error: issue === 'membership_required' ? (zh ? '翻译需要会员' : 'Membership required to translate')
+      : issue === 'insufficient_credits' ? (zh ? '翻译积分不足' : 'Insufficient translation credits') : issue,
     pending: !sameLanguage && (!accounts || !!user) && edition?.state !== 'ready',
     progress: total ? Math.min(100, Math.floor((completed / total) * 100)) : 0,
     retry() {
+      billing.current.reset();
       retryRequested.current = true;
       setError('');
       setRefresh((value) => value + 1);

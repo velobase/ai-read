@@ -7,7 +7,7 @@ import { signOut } from 'next-auth/react';
 import { Dialog, DropdownMenu as Menu } from 'radix-ui';
 import {
   ArrowUpRight, BookOpen, Check, ChevronDown, ChevronRight, ChevronsUpDown, Languages,
-  Leaf, LogOut, Menu as MenuIcon, Monitor, Moon, PanelLeft, Settings2, Shield,
+  Leaf, LogOut, Menu as MenuIcon, Monitor, Moon, PanelLeft, ReceiptText, Settings2, Shield, WalletCards,
   Smartphone, Sun, X,
 } from 'lucide-react';
 import { useIdentity } from '@/components/auth/identity-provider';
@@ -19,8 +19,14 @@ type Appearance = 'system' | 'light' | 'dark';
 function navigation(t: Translate) {
   return [
     { href: '/admin', label: t('书城管理', 'Bookstore'), icon: BookOpen },
+    { href: '/admin/billing', label: t('商品与计费', 'Products & billing'), icon: WalletCards },
+    { href: '/admin/orders', label: t('订单管理', 'Orders'), icon: ReceiptText },
     { href: '/admin/updates', label: t('应用热更新', 'App updates'), icon: Smartphone },
   ];
+}
+
+function currentSection(path:string){
+  return path.startsWith('/admin/orders/') ? '/admin/orders' : path;
 }
 
 function remember(name: string, value: string) {
@@ -149,7 +155,7 @@ function Sidebar({
         <span className="admin-sidebar-label admin-subtle">{t('工作区', 'Workspace')}</span>
         {navigation(t).map(({ href, label, icon: Icon }) => (
           <Link key={href} className="admin-nav-link" prefetch={false} href={href} onClick={onNavigate}
-            aria-current={path === href ? 'page' : undefined} title={label} aria-label={label}>
+            aria-current={currentSection(path) === href ? 'page' : undefined} title={label} aria-label={label}>
             <Icon size={17} />
             <span className="admin-sidebar-label">{label}</span>
           </Link>
@@ -178,7 +184,7 @@ export function AdminShell({
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [appearance, setAppearance] = useState(initialAppearance);
   const [drawer, setDrawer] = useState(false);
-  const current = navigation(t).find((item) => item.href === path);
+  const current = navigation(t).find((item) => item.href === currentSection(path));
   const toggleLabel = collapsed ? t('展开侧栏', 'Expand sidebar') : t('收起侧栏', 'Collapse sidebar');
   const sidebar = {
     path,
@@ -239,7 +245,8 @@ export function AdminShell({
 
 export function AdminSignIn() {
   const t = useAdminLanguage();
-  const path = usePathname() === '/admin/updates' ? '/admin/updates' : '/admin';
+  const current = usePathname();
+  const path = navigation(t).some((item) => item.href === currentSection(current)) ? current : '/admin';
   return (
     <section className="admin-sign-in">
       <Shield size={26} />

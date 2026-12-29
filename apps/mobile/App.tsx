@@ -1,3 +1,4 @@
+import { BillingHost } from './src/components/billing';
 import {
   Component,
   useCallback,
@@ -861,6 +862,7 @@ function Main() {
   return (
     <AppContext.Provider value={context}>
       <OverlayProvider>
+        <BillingHost screen={screen}>
         <View style={{ flex: 1, backgroundColor: colors.background }}>
           {/* Keep the status bar stable so toggling reader chrome never shifts safe-area layout. */}
           <StatusBar style={preferences.theme === 'night' ? 'light' : 'dark'} />
@@ -1452,6 +1454,7 @@ function Main() {
           )}
         </Sheet>
         </View>
+        </BillingHost>
       </OverlayProvider>
     </AppContext.Provider>
   );

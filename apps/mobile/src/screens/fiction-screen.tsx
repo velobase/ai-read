@@ -1,3 +1,4 @@
+import { onBalanceChange } from '@/api-client/billing-events';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import Storage from 'expo-sqlite/kv-store';
@@ -102,6 +103,10 @@ function FictionLibrary({ onReading, owner, active }: Props & { owner: string })
       request.current = null;
     };
   }, [active, load, reading]);
+
+  useEffect(() => onBalanceChange(() => {
+    if (active && !catalog?.canGenerate) void load();
+  }), [active, catalog?.canGenerate, load]);
 
   const story = catalog?.stories.find((item) => item.id === session?.save.storyId);
   if (session && catalog && story) {

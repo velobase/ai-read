@@ -21,6 +21,7 @@ const data = z.object({
   }),
   actionId: z.uuid(),
   shortcut: z.boolean().optional(),
+  usage: z.object({ input: z.number(), output: z.number(), cache: z.number() }).optional(),
   createdAt: z.string(),
 });
 type Scene = z.infer<typeof data>;

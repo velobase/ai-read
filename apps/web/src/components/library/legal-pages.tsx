@@ -272,6 +272,38 @@ export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
             </>
           )}
 
+          {isPrivacy && (
+            <div>
+              <h2 className="mb-2 text-base font-semibold text-foreground">
+                {isZh
+                  ? '5. 可选的积分、购买与订阅'
+                  : '5. Optional credits, purchases and subscriptions'}
+              </h2>
+              {isZh ? (
+                <p>
+                  开启积分功能时，我们按账号或游客标识记录余额、积分流水、计费用量、任务和邀请奖励。
+                  开启付费并使用购买、订阅或恢复功能时，网页支付由 Stripe 处理，iOS 和 Android
+                  支付分别由 Apple App Store 和 Google Play
+                  处理。我们使用购买账号标识、商品和订单标识、
+                  交易凭证、金额、币种和订阅状态核实付款、发放权益、处理退款及恢复购买。
+                  我们不接收完整银行卡号。注销前请在原购买渠道取消续订，注销账号不会自动取消商店订阅。
+                </p>
+              ) : (
+                <p>
+                  When credits are enabled, we record your balance, credit activity, metered usage,
+                  tasks and referral rewards under your account or guest ID. When paid features are
+                  enabled and you buy, subscribe or restore a purchase, Stripe handles web payments.
+                  The Apple App Store and Google Play process payments on iOS and Android
+                  respectively. We use billing account, product and order IDs, transaction receipts,
+                  amounts, currencies and subscription status to verify payments, grant benefits,
+                  handle refunds and restore purchases. We do not receive full card numbers. Cancel
+                  renewal where you purchased the subscription before deleting your account. Account
+                  deletion does not cancel store subscriptions.
+                </p>
+              )}
+            </div>
+          )}
+
           <div className="space-y-3 border-t pt-5 text-xs">
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
               <a

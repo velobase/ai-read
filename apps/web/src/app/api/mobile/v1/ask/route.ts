@@ -2,14 +2,14 @@ import { accountBody } from '@/lib/server/account-request';
 import { handleAI } from '@/lib/server/ai';
 import { mobileAI, mobileAIContextKey } from '@/lib/server/mobile-ai';
 import { mobileAuthFailure } from '@/lib/server/mobile-auth';
-import { observedRoute } from '@/logger';
+import { observedRoute, logException } from '@/logger';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const POST = observedRoute('api.ai', async (request: Request) => {
-  let config;
+  let config, userId;
   try {
-    ({ config } = await mobileAI(request));
+    ({ config, userId } = await mobileAI(request));
   } catch (error) {
     return mobileAuthFailure(error);
   }
@@ -131,8 +131,9 @@ export const POST = observedRoute('api.ai', async (request: Request) => {
       body: JSON.stringify(input),
       signal: request.signal,
     });
-    return handleAI(safeRequest, { ...config, accountManaged: true });
-  } catch {
+    return handleAI(safeRequest, { ...config, accountManaged: true }, userId, request);
+  } catch (error) {
+    logException('mobile.ai.input', error);
     return Response.json({ error: 'invalid_reading_question' }, { status: 400 });
   }
 });

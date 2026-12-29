@@ -30,3 +30,11 @@ PDF conversion uses Mozilla PDF.js / pdfjs-dist (Apache-2.0), with its worker, C
 The iOS host uses React Native, Expo and Expo modules (MIT), React Native Safe Area Context (MIT), @xmldom/xmldom (MIT), and Ionicons via @expo/vector-icons (MIT). Their installed notices and exact versions are retained in `apps/mobile/package-lock.json` and the dependency directories. Apple PDFKit, Vision and speech APIs are system frameworks, not bundled third-party implementations.
 
 Optional OpenTelemetry tracing uses @opentelemetry/api, resources, sdk-trace and exporter-trace-otlp-http (Apache-2.0); dependency licenses remain with the installed server distribution.
+
+## Velobase credits
+
+The credit service and input schemas in `apps/web/src/lib/server/billing/credits` are adapted from [velobase-harness](https://github.com/velobase/velobase-harness/tree/a8dd7f5/packages/credits) under the [MIT license](apps/web/src/lib/server/billing/credits/LICENSE). Copyright © 2026 Velobase.
+
+The order records service in `apps/web/src/lib/server/billing/order-records.ts` is adapted from [Velobase payments](https://github.com/velobase/velobase-harness/tree/a8dd7f5/packages/payments) under the same MIT license.
+
+Subscription delivery in `apps/web/src/lib/server/billing/delivery.ts` uses [Velobase subscriptions](https://github.com/velobase/velobase-harness/tree/a8dd7f5/packages/subscriptions) under the same MIT license.

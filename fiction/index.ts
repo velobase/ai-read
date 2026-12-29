@@ -8,6 +8,7 @@ import type { Owner } from './types';
 export { FictionError, type Owner } from './types';
 export { resumeStories } from './pi/harness';
 export { eraseAccountStories } from './erasure';
+export { storyModel };
 
 // The host authenticates the reader. Keep database records and Pi handles inside the engine.
 export function storiesFor(owner: Owner, { canGenerate }: { canGenerate: boolean }) {
@@ -27,8 +28,11 @@ export function storiesFor(owner: Owner, { canGenerate }: { canGenerate: boolean
         async fork(turnId: string, name: string, requestId: string) {
           return read(await fork(owner, save, turnId, name, requestId), canGenerate);
         },
-        advance: (move: FictionMove, onText: (text: string) => void) =>
-          advance(canGenerate, save, move, onText),
+        advance: (
+          move: FictionMove,
+          onText: (text: string) => void,
+          onUsage?: Parameters<typeof advance>[4],
+        ) => advance(canGenerate, save, move, onText, onUsage),
       };
     },
   };

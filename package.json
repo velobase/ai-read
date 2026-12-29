@@ -25,6 +25,7 @@
     "mobile:typecheck": "npm --prefix apps/mobile run typecheck"
   },
   "dependencies": {
+    "@apple/app-store-server-library": "4.0.0",
     "@auth/prisma-adapter": "^2.11.3",
     "@earendil-works/chord": "1.12.0",
     "@earendil-works/pi-ai": "1.12.0",
@@ -44,6 +45,7 @@
     "clsx": "^2.1.1",
     "dotenv": "^18.0.10",
     "fflate": "^0.8.4",
+    "google-auth-library": "11.4.1",
     "jose": "^6.3.1",
     "lucide-react": "^1.96.0",
     "next": "^16.5.3",
@@ -55,6 +57,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "server-only": "^0.0.1",
+    "stripe": "23.4.0",
     "tailwind-merge": "^3.7.3",
     "zod": "^4.6.7"
   },

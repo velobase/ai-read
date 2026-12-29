@@ -14,7 +14,7 @@ async function handlePOST(request: Request) {
   if (enabled && (!userId || request.headers.get('x-reader-user') !== userId))
     return unauthorized();
   try {
-    return await handleAI(request, await serverAIConfig(userId));
+    return await handleAI(request, await serverAIConfig(userId), userId);
   } catch (error) {
     logException('ai.request', error);
     return Response.json({ error: 'AI 配置暂时不可用，请稍后重试。' }, { status: 503 });

@@ -4,7 +4,13 @@ import { auth } from '@/lib/server/auth';
 import { authEnabled } from '@/lib/server/auth-config';
 import { requireMobileSession, MobileAuthError, mobileAuthFailure } from '@/lib/server/mobile-auth';
 import { logException, observedRoute } from '@/logger';
-import { FictionError, storiesFor, type Owner } from '@/fiction';
+import { FictionError, storiesFor, storyModel, type Owner } from '@/fiction';
+import {
+  billingFailure,
+  guestCanGenerate,
+  reserve,
+  type Usage,
+} from '@/lib/server/billing/charging';
 import type { FictionSession } from '@/api-client/fiction';
 
 export const runtime = 'nodejs';
@@ -109,7 +115,10 @@ async function handle(req: Request) {
       process.env.NODE_ENV === 'development' &&
       !authEnabled() &&
       /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(process.env.APP_ORIGIN ?? '');
-    const stories = storiesFor(owner, { canGenerate: !!owner.userId || localPreview });
+    const user = owner.userId || 'guest:' + owner.guestHash;
+    const stories = storiesFor(owner, {
+      canGenerate: !!owner.userId || localPreview || (await guestCanGenerate(user)),
+    });
     if (req.method === 'GET') {
       if (search.has('sessionId')) {
         const session = await stories.open(id.parse(search.get('sessionId')));
@@ -121,15 +130,65 @@ async function handle(req: Request) {
     if (!req.headers.get('content-type')?.startsWith('application/json'))
       throw new FictionError('invalid_request', 415, '需要 JSON 请求。', 'Expected JSON.');
     const data = command.parse(await req.json());
-    if (data.op === 'start')
-      return Response.json(await stories.start(data.storyId, data.language, data.requestId));
+    if (data.op === 'start') {
+      const hold = localPreview
+        ? undefined
+        : await reserve({
+            user,
+            action: 'fiction.start',
+            key: 'start:' + data.requestId,
+            replayable: true,
+            characters: 1,
+          });
+      try {
+        const result = await stories.start(data.storyId, data.language, data.requestId);
+        await hold?.finish(true);
+        return Response.json(result);
+      } catch (error) {
+        await hold?.cancel();
+        throw error;
+      }
+    }
     const session = await stories.open(data.sessionId);
     zh = session.language === 'zh';
     if (data.op === 'fork')
       return Response.json(await session.fork(data.turnId, data.name, data.requestId));
     if (data.op === 'rename') return Response.json(await session.rename(data.name));
-    return stream(zh, (send) => session.advance(data, send));
+    const hold = localPreview
+      ? undefined
+      : await reserve({
+          user,
+          action: 'fiction.turn',
+          key: 'turn:' + data.sessionId + ':' + data.actionId,
+          replayable: true,
+          model: (await storyModel())?.modelId,
+          characters: Array.from('text' in data ? data.text : ' ').length,
+          guestIp:
+            req.headers.get('x-forwarded-for')?.split(',').at(-2)?.trim() ||
+            req.headers.get('x-real-ip') ||
+            'unknown',
+        });
+    return stream(zh, async (send) => {
+      try {
+        let usage: Usage | undefined;
+        const result = await session.advance(data, send, (u) => {
+          usage = u;
+        });
+        const last = result.turns.at(-1);
+        await hold?.finish(
+          true,
+          usage,
+          last?.ending ? result.save.storyId + ':' + last.ending : undefined,
+        );
+        return result;
+      } catch (error) {
+        await hold?.cancel();
+        throw error;
+      }
+    });
   } catch (error) {
+    const bill = billingFailure(error);
+    if (bill) return bill;
     if (error instanceof MobileAuthError) return mobileAuthFailure(error);
     const { status, body } = failure(error, zh);
     return Response.json(body, { status });

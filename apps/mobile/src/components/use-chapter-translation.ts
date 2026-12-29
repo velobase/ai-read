@@ -1,3 +1,4 @@
+import { translationBilling } from '@/api-client/billing-events';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import {
@@ -79,6 +80,7 @@ export function useChapterTranslation(
     progress: null,
     failed: false,
   });
+  const billing = useRef(translationBilling());
   const retryRequest = useRef<(() => void) | null>(null);
   const updatePriority = useRef<(() => void) | null>(null);
   const saved =
@@ -170,6 +172,7 @@ export function useChapterTranslation(
           throw error;
         }
         if (!owns()) return;
+        const payment = billing.current.observe(scope, edition);
         lastChapter = chapter;
         const activeChapter = edition?.chapters.find((c) => c.index === chapter);
         const chapterStatus: Status =
@@ -182,7 +185,7 @@ export function useChapterTranslation(
                 : edition?.state === 'error'
                   ? 'error'
                   : 'loading';
-        publish(chapterStatus);
+        publish(payment ? 'error' : chapterStatus);
         if (edition) await session.download(edition, current.current.chapter);
         if (!owns()) return;
         await refresh();
@@ -207,13 +210,14 @@ export function useChapterTranslation(
         const status = (error as { status?: number }).status;
         const name = error instanceof Error ? error.name : '';
         publish(!status && (name === 'TypeError' || name === 'AbortError') ? 'offline' : 'error');
-        delay = 15000;
+        delay = billing.current.reject(scope, error) ? null : 15000;
       } finally {
         running = false;
         if (delay !== null) schedule(delay);
       }
     }
     retryRequest.current = () => {
+      billing.current.reset();
       action = 'retry';
       publish('loading');
       schedule(0);

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { fetch as nativeFetch } from 'expo/fetch';
 import * as nativeAuth from '../../modules/bypage-auth';
 import { measured } from './diagnostics';
+import { detachGuest } from './billing-identity';
 import { apiOrigin, requireServiceOrigin } from './server-origin';
 import { type MobilePermission } from '@/api-client';
 
@@ -74,8 +75,10 @@ export function initializeAccount() {
     .readSession(origin)
     .then((session) => {
       if (state.revision !== revision) return;
-      if (session) invalidate({ session, loading: false });
-      else publish({ loading: false });
+      if (session) {
+        detachGuest(session.user.id);
+        invalidate({ session, loading: false });
+      } else publish({ loading: false });
       if (session) void refreshAccount();
     })
     .catch(() => {
@@ -160,6 +163,7 @@ async function signIn(
         : nativeAuth.signIn(origin, provider),
     );
     if (revision !== state.revision || state.origin !== origin) throw cancelled();
+    detachGuest(session.user.id);
     invalidate({ session, busy: false, verified: true, issue: '' });
   } finally {
     if (revision === state.revision) publish({ busy: false });

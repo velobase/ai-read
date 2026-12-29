@@ -131,7 +131,7 @@ module.exports = {
   },
   android: {
     package: 'com.velobase.bypage',
-    versionCode: 2,
+    versionCode: 3,
     allowBackup: false,
     blockedPermissions: [
       'android.permission.READ_EXTERNAL_STORAGE',

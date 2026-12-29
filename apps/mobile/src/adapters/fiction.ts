@@ -1,20 +1,11 @@
 import { createFictionClient, saveRequests, type FictionClient } from '@/api-client';
 import { fetch as nativeFetch } from 'expo/fetch';
 import { randomUUID } from 'expo-crypto';
-import Storage from 'expo-sqlite/kv-store';
+import { deviceHeaders, guestId } from './billing-identity';
 import { accountRevision, requestScope } from './account';
 import { apiOrigin } from './server-origin';
 
 const createSave = saveRequests(randomUUID, () => String(accountRevision()));
-
-function guestId() {
-  const key = 'fiction-guest:' + apiOrigin;
-  const saved = Storage.getItemSync(key);
-  if (saved) return saved;
-  const id = randomUUID();
-  Storage.setItemSync(key, id);
-  return id;
-}
 
 // Scope the entire operation, including the response stream, to one account.
 export async function withFictionClient<T>(
@@ -26,6 +17,9 @@ export async function withFictionClient<T>(
     const client = createFictionClient(async (path, init) => {
       const auth = await scope.headers();
       const headers = new Headers(init.headers);
+      for (const [key, value] of Object.entries(deviceHeaders())) headers.set(key, value);
+      if (init.method === 'POST' && !headers.has('Idempotency-Key'))
+        headers.set('Idempotency-Key', randomUUID());
       headers.set('Origin', scope.origin);
       if (auth.Authorization) headers.set('Authorization', auth.Authorization);
       else headers.set('X-Fiction-Guest', guestId());

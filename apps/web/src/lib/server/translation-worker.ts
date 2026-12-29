@@ -1,4 +1,6 @@
 import 'server-only';
+import { reserve, digest, type Charge, type Usage } from './billing/charging';
+import { BillingError } from './billing/config';
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@/prisma/generated/client';
 import { database } from '@/prisma/database';
@@ -99,6 +101,7 @@ export async function runTranslationBatch() {
   });
   if (!candidate) return false;
   let chapterIndex: number | undefined;
+  let charge: Charge | undefined, usage: Usage | undefined;
   let attempts = 0;
   const started = Date.now();
   try {
@@ -165,10 +168,7 @@ export async function runTranslationBatch() {
           )
         )
           continue;
-        if (
-          batch.length &&
-          (characters + pieces[part].length > charCap || batch.length >= partCap)
-        )
+        if (batch.length && (characters + pieces[part].length > charCap || batch.length >= partCap))
           break;
         batch.push({
           id: `${paragraphIndex}.${part}`,
@@ -192,7 +192,18 @@ export async function runTranslationBatch() {
       // Credentials/endpoints always come from the platform; preserve this job's prose style.
       const profile = edition.profile as TranslationProfile;
       config.translationPrompt = profile.translationPrompt;
-      const translated = await translateBatch(
+      charge = await reserve({
+        user: edition.userId,
+        action: 'reading.translate',
+        model: config.model,
+        key:
+          'batch:' +
+          digest(
+            JSON.stringify([edition.id, chapterIndex, batch.map((b) => [b.paragraphId, b.part])]),
+          ),
+        characters,
+      });
+      const response = await translateBatch(
         config,
         {
           editionId: edition.id,
@@ -205,6 +216,8 @@ export async function runTranslationBatch() {
         },
         batch,
       );
+      const translated = response.result;
+      usage = response.usage;
       checkpoint.push(
         ...batch.map((part) => ({
           paragraphId: part.paragraphId,
@@ -245,6 +258,10 @@ export async function runTranslationBatch() {
         string,
         string
       >;
+      const billable = batch.filter((part) => !merged[part.paragraphId]?.trim());
+      await charge?.finish(billable.length > 0, usage, undefined, tx, {
+        characters: billable.reduce((n, x) => n + Array.from(x.text).length, 0),
+      });
       for (const paragraph of original.paragraphs) {
         const candidate = paragraphs[paragraph.id];
         if (typeof candidate !== 'string') continue;
@@ -279,7 +296,9 @@ export async function runTranslationBatch() {
         where: { editionId: edition.id, state: { not: 'ready' } },
         select: { state: true },
       });
-      const hasActive = unfinished.some((item) => item.state === 'queued' || item.state === 'running');
+      const hasActive = unfinished.some(
+        (item) => item.state === 'queued' || item.state === 'running',
+      );
       const hasError = unfinished.some((item) => item.state === 'error');
       await tx.translationEdition.update({
         where: { id: edition.id },
@@ -304,6 +323,8 @@ export async function runTranslationBatch() {
       }),
     );
   } catch (error) {
+    await charge?.cancel();
+    if (error instanceof BillingError && error.status === 402) attempts = MAX_ATTEMPTS - 1;
     logException('translation.worker.batch', error, {
       editionId: candidate.id,
       chapter: chapterIndex,
@@ -324,7 +345,7 @@ export async function runTranslationBatch() {
             attempts: attempts + 1,
             retryAt:
               attempts + 1 >= MAX_ATTEMPTS ? null : new Date(Date.now() + 5000 * 4 ** attempts),
-            error: '这部分译文暂时无法生成。',
+            error: error instanceof BillingError ? error.code : '这部分译文暂时无法生成。',
           },
         });
       const remaining = await tx.translationChapter.findMany({

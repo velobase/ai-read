@@ -1,4 +1,5 @@
 import { logException, observedRoute } from '@/logger';
+import { billingFailure } from '@/lib/server/billing/charging';
 import { auth } from '@/lib/server/auth';
 import { authEnabled } from '@/lib/server/auth-config';
 import {
@@ -87,6 +88,8 @@ export const POST = observedRoute('api.translations.write', async (request: Requ
   } catch (error) {
     if (error instanceof MobileAuthError) return mobileAuthFailure(error);
     logException('translation.ensure', error);
+    const bill = billingFailure(error);
+    if (bill) return bill;
     return Response.json(
       { error: error instanceof TranslationRequestError ? error.code : 'translation_start_failed' },
       {

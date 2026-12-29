@@ -38,6 +38,8 @@ export async function deleteAccount(identity: {
           },
         });
         if (!active) throw new AccountDeletionError(401, 'invalid_session');
+        const { closeStripeAccount } = await import('./billing/payments-stripe');
+        await closeStripeAccount(tx, identity.userId);
         const accounts = await tx.account.findMany({
           where: { userId: identity.userId, provider: 'apple' },
         });

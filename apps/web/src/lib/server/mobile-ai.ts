@@ -45,5 +45,9 @@ export async function mobileAI(request: Request, optional = false) {
   if (!enabled && hasBearer) throw new MobileAuthError('invalid_session');
   const session = enabled ? await requireMobileSession(request) : null;
   const config = await serverAIConfig(session?.user.id);
-  return { config: canUseAI(config) ? config : null, authenticated: !!session };
+  return {
+    config: canUseAI(config) ? config : null,
+    authenticated: !!session,
+    userId: session?.user.id,
+  };
 }
