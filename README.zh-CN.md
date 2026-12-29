@@ -38,7 +38,7 @@
 - [apps/mobile](apps/mobile) 包含 Expo 手机应用和原生阅读模块。
 - [reading](reading) 实现两端共用的书籍导入、阅读导航和进度计算。
 - [api-client](api-client) 提供两端共用的接口请求和数据类型。
-- [fiction](fiction) 在 Next.js 服务内运行[互动小说](docs/interactive-fiction.md)。Pi Durable 管理存档和后台任务，三个 Agent 通过 pi-ai 调用模型，pgvector 用于检索历史场景。
+- [fiction](fiction) 在 Next.js 服务内运行[互动小说](docs/interactive-fiction.md)，基于 Vercel AI SDK 与 PostgreSQL 树形存档实现三视角物理隔离的叙事引擎。
 - [prisma](prisma) 存放数据库模型、迁移和连接代码。[logger.ts](logger.ts) 记录服务端日志。
 - [public](public) 存放网站静态文件。
 

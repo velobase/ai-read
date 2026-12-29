@@ -1,59 +1,46 @@
 # 叶子阅读 · 互动小说
 
-Web 的 `/fiction` 和 App 底部的「互动小说」共用 [API 客户端](../api-client/fiction.ts)。[Web 路由](../apps/web/src/app/api/stories/route.ts) 负责读者身份、请求校验和流式响应，通过 [`@/fiction`](../fiction/index.ts) 完成开局、读档、续写与分支操作。
+Web 的 `/fiction` 和 App 底部的「互动小说」共用 [API 客户端](../api-client/fiction.ts)。[Web 路由](../apps/web/src/app/api/stories/route.ts) 负责读者身份、请求校验和 NDJSON 流式响应，通过 [`@/fiction`](../fiction/index.ts) 完成开局、读档、续写、重命名与分支操作。
 
-引擎随 Next.js 进程运行，共用一个 [Pi Durable Harness](../fiction/pi/harness.ts)。Pi 负责会话、生成、任务恢复和分支，叶子通过故事扩展提供叙事规则，pgvector 保存可重建的旧场景索引。它们共用现有 PostgreSQL，无需单独启动引擎服务或 Noxway 后端。
+引擎直接基于现有 PostgreSQL（`public` schema）与 Vercel AI SDK（`ai` + `@ai-sdk/openai-compatible`）无状态运行，无单写者锁，支持多副本水平扩展与无停机滚动发布。
 
 ## 服务端接口
 
-- Web 路由根据登录状态和本机预览配置决定生成权限，再调用 `storiesFor(owner, { canGenerate })`。返回的对象提供 `catalog`、`start` 和 `open`。
-- `open(id)` 先验证存档归属。之后可调用 `read`、`rename`、`fork` 或 `advance`。数据库记录和 Pi 会话句柄留在引擎内部。
-- [服务启动](../apps/web/src/instrumentation.ts)调用 `resumeStories()` 恢复任务。[账号注销](../apps/web/src/lib/server/account-deletion.ts)在注销事务中调用 `eraseAccountStories` 清理读者数据。
+- Web 路由根据登录状态和本机预览配置决定生成权限，再调用 `storiesFor(owner, { canGenerate })`，提供 `catalog`、`start` 和 `open`。
+- `open(id)` 先验证存档归属，之后可调用 `read`、`rename`、`fork` 或 `advance`。
+- [账号注销](../apps/web/src/lib/server/account-deletion.ts)直接依赖 PostgreSQL 外键 `ON DELETE CASCADE` 自动清理该账号的剧情树、回合节点、摘要与存档。
 
 ## 本地运行
 
-1. Node.js 22.19 或以上版本。在仓库根目录运行 `npm ci` 安装 Web 和服务端依赖。开发手机端时再运行 `npm run mobile:install`。使用已安装 pgvector 的 PostgreSQL，或者使用本项目 Compose 的 PG17 镜像。首次迁移需有安装 vector 扩展和创建 schema 的权限。运行账号在同一数据库内的 `leaf_fiction` schema 需要 USAGE 和 CREATE。
-2. 在仓库根目录的 `.env` 中提供 `DATABASE_URL`、`AI_BASE_URL`、`AI_MODEL`、`AI_API_KEY`。续写需支持 Chat Completions、流式输出和严格 JSON Schema。使用 OpenRouter 时将地址设为 `https://openrouter.ai/api/v1`，嵌入可共用该密钥。若使用其他续写服务，单独提供 `OPENROUTER_API_KEY`。密钥只在服务端读取。
-3. 执行 `npm run db:migrate` 建表并导入三篇中英双语原创开篇。封面与生成记录见 [插画说明](fiction-covers.md)。含早期预览数据的库应先停写并备份，核对所有旧节点、存档归属和分支切点后导入 Pi。存档缺少有效绑定会拒绝读取，不会根据数字 ID 自动认领。
-4. 运行 `npm run dev`。本机免登录预览需要 development 模式、仅回环监听、`APP_ORIGIN=http://127.0.0.1:4185`、`PORT=4185`，不配置登录提供商，并关闭 `AUTH_ENABLED`。访客推进剧情会消耗平台的模型额度。正式环境的续写需要登录。
-5. 在 `apps/mobile` 以 `BYPAGE_MOBILE_ENV=development` 和 `BYPAGE_MOBILE_API_ORIGIN=http://127.0.0.1:4185` 生成和构建 iOS Debug 包。在同样的环境下启动 Metro。加入 `EXPO_PUBLIC_FICTION_PREVIEW=1` 可直接打开互动小说。
+1. Node.js 22.19 或以上版本。在仓库根目录运行 `npm ci` 安装 Web 和服务端依赖；开发手机端时再运行 `npm run mobile:install`。
+2. 在仓库根目录的 `.env` 中提供 `DATABASE_URL`、`AI_BASE_URL`、`AI_MODEL`、`AI_API_KEY`。模型服务需支持 OpenAI Chat Completions 协议与流式输出，密钥只在服务端读取。
+3. 执行 `npm run db:migrate` 建表并导入三篇中英双语原创剧本。封面与生成记录见 [插画说明](fiction-covers.md)。
+4. 运行 `npm run dev`。本机免登录预览需要 development 模式、仅回环监听、`APP_ORIGIN=http://127.0.0.1:4185`、`PORT=4185`，不配置登录提供商，并关闭 `AUTH_ENABLED`。正式环境的续写需要登录。
 
-## 存档与版本
+## 剧本双层结构、存档与零拷贝分支
 
-- [作品与版本](../fiction/stories.ts)中，Story 控制上架和封面。StoryRevision 保存一个语种的完整设定和开篇。发布新版时创建新记录，同一作品、同一语言只能有一个当前发布版本。既有设定不可改写。
-- StorySave 将读者、版本、存档名称和 Pi conversationId 关联起来。服务端先验证账号或访客归属，客户端只持有公开 UUID。分支沿用原来的 revisionId，即使书架已换新版也不会改写旧线。Pi 的 leafread.save 文档单独绑定存档 UUID、读者和版本。读取、生成和建索引都要核对绑定。
-- Pi 会话保存行动、模型回答和剧情条目。读者只看得到已提交的 leafread.turn，内部回答、生成过程和记忆不会直接出现在阅读接口中。
+- **剧本物理分层**：`Story` 控制上架和封面，`StoryRevision` 保存单语种不可变剧本 `script`，在结构上拆为三层：
+  - `catalog`：书架展示用的标题、类型与简介；
+  - `public`：叙述者可见的公开视角、文风、开场处境、角色外在特征、开篇正文与初始选项（不含任何幕后真相）；
+  - `secret`：仅幕后导演可见的世界真相、时间压力阶梯、角色隐藏动机与认知边界、多结局收束原则。
+- **树形回合与 O(1) 分支**：一次开局创建一棵 `StoryTree` 和第 0 轮 `StoryTurn`。平行分支共用同一棵 `StoryTree`，每个 `StorySave` 仅保存指向当前末端 `headTurnId` 的存档指针与列表摘要字段（书架读取零 N+1）。读者从任意历史回合点击分叉（`fork`）时，仅新增一条指向该回合节点的 `StorySave`，无需复制历史节点或回放后台任务。
 
-## 从选择到正文
+## 三个物理隔离视角怎样协作
 
-1. [开局](../fiction/saves.ts)用 Harness.createConversation 的 init 写入作者开篇和初始记忆。浏览开篇无需模型调用。读者改选时，在已提交的剧情条目上调用 Conversation.fork。开局和分支以客户端请求 UUID 标识存档。Pi 将创建回执与新会话一并写入，关系表在独立事务登记。客户端带原编号重试可补齐中断的登记。
-2. [续写入口](../fiction/turns.ts) 在同一个提交中校验进度，配置本轮模型并用 Conversation.admit 接收行动。Pi 以 actionId 去重，忙时拒绝同一条线的其他行动。断网重试沿用原编号，确认终止且没有提交剧情后才换新编号。
-3. [故事扩展](../fiction/pi/extension.ts) 在 GenerationTask.beforeRequest 中读取当前分支、锁定的作品版本和角色记录，组装本轮上下文。Harness 经 pi-ai 调用模型。Conversation.watch 推送的临时正文只做预览，读者退出不取消任务。读档时若 Pi 仍在为当前进度续写，App 和 Web 会用原 actionId 重新接收这次提交的正文。
-4. onYield 校验正文、三个不同的选项或无选项的结局。CommitTurn 在同一个 Pi 事务内追加剧情、安排后台记事并结束提交任务。Submission.wait 结束后再核对行动对应的剧情条目。无效回答不会成为分支起点或下一轮上下文。
-5. Node 服务启动时调用 Harness.resume，按 Pi 保存的任务阶段继续。模型请求发出后、结果保存前若进程中断，恢复可能产生新的上游费用。存档去重无法保证上游只计费一次。
+单次续写按信息可见边界严格拆为三个实时视角，防止真相剧透、选项穿帮与多角色串台：
 
-## 三个 Agent 怎样协作
+1. **视角 1：全知世界导演（`director`）**
+   - 唯一允许读取 `script.secret` 的角色。它不读长篇历史散文，只接收恒定约 2k tokens 的高密度输入：`public + secret`、上一轮结束时的紧凑世界账本 `worldState`、上一轮最终落地的正文与本轮玩家行动。
+   - 单次结构化输出同时完成两件事：核对上轮正文更新紧凑的 `worldState`（记录事实、各角色 `knows / unawareOf` 认知边界与原样字面约定，自动移除已解决线索），并输出本轮脱敏舞台指令 `stageCue`（在场角色、客观结果、主角感官可察觉的表象线索、NPC 外在反应、时钟推进与可选结局标题）。
+2. **视角 2：受控镜头叙述（`narrator`）**
+   - 物理隔绝 `script.secret` 与 `worldState`。上下文采用静态 `script.public` + 原生多轮 `user(行动) / assistant(纯正文)` 对话历史（剥离历史未选选项，最大化命中模型侧 Prompt Prefix Cache）+ 本轮行动与 `stageCue`。
+   - 直接流式输出纯小说正文，无 JSON/XML 包裹，首字即刻推送至客户端。
+3. **视角 3：玩家盲视选项（`agency`）**
+   - 物理隔绝 `script.secret` 与 `stageCue`。仅读取主角公开身份与最近两轮读者真正看到的正文，站在主角有限认知生成 3 个方向互异的行动选项。
+   - 若导演已判定本轮进入自然结局（`endingTitle` 非空），直接跳过该步收束全文；若该步偶发异常，单独降级兜底，绝不丢弃已流式展示的正文。
 
-三个角色共用一个 Harness。每个角色有独立的系统指令、输入和输出结构。只有演戏使用会话的 GenerationTask。后台角色通过 Pi Durable 的会话级 background 任务调用 pi-ai，不向读者会话追加助手消息，也不会自动发起下一次续写。
+## 长程步进式前情摘要与并发控制
 
-1. [演戏](../fiction/agents/writer.ts)负责当轮所有角色、正文和下一步选择。它同时拿到已整理的角色档案、未整理完的正式剧情和最近一轮原文，读者可以在后台记事期间继续选择。
-2. [记事](../fiction/agents/memory.ts)按正式回合顺序处理。同一分支只运行一个记事任务。姓名、性别、称谓和身份只补空位。事实、个人认知、关系和线索按主体和键更新。每次提交同时保存该轮增量、分支记忆、任务进度并安排索引。失败后 Pi 定时重试两次，仍然失败则保留缺口，下一次读档或推进时重接。
-3. 连续三轮日常停滞或连续四次点选可触发[搞事](../fiction/agents/director.ts)。回放、积压、结局、明确休息或玩家已在续写时跳过。触发后重新计数。它可以不提建议，或根据过去某轮提出一个有条件的事件。提交前再次核对当前进度，提议只供这个分支的下一步参考。只有写进正文的事件才会进入记忆。
-
-分叉时 Pi 把可回溯文档还原到所选剧情提交的切点。后台记忆可能晚于该提交。新线只补记切点内可见的回合，按原会话和回合 UUID 复用已有增量，绝不复制母线当前的完整记忆或待用提议。如果原增量还未落库，分支可能独立调用一次记事模型。
-
-## 记忆与模型
-
-- [世界状态](../fiction/memory/world.ts)用 Pi rewindable 文档和文档族保存已知事实、未决线索和各个角色的认知。fork 使用 asOf 回到选定回合。早期单文档记忆在打开对应切点时升级，保留记录来源回合。角色所知由记录和提示词约束，单次叙事仍可能误用其他角色才知道的内容。
-- [索引和召回](../fiction/memory/recall.ts)由 `IndexSceneTask` 和上下文检索逻辑负责。记事完成后，索引任务用 OpenRouter 的[嵌入接口](https://openrouter.ai/docs/api_reference/embeddings)异步索引缺失的行动和场景摘要，开篇用正文。索引按模型名和回合 UUID 去重，进度按分支记录。模型由 StoryModel 的 fiction-embedding 行指定，默认 baai/bge-m3，单独计费。
-- 记事和搞事分别读取 StoryModel 的 `fiction-memory` 和 `fiction-initiative` 行，未配置的角色使用 `fiction`。可分别调整模型和生成参数，服务地址必须与主生成端点一致。三种调用分别计费。普通续写通常调用两次生成模型，有提议任务时再调用一次。
-- 生成前在当前分支的历史回合中用 pgvector 计算余弦距离，结合精确匹配、读者原话和上轮正文。嵌入服务异常时记录错误，仍可用剧情和角色记忆续写。下次成功续写会补齐索引。
-- StoryModel 的 fiction 行控制续写服务和模型。首次使用从环境变量初始化，首次识别 OpenRouter 型号时从 Pi 目录导入能力及成本，之后从数据库读取。同一服务端点的已用型号保留配置快照，供切换型号后恢复任务。更换端点会停用原端点的目录。其他端点需填写 parameters.capabilities，见[模型配置](../fiction/pi/models.ts)。未指定输出长度时采用上游默认值。
-
-## 部署边界
-
-Pi Durable 1.12 的 Harness 借助 [chord-postgres](https://github.com/Tctcl/chord-postgres#before-you-use-it-in-production) 在同一个 PostgreSQL 数据库内持久化。每个存储只支持一个写进程，使用直连或会话级连接池。更新服务时优先让旧写进程先释放连接。若发生短暂重叠，新进程在后台重试取得写连接，再由 Pi 恢复任务。此时互动小说可能暂时不可用。备份与恢复需要同时包含 public 和 leaf_fiction 两个 schema。
-
-## 账号注销
-
-新建存档与账号注销通过用户行锁互斥。Pi 1.12 没有按会话彻底删除历史的公开接口。[注销清理](../fiction/erasure.ts) 只在账号注销验证通过后执行。Apple 授权撤销完成后，新续写短暂排队，等待其他读者已在执行的前台任务。随后关闭本进程的 Harness，取得与 chord-postgres 一致的排他锁，核对存储版本、会话归属和分支关系，再在同一个 PostgreSQL 事务内清理原文、任务、文档、向量和账号。注销事务超时、锁被占用或归属不一致时会中止注销，需稍后重试。升级 Pi 或存储适配器时，必须重新核对清理代码使用的表结构和锁语义。
+- **步进式公开摘要（[`summarizer.ts`](../fiction/summarizer.ts)）**：前 20 轮完整保留原生多轮正文以吃满前缀缓存。从第 15 轮起，后台提前按 10 轮步长生成纯公开前情纪要 `StorySummary`（同样不接触 `script.secret`）并挂载在对应 `StoryTurn` 节点上；超过 20 轮后每 10 轮平滑切换一次前缀锚点，所有同源分支自动共享。
+- **单存档短租约与重连（[`advance.ts`](../fiction/advance.ts)）**：续写按单条 `StorySave` 获取 20 秒短租约并每 8 秒心跳续期，不同玩家与不同分支完全并行。玩家切后台或刷新重连同一 `actionId` 时，同实例直接重新挂接内存实时文本流，跨实例自动等待当前回合落库返回，不报冲突错误；即便进程意外终止，租约也会在 20 秒内自动释放。
+- **模型配置（[`llm.ts`](../fiction/llm.ts)）**：`StoryModel` 表按 `role`（`default`、`director`、`narrator`、`agency`、`summarizer`）配置模型与采样参数。首次运行由环境变量 `AI_BASE_URL` 与 `AI_MODEL` 自动初始化 `default` 行；各角色可指定同端点下的不同型号，默认关闭额外推理思考 token 以降低首字延迟与成本。

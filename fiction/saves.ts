@@ -1,100 +1,131 @@
-import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
-import { Creation, verifySave, type NewSave } from './binding';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@/prisma/generated/client';
+import type { FictionCatalog, FictionSave, FictionSession } from '@/api-client/fiction';
 import { database as db } from '@/prisma/database';
-import type { FictionSave, FictionSession } from '@/api-client/fiction';
-import { conversationOf, durable, createStory, forkStory, headOf, history } from './pi/harness';
-import { definitionOf, languageOf } from './stories';
-import { scheduleMemory } from './agents/memory';
-import { changed, pendingAction, scenes, type Episode } from './scene';
-import { FictionError, type FictionLanguage, type Owner } from './types';
+import { loadPath, toPublicTurn, type PathNode } from './path';
+import {
+  changed,
+  initialWorldState,
+  languageSchema,
+  previewOf,
+  storyScriptSchema,
+  unavailable,
+  type FictionLanguage,
+  type Owner,
+} from './types';
 
-const include = { revision: { select: { storyId: true, language: true } } } as const;
-export type Save = Prisma.StorySaveGetPayload<{ include: typeof include }>;
+export const saveInclude = {
+  tree: {
+    select: {
+      id: true,
+      revisionId: true,
+      revision: {
+        select: {
+          storyId: true,
+          language: true,
+          script: true,
+        },
+      },
+    },
+  },
+} as const;
 
-const unavailable = () =>
-  new FictionError('story_missing', 404, '未找到作品或存档。', 'Story or save not found.');
+export type SaveRecord = Prisma.StorySaveGetPayload<{ include: typeof saveInclude }>;
 
-function save(session: Save, episode: Episode): FictionSave {
-  const head = episode.turn;
+export function toFictionSave(record: SaveRecord): FictionSave {
   return {
-    id: session.id,
-    storyId: session.revision.storyId,
-    language: languageOf.parse(session.revision.language),
-    name: session.name,
-    headId: head.id,
-    number: head.number,
-    ended: !!head.ending,
-    updatedAt: new Date(
-      Math.max(session.updatedAt.getTime(), Date.parse(episode.createdAt)),
-    ).toISOString(),
-    preview: head.ending || head.action || head.content.split('\n')[0]!,
+    id: record.id,
+    storyId: record.tree.revision.storyId,
+    language: languageSchema.parse(record.tree.revision.language),
+    name: record.name,
+    headId: record.headTurnId,
+    number: record.turnCount,
+    ended: record.ended,
+    updatedAt: record.updatedAt.toISOString(),
+    preview: record.preview,
   };
 }
 
-export async function catalog(owner: Owner, language: FictionLanguage, canGenerate: boolean) {
-  const [entries, sessions] = await Promise.all([
+export function viewSession(record: SaveRecord, path: PathNode[]): FictionSession {
+  const head = path.at(-1)!;
+  const save: FictionSave = {
+    ...toFictionSave(record),
+    headId: head.id,
+    number: head.number,
+    ended: Boolean(head.ending),
+    updatedAt: new Date(
+      Math.max(record.updatedAt.getTime(), Date.parse(head.createdAt)),
+    ).toISOString(),
+    preview: previewOf(head),
+  };
+
+  const session: FictionSession = {
+    save,
+    turns: path.map(toPublicTurn),
+  };
+
+  const leaseActive = Boolean(record.leaseUntil && record.leaseUntil.getTime() > Date.now());
+  if (
+    leaseActive &&
+    record.activeHeadId === save.headId &&
+    record.activeActionId &&
+    record.activeAction
+  ) {
+    session.pending = {
+      sessionId: record.id,
+      actionId: record.activeActionId,
+      headId: record.activeHeadId,
+      text: record.activeAction,
+    };
+  }
+
+  return session;
+}
+
+export async function catalog(
+  owner: Owner,
+  language: FictionLanguage,
+  canGenerate: boolean,
+): Promise<FictionCatalog> {
+  const [revisions, saves] = await Promise.all([
     db.storyRevision.findMany({
       where: { language, published: true, story: { published: true } },
-      select: { storyId: true, definition: true, story: { select: { cover: true } } },
+      select: { storyId: true, script: true, story: { select: { cover: true } } },
       orderBy: { story: { sort: 'asc' } },
     }),
     db.storySave.findMany({
-      where: { ...owner, revision: { story: { published: true } } },
-      include,
+      where: { ...owner, tree: { revision: { story: { published: true } } } },
+      include: saveInclude,
+      orderBy: { updatedAt: 'desc' },
     }),
   ]);
-  const saves = await Promise.all(
-    sessions.map(async (session) => save(session, await headOf(session))),
-  );
+
   return {
-    stories: entries.map((entry) => {
-      const { title, genre, blurb } = definitionOf.parse(entry.definition);
-      return { id: entry.storyId, cover: entry.story.cover, title, genre, blurb };
+    stories: revisions.map((entry) => {
+      const { catalog: meta } = storyScriptSchema.parse(entry.script);
+      return {
+        id: entry.storyId,
+        cover: entry.story.cover,
+        title: meta.title,
+        genre: meta.genre,
+        blurb: meta.blurb,
+      };
     }),
-    saves: saves.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    saves: saves.map(toFictionSave),
     canGenerate,
   };
 }
 
-async function createSave(identity: NewSave, name: string, create: () => Promise<bigint>) {
-  const harness = await durable();
-  const { origin, ...save } = identity;
-  return db.$transaction(async (tx) => {
-    // 与注销互斥，避免注销结束后才新建此账号的 Pi 数据。
-    if (save.userId) {
-      const users = await tx.$queryRaw<
-        unknown[]
-      >`SELECT id FROM "User" WHERE id = ${save.userId} FOR KEY SHARE`;
-      if (!users.length) throw unavailable();
-    }
-    await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${save.id}, 0))`;
-    const receipt = await harness.snapshot(Creation, save.id, context);
-    if (receipt && receipt.origin !== origin) throw changed();
-    const existing = await tx.storySave.findUnique({ where: { id: save.id }, include });
-    if (existing) {
-      if (
-        !receipt ||
-        existing.conversationId !== BigInt(receipt.conversationId) ||
-        existing.revisionId !== receipt.revisionId ||
-        existing.guestHash !== save.guestHash ||
-        existing.userId !== save.userId
-      )
-        throw changed();
-      return existing;
-    }
-    const conversationId = receipt ? BigInt(receipt.conversationId) : await create();
-    if (receipt) {
-      save.revisionId = receipt.revisionId;
-      await verifySave(harness, { ...save, conversationId }, context);
-    }
-    return tx.storySave.create({ data: { ...save, name, conversationId }, include });
-  });
-}
-
-function originOf(parts: string[]) {
-  return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+async function guardOwnerInTx(tx: Prisma.TransactionClient, owner: Owner, lockKey: string) {
+  if (owner.userId) {
+    const users = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "User" WHERE id = ${owner.userId} FOR KEY SHARE
+    `;
+    if (!users.length) throw unavailable();
+  }
+  await tx.$queryRaw`
+    SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))
+  `;
 }
 
 export async function start(
@@ -102,89 +133,149 @@ export async function start(
   storyId: string,
   language: FictionLanguage,
   requestId: string,
-): Promise<Save> {
+): Promise<SaveRecord> {
   const revision = await db.storyRevision.findFirst({
     where: { storyId, language, published: true, story: { published: true } },
-    select: { id: true, definition: true },
+    select: { id: true, script: true },
   });
   if (!revision) throw unavailable();
-  const definition = definitionOf.parse(revision.definition);
-  const identity = {
-    id: requestId,
-    ...owner,
-    revisionId: revision.id,
-    origin: originOf(['start', storyId, language]),
-  };
-  return createSave(identity, language === 'zh' ? '初读' : 'First reading', () =>
-    createStory(
-      identity,
-      {
+
+  const script = storyScriptSchema.parse(revision.script);
+  const defaultName = language === 'zh' ? '初读' : 'First reading';
+
+  return db.$transaction(async (tx) => {
+    await guardOwnerInTx(tx, owner, requestId);
+
+    const existing = await tx.storySave.findUnique({
+      where: { id: requestId },
+      include: saveInclude,
+    });
+    if (existing) {
+      if (
+        existing.userId !== owner.userId ||
+        existing.guestHash !== owner.guestHash ||
+        existing.tree.revisionId !== revision.id
+      ) {
+        throw changed();
+      }
+      return existing;
+    }
+
+    const tree = await tx.storyTree.create({
+      data: {
+        ...owner,
+        revisionId: revision.id,
+      },
+    });
+
+    const turn0 = await tx.storyTurn.create({
+      data: {
         id: randomUUID(),
+        treeId: tree.id,
+        parentId: null,
         number: 0,
-        content: definition.opening,
-        choices: definition.choices,
+        actionId: randomUUID(),
         action: null,
+        shortcut: false,
+        worldState: initialWorldState(script, language),
+        stageCue: undefined,
+        content: script.public.opening,
+        choices: [...script.public.choices],
         ending: null,
       },
-      randomUUID(),
-    ),
-  );
-}
+    });
 
-export async function ownedSession(owner: Owner, id: string): Promise<Save> {
-  const session = await db.storySave.findFirst({
-    where: { id, ...owner, revision: { story: { published: true } } },
-    include,
+    return tx.storySave.create({
+      data: {
+        id: requestId,
+        ...owner,
+        treeId: tree.id,
+        name: defaultName,
+        headTurnId: turn0.id,
+        turnCount: 0,
+        ended: false,
+        preview: previewOf(turn0),
+      },
+      include: saveInclude,
+    });
   });
-  if (!session) throw unavailable();
-  return session;
 }
 
-// conversationId 只来自已经校验归属的存档，客户端只持有公开 UUID。
-export function view(session: Save, episodes: Episode[]): FictionSession {
-  return { save: save(session, episodes.at(-1)!), turns: episodes.map((e) => e.turn) };
+export async function ownedSession(owner: Owner, id: string): Promise<SaveRecord> {
+  const record = await db.storySave.findFirst({
+    where: {
+      id,
+      ...owner,
+      tree: { revision: { story: { published: true } } },
+    },
+    include: saveInclude,
+  });
+  if (!record) throw unavailable();
+  return record;
 }
 
-export async function read(session: Save, canGenerate: boolean) {
-  const conversation = await conversationOf(session);
-  return conversation.commit(async (tx) => {
-    const result = view(session, await scenes(tx, conversation.id));
-    // 在同一快照中读取进度和行动。剧情已提交但 Pi 还在结算时，不再挂接旧行动。
-    const input = await pendingAction(tx, conversation.id);
-    // 此时 StorySave 和 Pi 绑定都已持久化，分叉切点缺少的记忆可以安全地异步补齐。
-    if (canGenerate) await scheduleMemory(tx, conversation.id, result.save.number);
-    if (input?.headId === result.save.headId) {
-      const { actionId, headId, action } = input;
-      result.pending = { sessionId: session.id, actionId, headId, text: action };
-    }
-    return result;
-  }, context);
+export async function read(record: SaveRecord): Promise<FictionSession> {
+  const fresh = await db.storySave.findUnique({
+    where: { id: record.id },
+    include: saveInclude,
+  });
+  if (!fresh) throw unavailable();
+  const path = await loadPath(fresh.headTurnId);
+  return viewSession(fresh, path);
 }
 
 export async function fork(
   owner: Owner,
-  session: Save,
+  source: SaveRecord,
   turnId: string,
   name: string,
   requestId: string,
-) {
-  const episodes = await history(session);
-  const head = episodes.find(({ turn }) => turn.id === turnId);
-  if (!head) throw unavailable();
-  const identity = {
-    id: requestId,
-    ...owner,
-    revisionId: session.revisionId,
-    origin: originOf(['fork', session.id, turnId, name]),
-  };
-  return createSave(identity, name, () => forkStory(session, head.entryId, identity));
+): Promise<SaveRecord> {
+  const path = await loadPath(source.headTurnId);
+  const target = path.find((node) => node.id === turnId);
+  if (!target) throw unavailable();
+
+  return db.$transaction(async (tx) => {
+    await guardOwnerInTx(tx, owner, requestId);
+
+    const existing = await tx.storySave.findUnique({
+      where: { id: requestId },
+      include: saveInclude,
+    });
+    if (existing) {
+      if (
+        existing.userId !== owner.userId ||
+        existing.guestHash !== owner.guestHash ||
+        existing.treeId !== source.treeId ||
+        existing.headTurnId !== target.id ||
+        existing.name !== name
+      ) {
+        throw changed();
+      }
+      return existing;
+    }
+
+    return tx.storySave.create({
+      data: {
+        id: requestId,
+        ...owner,
+        treeId: source.treeId,
+        name,
+        headTurnId: target.id,
+        turnCount: target.number,
+        ended: Boolean(target.ending),
+        preview: previewOf(target),
+      },
+      include: saveInclude,
+    });
+  });
 }
 
-export async function rename(session: Save, name: string) {
+export async function rename(record: SaveRecord, name: string): Promise<FictionSave> {
   const updated = await db.storySave.update({
-    where: { id: session.id },
+    where: { id: record.id },
     data: { name, updatedAt: new Date() },
-    include,
+    include: saveInclude,
   });
-  return save(updated, await headOf(updated));
+  return toFictionSave(updated);
 }

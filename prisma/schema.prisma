@@ -29,7 +29,8 @@ model User {
   aiConnection        AIConnection?
   translationEditions TranslationEdition[]
   translationSelections TranslationSelection[]
-  storySaves StorySave[]
+  storyTrees            StoryTree[]
+  storySaves            StorySave[]
 }
 
 model AIConnection {
@@ -318,55 +319,113 @@ model CatalogCollectionItem {
   @@id([collectionId, bookId])
 }
 
-// 目录控制可见性，语言版本控制新开局使用的设定。
+// 目录控制可见性，语言版本控制新开局使用的双层（public / secret）剧本设定。
 model Story {
-  id          String   @id
-  sort        Int
-  cover       String
-  published   Boolean  @default(false)
-  revisions   StoryRevision[]
+  id        String          @id
+  sort      Int
+  cover     String
+  published Boolean         @default(false)
+  revisions StoryRevision[]
 }
 
 model StoryRevision {
-  id         String      @id @default(uuid())
-  storyId    String
-  language   String
-  definition Json
-  published  Boolean     @default(false)
-  story      Story       @relation(fields: [storyId], references: [id], onUpdate: Restrict)
-  saves      StorySave[]
+  id        String      @id @default(uuid())
+  storyId   String
+  language  String
+  script    Json
+  published Boolean     @default(false)
+  createdAt DateTime    @default(now())
+  story     Story       @relation(fields: [storyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  trees     StoryTree[]
 
   @@unique([storyId, language], where: { published: true })
 }
 
 model StoryModel {
-  id        String @id
-  baseUrl   String
-  model     String
-  parameters Json @default("{}")
+  role            String  @id
+  baseUrl         String
+  model           String
+  temperature     Float?
+  reasoningEffort String?
+  maxTokens       Int?
+}
+
+model StoryTree {
+  id         String         @id @default(uuid())
+  userId     String?
+  guestHash  String?
+  revisionId String
+  createdAt  DateTime       @default(now())
+  user       User?          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  revision   StoryRevision  @relation(fields: [revisionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  turns      StoryTurn[]
+  saves      StorySave[]
+  summaries  StorySummary[]
+
+  @@index([userId])
+  @@index([guestHash])
+  @@index([revisionId])
+}
+
+model StoryTurn {
+  id         String        @id @default(uuid())
+  treeId     String
+  parentId   String?
+  number     Int
+  actionId   String
+  action     String?
+  shortcut   Boolean       @default(false)
+  worldState Json
+  stageCue   Json?
+  content    String
+  choices    String[]
+  ending     String?
+  metrics    Json          @default("{}")
+  createdAt  DateTime      @default(now())
+  tree       StoryTree     @relation(fields: [treeId], references: [id], onDelete: Cascade)
+  parent     StoryTurn?    @relation("StoryTurnPath", fields: [parentId], references: [id], onDelete: Cascade)
+  children   StoryTurn[]   @relation("StoryTurnPath")
+  heads      StorySave[]   @relation("StorySaveHead")
+  summary    StorySummary?
+
+  @@unique([parentId, actionId])
+  @@index([treeId, number])
+}
+
+model StorySummary {
+  turnId        String    @id
+  treeId        String
+  throughNumber Int
+  publicSummary String
+  createdAt     DateTime  @default(now())
+  turn          StoryTurn @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  tree          StoryTree @relation(fields: [treeId], references: [id], onDelete: Cascade)
+
+  @@index([treeId, throughNumber])
 }
 
 model StorySave {
-  id             String        @id @default(uuid())
+  id             String    @id @default(uuid())
   userId         String?
   guestHash      String?
-  revisionId     String
+  treeId         String
   name           String
-  conversationId BigInt        @unique
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @default(now())
-  revision       StoryRevision @relation(fields: [revisionId], references: [id], onUpdate: Restrict)
-  user           User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  headTurnId     String
+  turnCount      Int       @default(0)
+  ended          Boolean   @default(false)
+  preview        String
+  activeActionId String?
+  activeHeadId   String?
+  activeAction   String?
+  leaseToken     String?
+  leaseUntil     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @default(now())
+  user           User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tree           StoryTree @relation(fields: [treeId], references: [id], onDelete: Cascade)
+  headTurn       StoryTurn @relation("StorySaveHead", fields: [headTurnId], references: [id], onDelete: Cascade)
 
-  @@index([revisionId])
   @@index([userId, updatedAt])
   @@index([guestHash, updatedAt])
-}
-
-// 可从 Pi 历史重建的索引，正文与角色状态只保存在 Pi Durable。
-model StoryEmbedding {
-  turnId    String
-  model     String
-  embedding Unsupported("vector")
-  @@id([turnId, model])
+  @@index([treeId])
 }

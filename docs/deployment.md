@@ -4,7 +4,7 @@ For native update channels, the optional Web admin credentials, and rollback ins
 
 Production origin: https://leafread.ai. Application source: `velobase/ai-read` (`main`). Desired Kubernetes state: `velobase/gitops`, `apps/leafread/overlays/prod`; Argo CD application `leafread-prod`.
 
-Build from the repository root. The Dockerfile installs Web and server dependencies with the root lockfile. Next.js serves the web UI and API and runs the Pi engine in that same process. The runtime image copies `apps/web/.next/standalone/` and starts `node apps/web/server.js`. The migration image uses the root `prisma/` directory. Expo keeps a separate install and build in `apps/mobile`.
+Build from the repository root. The Dockerfile installs Web and server dependencies with the root lockfile. Next.js serves the web UI and API, including the stateless interactive fiction engine. The runtime image copies `apps/web/.next/standalone/` and starts `node apps/web/server.js`. The migration image uses the root `prisma/` directory. Expo keeps a separate install and build in `apps/mobile`.
 
 ## Network
 
@@ -18,9 +18,7 @@ Keep Prisma CLI, Client and the PostgreSQL adapter on the same 7.10.1 release. T
 
 LeafRead uses its own `leafread` database on the existing private Cloud SQL PostgreSQL instance. `leafread_migrator` owns only this database and applies migrations; `leafread_app` has application DML privileges. Neither account can create databases or roles. PostgreSQL connections pass through a loopback Cloud SQL Auth Proxy sidecar using GKE Workload Identity. No database listener is exposed publicly by this deployment.
 
-Interactive fiction runs one Pi Durable Harness in the web process. Use one serving replica, a direct or session-pooled connection and the vector extension in the existing database. The fiction schema migration creates `leaf_fiction` and grants `leafread_app` USAGE and CREATE there on the production `leafread` database. Custom roles need the same schema-local privileges. Chord creates its own tables and views under that role. Keep `public` and `leaf_fiction` in the same backup and restore them together.
-
-A rolling update briefly overlaps two processes. The new process retries the exclusive writer lock in the background and resumes Pi when the old process releases it. Fiction may be unavailable during handoff. The general readiness endpoint must allow the old pod to terminate. Check the fiction writer separately after handoff. For changes that require an incompatible database migration, drain the previous writer before applying it.
+Interactive fiction stores story revisions, turn trees, stepped public summaries and reader saves in the main `public` PostgreSQL schema. Concurrency is coordinated per save row with short expiring leases, so multiple web replicas can serve interactive fiction concurrently and roll out without writer-lock handoff downtime.
 
 Kubernetes Secrets `leafread-runtime` and `leafread-migration` are provisioned outside Git in namespace `leafread-prod`. Runtime requires `DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, and `AUTH_GOOGLE_SECRET`. The production session secret differs from local development. Google OAuth registers `https://leafread.ai/api/auth/callback/google`; existing local callbacks remain supported. Never bake `.env` or runtime credentials into images.
 

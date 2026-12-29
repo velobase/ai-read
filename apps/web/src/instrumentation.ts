@@ -9,11 +9,6 @@ export async function register() {
     startTranslationWorker();
     const { registerTracing } = await import('./lib/server/tracing');
     const { logEvent } = await import('@/logger');
-    if (process.env.DATABASE_URL) {
-      // 无需等待读者重新打开存档，恢复 Pi 已接收的续写和索引任务。
-      const { resumeStories } = await import('@/fiction');
-      resumeStories();
-    }
     try {
       registerTracing();
     } catch (error) {
