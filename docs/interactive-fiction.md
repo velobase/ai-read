@@ -18,6 +18,19 @@ Web 的 `/fiction` 和 App 底部的「互动小说」共用 [API 客户端](../
 4. 运行 `npm run dev`。本机免登录预览需要 development 模式、仅回环监听、`APP_ORIGIN=http://127.0.0.1:4185`、`PORT=4185`，不配置登录提供商，并关闭 `AUTH_ENABLED`。访客推进剧情会消耗平台的模型额度。正式环境的续写需要登录。
 5. 在 `apps/mobile` 以 `BYPAGE_MOBILE_ENV=development` 和 `BYPAGE_MOBILE_API_ORIGIN=http://127.0.0.1:4185` 生成和构建 iOS Debug 包。在同样的环境下启动 Metro。加入 `EXPO_PUBLIC_FICTION_PREVIEW=1` 可直接打开互动小说。
 
+## 单机追踪
+
+完成本地运行的前三步后，在仓库根目录执行 `npm run fiction:trace`。输入行动或选项编号，空行结束。开篇来自已发布的故事，续写、记事、剧情提议和嵌入按实际调用计费。
+
+```sh
+npm run fiction:trace -- 2 1 1 2
+npm run fiction:trace -- --story tide --full -i "我问他怎么知道我喝茶不放糖"
+```
+
+[脚本](../scripts/trace-fiction.ts)直接调用 `storiesFor` 的开局、读档和续写。每轮分别记录从模型请求到首个数据块、从提交行动到首次正文预览、前台完成和后台完成的耗时。为方便逐轮核对，脚本等后台任务完成再接受下一轮输入，`-i` 在给定行动跑完后继续交互。
+
+本机 PostgreSQL 账号需有建 schema 的权限。脚本使用临时 schema 隔离存档、Pi 会话和向量，正常退出时清理。完整模型请求体、响应原文、Pi 追踪树和费用保存在 `work/fiction-traces/*.jsonl`，含故事及玩家原文，请勿公开。加 `--full` 同时在终端打印全文。
+
 ## 存档与版本
 
 - [作品与版本](../fiction/stories.ts)中，Story 控制上架和封面。StoryRevision 保存一个语种的完整设定和开篇。发布新版时创建新记录，同一作品、同一语言只能有一个当前发布版本。既有设定不可改写。
