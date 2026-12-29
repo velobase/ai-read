@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import * as Speech from 'expo-speech';
 import { createSpeechDiagnostics, type SpeechMetrics } from '../adapters/diagnostics';
 import {
@@ -257,7 +257,8 @@ class SpeechController {
     this.watchStart(run, flight);
     try {
       Speech.speak(flight.chunk.text, {
-        language: segment.language,
+        // Expo's Android engine passes the tag to Locale.Builder.setLanguage.
+        language: Platform.OS === 'android' ? segment.language?.split('-')[0] : segment.language,
         rate: run.rate,
         useApplicationAudioSession: false,
         onStart: () => {
@@ -381,11 +382,14 @@ class SpeechController {
   };
   pause = (): Promise<void> => {
     const run = this.run;
-    if (!run || !this.current(run) || run.terminal) return Promise.resolve();
+    if (!run || !this.current(run) || run.terminal || run.desired === 'paused')
+      return Promise.resolve();
     // AVSpeech's pause can return false before an utterance actually starts,
     // but Expo discards that boolean. Cancel pending startup instead of claiming
     // a successful pause while a late native start could keep speaking.
-    if (run.flight && !run.flight.started)
+    // Android TextToSpeech supports stop, but not pause or resume. Rebuild the
+    // remaining utterance at the last reported UTF-16 boundary before stopping.
+    if (Platform.OS === 'android' || (run.flight && !run.flight.started))
       return this.replace(run.plan, run.rate, run.index, true, run.offset, 'pause');
     run.desired = 'paused';
     this.diagnostics.record('pause', this.metrics(run));

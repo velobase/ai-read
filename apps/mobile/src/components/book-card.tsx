@@ -3,7 +3,7 @@ import { getBookCover } from '../adapters/database';
 import { Image, Pressable, Text, View } from 'react-native';
 import type { Book } from '@/reading';
 import type { ShelfBook } from '../adapters/database';
-import { useApp } from '../context';
+import { chineseSerifFont, serifFont, useApp } from '../context';
 import { useLibrary } from '../library-context';
 import { Icon, IconButton } from './ui';
 
@@ -70,7 +70,7 @@ export function Cover({ book, width = 64 }: { book: CoverBook; width?: number })
             lineBreakStrategyIOS="standard"
             style={{
               color: colors.ink,
-              fontFamily: cjk ? 'SongtiSC-Regular' : 'Georgia',
+              fontFamily: cjk ? chineseSerifFont : serifFont,
               fontSize: Math.max(10, Math.round(width * titleRatio)),
               lineHeight: Math.max(14, Math.round(width * titleRatio * 1.4)),
             }}

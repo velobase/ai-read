@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { FlatList, Pressable, Text, View } from 'react-native';
 import {
   isPdfBook,
   type Book,
@@ -9,13 +8,14 @@ import {
 } from '@/reading';
 import { useApp } from '../context';
 import { useLibrary } from '../library-context';
+import { analytics } from '../adapters/analytics';
 import {
   NativePageView,
   type NativeHighlightPressEvent,
   type NativeSelectionEvent,
   type SelectionRect,
 } from './native-page-view';
-import { HighlightedPassage, passageRanges, type PassageSelection } from './passage';
+import type { PassageSelection } from './passage';
 import {
   referencesByParagraph,
   type ReadingReference,
@@ -333,6 +333,7 @@ export function PaginatedChapter(props: Props) {
   };
 
   const handleHighlightPress = (event: NativeHighlightPressEvent) => {
+    analytics?.capture('reader_highlight_pressed');
     callbacks.current.onHighlightPress({
       noteId: event.noteId,
       paragraph: event.paragraph,
@@ -343,107 +344,69 @@ export function PaginatedChapter(props: Props) {
     });
   };
 
-  if (NativePageView) {
-    return (
-      <NativePageView
-        style={{ flex: 1 }}
-        chapterJSON={chapterJSON}
-        anchorJSON={anchorJSON}
-        effect={prefs.pageEffect}
-        clearSelectionNonce={clearSelectionNonce}
-        onPageChange={({ nativeEvent }) => {
-          if (nativeEvent.chapterIndex !== chapterIndex) {
-            callbacks.current.onChapterChange(nativeEvent.chapterIndex);
-          }
-          callbacks.current.onPage(nativeEvent.page, nativeEvent.totalPages);
-          callbacks.current.onVisibleParagraphs(nativeEvent.visibleParagraphs || []);
-          callbacks.current.onReferences(
-            (nativeEvent.references || []).map((ref) => ({
-              id: ref.id,
-              label: ref.label,
-              origin: {
-                paragraph: ref.paragraph,
-                textOffset: ref.start,
-                textSource: 'original' as const,
-              },
-            })),
-          );
-          if (nativeEvent.paragraph && nativeEvent.userTurn) {
-            callbacks.current.onPosition(
-              nativeEvent.paragraph,
-              nativeEvent.textOffset || 0,
-              nativeEvent.textSource || 'original',
-              nativeEvent.chapterIndex,
-            );
-          }
-        }}
-        onInteractionChange={({ nativeEvent }) =>
-          callbacks.current.onInteractionChange(nativeEvent.active)
-        }
-        onCenterTap={() => callbacks.current.onTap()}
-        onSelect={({ nativeEvent }) => handleNativeSelect(nativeEvent)}
-        onHighlightPress={({ nativeEvent }) => handleHighlightPress(nativeEvent)}
-        onBoundary={({ nativeEvent }) => callbacks.current.onBoundary(nativeEvent.direction)}
-        onImagePress={({ nativeEvent }) => {
-          const img = nearbyImages.find((entry) => entry.placement.id === nativeEvent.placementId);
-          if (img) callbacks.current.onImage(img);
-        }}
-        onImageError={({ nativeEvent }) => {
-          const img = nearbyImages.find((entry) => entry.placement.id === nativeEvent.placementId);
-          if (!img || repairedImages.current.has(img.asset.id)) return;
-          repairedImages.current.add(img.asset.id);
-          imageFiles.repair(img.asset.id);
-        }}
-        onReferencePress={({ nativeEvent }) => {
-          callbacks.current.onReference(nativeEvent.id, {
-            paragraph: nativeEvent.paragraph,
-            textOffset: nativeEvent.start,
-            textSource: 'original',
-          });
-        }}
-      />
-    );
-  }
-
-  // Minimal JS fallback when native module is unavailable (e.g. non-iOS).
-  const chapter = book.chapters[chapterIndex];
+  if (!NativePageView) return null;
   return (
-    <FlatList
-      data={chapter?.paragraphs || []}
-      keyExtractor={(p) => p.id}
-      contentContainerStyle={{ paddingHorizontal: 26, paddingVertical: 16, gap: 18 }}
-      renderItem={({ item }) => (
-        <Pressable
-          onPress={() => callbacks.current.onTap()}
-          onLongPress={() =>
-            callbacks.current.onInlineSelect({
-              selection: {
-                paragraph: item,
-                source: 'original',
-                text: item.text,
-                start: 0,
-                end: item.text.length,
-                language,
-              },
-              rect: { x: 26, y: 120, width: 200, height: 32 },
-            })
-          }
-        >
-          <Text
-            style={{
-              color: colors.ink,
-              fontSize: prefs.fontSize,
-              lineHeight: prefs.fontSize * prefs.lineHeight,
-              fontFamily: prefs.serif ? 'Georgia' : undefined,
-            }}
-          >
-            <HighlightedPassage
-              text={item.text}
-              ranges={passageRanges(notes, item.id, item.text, 'original')}
-            />
-          </Text>
-        </Pressable>
-      )}
+    <NativePageView
+      style={{ flex: 1 }}
+      chapterJSON={chapterJSON}
+      anchorJSON={anchorJSON}
+      effect={prefs.pageEffect}
+      clearSelectionNonce={clearSelectionNonce}
+      onPageChange={({ nativeEvent }) => {
+        if (nativeEvent.chapterIndex !== chapterIndex) {
+          callbacks.current.onChapterChange(nativeEvent.chapterIndex);
+        }
+        callbacks.current.onPage(nativeEvent.page, nativeEvent.totalPages);
+        callbacks.current.onVisibleParagraphs(nativeEvent.visibleParagraphs || []);
+        callbacks.current.onReferences(
+          (nativeEvent.references || []).map((ref) => ({
+            id: ref.id,
+            label: ref.label,
+            origin: {
+              paragraph: ref.paragraph,
+              textOffset: ref.start,
+              textSource: 'original' as const,
+            },
+          })),
+        );
+        if (nativeEvent.paragraph && nativeEvent.userTurn) {
+          analytics?.capture('reader_page_turned');
+          callbacks.current.onPosition(
+            nativeEvent.paragraph,
+            nativeEvent.textOffset || 0,
+            nativeEvent.textSource || 'original',
+            nativeEvent.chapterIndex,
+          );
+        }
+      }}
+      onInteractionChange={({ nativeEvent }) =>
+        callbacks.current.onInteractionChange(nativeEvent.active)
+      }
+      onCenterTap={() => callbacks.current.onTap()}
+      onSelect={({ nativeEvent }) => handleNativeSelect(nativeEvent)}
+      onHighlightPress={({ nativeEvent }) => handleHighlightPress(nativeEvent)}
+      onBoundary={({ nativeEvent }) => callbacks.current.onBoundary(nativeEvent.direction)}
+      onImagePress={({ nativeEvent }) => {
+        const img = nearbyImages.find((entry) => entry.placement.id === nativeEvent.placementId);
+        if (img) {
+          analytics?.capture('reader_image_pressed');
+          callbacks.current.onImage(img);
+        }
+      }}
+      onImageError={({ nativeEvent }) => {
+        const img = nearbyImages.find((entry) => entry.placement.id === nativeEvent.placementId);
+        if (!img || repairedImages.current.has(img.asset.id)) return;
+        repairedImages.current.add(img.asset.id);
+        imageFiles.repair(img.asset.id);
+      }}
+      onReferencePress={({ nativeEvent }) => {
+        analytics?.capture('reader_reference_pressed');
+        callbacks.current.onReference(nativeEvent.id, {
+          paragraph: nativeEvent.paragraph,
+          textOffset: nativeEvent.start,
+          textSource: 'original',
+        });
+      }}
     />
   );
 }

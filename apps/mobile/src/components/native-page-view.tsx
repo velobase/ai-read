@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react';
-import { Platform, type NativeSyntheticEvent, type ViewProps } from 'react-native';
+import type { NativeSyntheticEvent, ViewProps } from 'react-native';
 import { requireNativeViewManager, requireOptionalNativeModule } from 'expo-modules-core';
 
 type Event<T> = (event: NativeSyntheticEvent<T>) => void;
@@ -66,6 +66,6 @@ export const nativeReaderSupportsImages = (nativeReader?.mediaVersion || 0) >= 1
 export const nativeReaderSupportsReferences = (nativeReader?.referencesVersion || 0) >= 1;
 
 export const NativePageView: ComponentType<NativePageProps> | null =
-  Platform.OS === 'ios' && nativeReader
+  nativeReader
     ? requireNativeViewManager<NativePageProps>('ByPageReader')
     : null;

@@ -13,6 +13,7 @@ import {
 import {
   ActivityIndicator,
   Animated,
+  BackHandler,
   Easing,
   Keyboard,
   LayoutAnimation,
@@ -358,6 +359,14 @@ function SheetSurface({
   onExitedRef.current = onExited;
   const closeRef = useRef(close);
   closeRef.current = close;
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !shown) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeRef.current();
+      return true;
+    });
+    return () => back.remove();
+  }, [shown]);
   const detentRef = useRef(detent);
   detentRef.current = detent;
   const hasTwoDetentsRef = useRef(hasTwoDetents);
@@ -368,9 +377,10 @@ function SheetSurface({
   }, [shown, defaultDetent]);
 
   useEffect(() => {
-    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const subShow = Keyboard.addListener(showEvent, (event) => {
+    // Android uses adjustResize. Subtracting the IME height again would move
+    // the note editor and search sheets off the top of a small display.
+    if (Platform.OS === 'android') return;
+    const subShow = Keyboard.addListener('keyboardWillShow', (event) => {
       const duration = event.duration || 220;
       LayoutAnimation.configureNext({
         duration,
@@ -378,7 +388,7 @@ function SheetSurface({
       });
       setKeyboardHeight(event.endCoordinates.height);
     });
-    const subHide = Keyboard.addListener(hideEvent, (event) => {
+    const subHide = Keyboard.addListener('keyboardWillHide', (event) => {
       const duration = event.duration || 200;
       LayoutAnimation.configureNext({
         duration,

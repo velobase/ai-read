@@ -591,10 +591,7 @@ function Main() {
   useEffect(() => () => clearTimeout(openingTimer.current), []);
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (readerVisible && reader) {
-        closeReader();
-        return true;
-      }
+      if (readerVisible && reader) return false; // Reader owns selection, menus and the final position flush.
       if (detail) {
         setDetail(null);
         return true;
@@ -610,7 +607,7 @@ function Main() {
       return false;
     });
     return () => subscription.remove();
-  }, [readerVisible, reader, tab, detail, page, closeReader, selectTab]);
+  }, [readerVisible, reader, tab, detail, page, selectTab]);
   const importBook = useCallback(
     async (incoming?: PendingDocument) => {
       if (

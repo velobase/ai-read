@@ -4,6 +4,7 @@ const environment = process.env.BYPAGE_MOBILE_ENV || 'development';
 if (!['development', 'production'].includes(environment))
   throw new Error('Invalid BYPAGE_MOBILE_ENV');
 const officialOrigin = 'https://leafread.ai';
+const bookTypes = ['application/pdf', 'application/epub+zip', 'text/plain', 'application/json'];
 // Only local development builds can use a loopback backend. There is no
 // customer-selectable server, and release builds always use the official service.
 const apiOrigin = process.env.BYPAGE_MOBILE_API_ORIGIN || officialOrigin;
@@ -25,9 +26,16 @@ if (apiOrigin !== officialOrigin) {
   }
 }
 
-// Only the internal TestFlight build supplies this public project token.
-const testFlightPostHogKey = process.env.BYPAGE_TF_POSTHOG_KEY?.trim();
-if (testFlightPostHogKey && !/^phc_[a-zA-Z0-9_-]+$/.test(testFlightPostHogKey))
+// Only internal builds receive the public project token. EAS sets the
+// channel on hosted builds, while local preview APKs need it in the manifest.
+const androidPreview = process.env.BYPAGE_ANDROID_PREVIEW === '1';
+const previewPostHogKey = (androidPreview
+  ? process.env.BYPAGE_ANDROID_POSTHOG_KEY
+  : process.env.BYPAGE_TF_POSTHOG_KEY
+)?.trim();
+if (androidPreview && (environment !== 'production' || !previewPostHogKey))
+  throw new Error('Android preview requires production services and BYPAGE_ANDROID_POSTHOG_KEY');
+if (previewPostHogKey && !/^phc_[a-zA-Z0-9_-]+$/.test(previewPostHogKey))
   throw new Error('Expected a public PostHog project token');
 
 module.exports = {
@@ -39,24 +47,22 @@ module.exports = {
   runtimeVersion: { policy: 'fingerprint' },
   updates: {
     url: `https://u.expo.dev/${projectId}`,
+    ...(androidPreview ? { requestHeaders: { 'expo-channel-name': 'preview' } } : {}),
     enabled: environment === 'production',
     // Start with cached code. Apply a downloaded update on a later cold start.
     checkAutomatically: 'ON_LOAD',
     fallbackToCacheTimeout: 0,
   },
   locales: {
-    en: { CFBundleDisplayName: 'LeafRead' },
-    'zh-Hans': { CFBundleDisplayName: '叶子阅读' },
-    'zh-Hant': { CFBundleDisplayName: '葉子閱讀' },
+    en: { ios: { CFBundleDisplayName: 'LeafRead' }, android: { app_name: 'LeafRead' } },
+    'zh-Hans': { ios: { CFBundleDisplayName: '叶子阅读' }, android: { app_name: '叶子阅读' } },
+    'zh-Hant': { ios: { CFBundleDisplayName: '葉子閱讀' }, android: { app_name: '葉子閱讀' } },
   },
-  scheme: [
-    'bypage',
-    'com.velobase.bypage',
-    'com.googleusercontent.apps.921480483661-3jcm4s70ugvgpbsntqjn3tu7f87e0ku2',
-  ],
+  scheme: ['bypage', 'com.velobase.bypage'],
   orientation: 'default',
   userInterfaceStyle: 'automatic',
   ios: {
+    scheme: 'com.googleusercontent.apps.921480483661-3jcm4s70ugvgpbsntqjn3tu7f87e0ku2',
     bundleIdentifier: 'com.velobase.bypage',
     usesAppleSignIn: true,
     entitlements: { 'com.apple.developer.applesignin': ['Default'] },
@@ -123,7 +129,28 @@ module.exports = {
         : {}),
     },
   },
-  android: { package: 'com.velobase.bypage', allowBackup: false },
+  android: {
+    package: 'com.velobase.bypage',
+    versionCode: 2,
+    allowBackup: false,
+    blockedPermissions: [
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.WRITE_EXTERNAL_STORAGE',
+      'android.permission.SYSTEM_ALERT_WINDOW',
+    ],
+    intentFilters: [
+      {
+        action: 'VIEW',
+        category: ['DEFAULT'],
+        data: bookTypes.map((mimeType) => ({ scheme: 'content', mimeType })),
+      },
+      ...['SEND', 'SEND_MULTIPLE'].map((action) => ({
+        action,
+        category: ['DEFAULT'],
+        data: bookTypes.map((mimeType) => ({ mimeType })),
+      })),
+    ],
+  },
   plugins: [
     './plugins/with-google-signin',
     'expo-document-picker',
@@ -137,6 +164,6 @@ module.exports = {
     apiOrigin: new URL(apiOrigin).origin,
     environment,
     eas: { projectId },
-    ...(testFlightPostHogKey ? { testFlightPostHogKey } : {}),
+    ...(previewPostHogKey ? { previewPostHogKey } : {}),
   },
 };

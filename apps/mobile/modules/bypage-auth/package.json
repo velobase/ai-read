@@ -2,7 +2,7 @@
   "name": "bypage-auth",
   "version": "0.1.0",
   "private": true,
-  "description": "System browser sign-in and origin-bound Keychain sessions for ByPage",
+  "description": "Apple and Google sign-in with origin-bound Keychain and Android Keystore sessions",
   "license": "MIT",
   "main": "index.ts"
 }

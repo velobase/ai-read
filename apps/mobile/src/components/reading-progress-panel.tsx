@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType, type Ref } from 'react';
-import { Platform, Text, View, type NativeSyntheticEvent, type ViewProps } from 'react-native';
+import { Text, View, type NativeSyntheticEvent, type ViewProps } from 'react-native';
 import { requireNativeViewManager, requireOptionalNativeModule } from 'expo-modules-core';
 import * as Crypto from 'expo-crypto';
 import {
@@ -40,7 +40,7 @@ type SliderProps = ViewProps & {
 };
 const reader = requireOptionalNativeModule<{ progressSliderVersion?: number }>('ByPageReader');
 const NativeSlider: ComponentType<SliderProps> | null =
-  Platform.OS === 'ios' && (reader?.progressSliderVersion || 0) >= 1
+  (reader?.progressSliderVersion || 0) >= 1
     ? requireNativeViewManager<SliderProps>('ByPageReader', 'ProgressSlider')
     : null;
 

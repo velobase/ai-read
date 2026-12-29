@@ -1,4 +1,4 @@
-# ByPage iOS app
+# ByPage iOS and Android app
 
 The native app in `apps/mobile` uses Expo 58, React Native 0.88 and SQLite. It renders native screens and imports shared TypeScript from the repository root.
 
@@ -88,9 +88,9 @@ Mobile imports `reading/` and `api-client/` directly. [Interactive fiction](inte
 
 ## Current boundaries
 
-Native account connection uses the system browser and Keychain to sign in to an existing Web account and use its AI configuration; see [mobile accounts](mobile-accounts.md). Local developer services still work without an account. The phone library remains device-local and independent of login. Account library sync, App Store distribution and background translation jobs are not enabled in this preview; the capability endpoint reports these limits explicitly. SQLite is app-sandbox storage, not a claim of application-level encryption. System backups follow device policy; exported packs are plain JSON selected explicitly by the user.
+Apple and Google sign-in use native authorization on iOS and the system browser on Android. See [mobile accounts](mobile-accounts.md) for credential storage and optional library sync. Local books stay independent of login. SQLite uses app-sandbox storage. Android automatic backups are disabled. Exported packs are plain JSON selected explicitly by the user.
 
-Native diagnostics remain in memory and are exported only on demand. They contain operation name, duration and success/error status, not exception text, URLs, book titles, source text, notes or search terms. No native PostHog upload or automatic telemetry is enabled.
+Native diagnostics remain in memory and are exported only on demand. Separately, internal preview builds on both platforms can send screen views, interactions, lifecycle events and session replay to PostHog. Replays can include visible reading material, notes and input depending on project masking and sampling. Public builds disable this collection.
 
 Signing and distribution must use the user's Apple team and provisioning profiles. The configured bundle ID is `com.velobase.bypage`; no Apple account, paid build service or store submission is created by local development.
 

@@ -23,7 +23,7 @@ import type {
   FictionStory,
   FictionTurn,
 } from '@/api-client';
-import { useApp } from '../context';
+import { chineseSerifFont, serifFont, useApp } from '../context';
 import { fictionError, withFictionClient } from '../adapters/fiction';
 import { apiOrigin } from '../adapters/server-origin';
 import { Button, Icon, IconButton } from '../components/ui';
@@ -46,7 +46,7 @@ const Passage = memo(function Passage({ text }: { text: string }) {
   const zh = p.locale === 'zh-CN';
   const style = {
     color: colors.ink,
-    fontFamily: p.serif ? (zh ? 'SongtiSC-Regular' : 'Georgia') : undefined,
+    fontFamily: p.serif ? (zh ? chineseSerifFont : serifFont) : undefined,
     fontSize: p.fontSize,
     lineHeight: Math.round(p.fontSize * p.lineHeight),
     letterSpacing: zh ? 0.4 : 0,

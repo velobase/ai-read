@@ -1,0 +1,16 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.velobase.bypage'
+version = '1.0.0'
+
+android {
+  namespace 'com.velobase.bypage.auth'
+}
+
+dependencies {
+  implementation 'androidx.browser:browser:1.6.0'
+  implementation 'com.squareup.okhttp3:okhttp:4.12.1'
+}

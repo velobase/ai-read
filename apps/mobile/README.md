@@ -1,10 +1,23 @@
-# LeafRead for iOS
+# LeafRead for iOS and Android
 
 Native EPUB, PDF and TXT reading with device-local storage, original PDF page comparison, notes, bookmarks, page transitions and optional account services at `https://leafread.ai`.
 
 From `apps/mobile`, run `npm ci`, then `npm run ios` for a local development build. The app imports [reading](../../reading) and [api-client](../../api-client) directly from the repository root. `npm run typecheck` performs static validation. Do not run automated tests unless the user explicitly requests them.
 
 Production builds use the EAS `production` profile. EAS manages the increasing iOS build number remotely. Keep `com.velobase.bypage` and the existing EAS project identity unchanged when updating the visible LeafRead / 叶子阅读 brand. Credentials are managed outside the repository. See [Mobile updates](../../docs/mobile-updates.md) for preview builds, promotion, and rollback.
+
+## Android internal builds
+
+Use JDK 21 and the Android SDK. From this directory, supply the public PostHog project token in `BYPAGE_ANDROID_POSTHOG_KEY` from the build environment. Never use a personal API token. Use the same preview environment for both the binary and its OTA updates.
+
+```sh
+export BYPAGE_MOBILE_ENV=production BYPAGE_ANDROID_PREVIEW=1 NODE_ENV=production
+export EXPO_NO_CLIENT_ENV_VARS=1 EXPO_NO_DOTENV=1
+npm run prebuild:android -- --clean
+(cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a)
+```
+
+The generated project is disposable. To replace an installed internal build, supply its signing keystore through Gradle signing properties and use `adb -s DEVICE install -r android/app/build/outputs/apk/release/app-release.apk`. Never uninstall to resolve a signing mismatch. Keep the preview flag and project token out of public builds.
 
 ## Release 1.0.1 (9), 2026-10-23
 

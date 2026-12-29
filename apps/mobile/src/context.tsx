@@ -1,5 +1,11 @@
 import { createContext, useContext } from 'react';
+import { Platform } from 'react-native';
+import { NativePageView } from './components/native-page-view';
 import type { Locale, TextKey } from './i18n';
+
+export const serifFont = Platform.OS === 'android' ? 'serif' : 'Georgia';
+export const chineseSerifFont = Platform.OS === 'android' ? 'serif' : 'SongtiSC-Regular';
+export const codeFont = Platform.OS === 'android' ? 'monospace' : 'Menlo';
 export type Preferences = {
   locale: Locale;
   theme: 'paper' | 'night';
@@ -22,7 +28,7 @@ export const defaultPreferences: Preferences = {
   mode: 'bilingual',
   language: 'zh-CN',
   speechRate: 0.9,
-  turnMode: 'paged',
+  turnMode: NativePageView ? 'paged' : 'scroll',
   pageEffect: 'curl',
   scrollFlow: 'continuous',
 };
@@ -42,7 +48,7 @@ export function cleanPreferences(raw: Partial<Preferences>): Preferences {
       typeof raw.language === 'string' && /^[a-zA-Z-]{2,20}$/.test(raw.language)
         ? raw.language
         : 'zh-CN',
-    turnMode: raw.turnMode === 'scroll' ? 'scroll' : 'paged',
+    turnMode: raw.turnMode === 'scroll' ? 'scroll' : defaultPreferences.turnMode,
     pageEffect: raw.pageEffect === 'slide' || raw.pageEffect === 'none' ? raw.pageEffect : 'curl',
     scrollFlow: raw.scrollFlow === 'chapter' ? 'chapter' : 'continuous',
     speechRate: Number.isFinite(raw.speechRate)

@@ -1,7 +1,10 @@
 {
-  "platforms": ["apple"],
+  "platforms": ["apple", "android"],
   "apple": {
     "modules": ["ByPageAuthModule"],
     "appDelegateSubscribers": ["ByPageAuthAppDelegateSubscriber"]
+  },
+  "android": {
+    "modules": ["com.velobase.bypage.auth.ByPageAuthModule"]
   }
 }

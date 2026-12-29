@@ -1,4 +1,5 @@
 import * as DocumentPicker from 'expo-document-picker';
+import { Platform } from 'react-native';
 import { File, Paths } from 'expo-file-system';
 import * as Crypto from 'expo-crypto';
 import * as Sharing from 'expo-sharing';
@@ -15,6 +16,7 @@ import { addBook, importLibrary, exportLibrary } from './database';
 import { measured, diagnosticSnapshot } from './diagnostics';
 import { createLibraryLease, deviceLibrary, type LibraryLease } from './library-scope';
 import { accountRevision } from './account';
+import { pdfAvailable } from './pdf';
 import {
   restoreLibraryRecoveryArchive,
   validateLibraryRecoveryArchive,
@@ -56,6 +58,7 @@ export async function prepareImport(
   if (!file.exists || file.size > limit || !/\.(epub|txt|json|pdf)$/i.test(source.name))
     throw new Error('Unsupported file');
   if (/\.pdf$/i.test(source.name)) {
+    if (!pdfAvailable) throw new Error('PDF_MODULE_UNAVAILABLE');
     const size = file.size;
     const preview = new File(Paths.cache, `bypage-prepare-${Crypto.randomUUID()}.pdf`);
     // Never replace an existing cache file, even if a generated name collides.
@@ -115,11 +118,11 @@ export async function chooseImport(
   lease.assertCurrent();
   const selection = await DocumentPicker.getDocumentAsync({
     type: [
-      'application/pdf',
+      ...(pdfAvailable ? ['application/pdf'] : []),
       'application/epub+zip',
       'text/plain',
       'application/json',
-      'public.data',
+      ...(Platform.OS === 'ios' ? ['public.data'] : ['application/octet-stream']),
     ],
     copyToCacheDirectory: true,
     multiple: false,

@@ -106,7 +106,7 @@ type NativePdfProps = ViewProps & {
 };
 // A previously installed extraction-only development build has no PDF view manager.
 const NativePdfView: ComponentType<NativePdfProps> | null =
-  Platform.OS === 'ios' && pdfOriginalAvailable
+  pdfOriginalAvailable
     ? requireNativeViewManager<NativePdfProps>('ByPagePdf')
     : null;
 

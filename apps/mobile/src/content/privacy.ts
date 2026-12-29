@@ -1,19 +1,19 @@
 export const supportUrl = 'https://leafread.ai/bypage/support.html';
-export const privacyUpdated = '2026-10-23';
+export const privacyUpdated = '2026-12-30';
 
 export const privacyContent = {
   'zh-CN': [
     [
       '适用范围',
-      '本政策适用于 UTOPIX, LLC 发布的 叶子阅读 iOS 阅读应用。基础阅读无需账号。App 使用 leafread.ai 官方服务提供账号、在线 AI 与可选书库同步，不支持自定义服务器。仅登录不会上传本机书籍或笔记；登录后打开需要翻译的书籍会按下述流程上传正文。诊断不会自动上传。',
+      '本政策适用于 UTOPIX, LLC 发布的叶子阅读 iOS 和 Android 应用。基础阅读无需账号。App 使用 leafread.ai 官方服务提供账号、在线 AI 与可选书库同步，不支持自定义服务器。仅登录不会上传本机书籍或笔记；登录后打开需要翻译的书籍会按下述流程上传正文。诊断不会自动上传。',
     ],
     [
       '本机阅读数据',
-      '你通过系统文件选择器或“在 叶子阅读 中打开”选择的 EPUB、PDF、TXT 和阅读包在设备上解析。正文、插图、阅读进度、书签、笔记、保存的译文与对话存储在应用的本机数据库中。PDF 原页副本保存在应用私有目录，并排除在设备备份之外。其他本机数据可能随你的 iOS 设备备份设置备份。PDF 文字识别在设备上完成；朗读使用系统语音能力。',
+      '你通过系统文件选择器或“在 叶子阅读 中打开”选择的 EPUB、PDF、TXT 和阅读包在设备上解析。正文、插图、阅读进度、书签、笔记、保存的译文与对话存储在应用的本机数据库中。PDF 原页副本保存在应用私有目录，并排除在设备备份之外。其他本机数据可能随你的 iOS 设备备份设置备份。Android 版关闭了应用自动备份。PDF 文字识别在设备上完成；朗读使用系统语音能力。',
     ],
     [
       '官方账号与在线服务',
-      'App 连接 leafread.ai 官方服务以检查功能可用性和登录状态，该服务会接收连接请求及通常的网络信息，例如 IP 地址。你可选择 Apple 或 Google 登录。Apple 提供姓名和邮箱（可选择隐藏邮箱）；Google 提供姓名、邮箱及头像。我们不会获取你的 Apple 或 Google 密码。为在注销时撤销 Apple 授权，服务器加密保存 Apple 刷新令牌，仅用于身份授权管理。登录后，服务可向 App 提供姓名、邮箱、用户标识及会话信息；登录凭据保存在 iOS Keychain 中。登录后打开源语言与目标语言不同的书籍时，App 会将全书正文和必要书籍信息上传到官方服务器，创建或复用持久翻译任务。服务器在后台将正文分批发送给配置的模型提供方，并保存翻译进度和已完成的译文。离开阅读页、锁屏或切回原文不会停止后台翻译；重新打开书籍时，App 会读取本机已有译文并更新服务器进度和结果，已获取的译文也会保存在本机。提问时会发送问题和相关原文、对话上下文。插图、PDF 原文件、笔记和书签不会随翻译请求发送，书库同步也不会因此自动开启。你可以不登录而继续本机阅读。',
+      'App 连接 leafread.ai 官方服务以检查功能可用性和登录状态，该服务会接收连接请求及通常的网络信息，例如 IP 地址。你可选择 Apple 或 Google 登录。Apple 提供姓名和邮箱（可选择隐藏邮箱）；Google 提供姓名、邮箱及头像。我们不会获取你的 Apple 或 Google 密码。为在注销时撤销 Apple 授权，服务器加密保存 Apple 刷新令牌，仅用于身份授权管理。登录后，服务可向 App 提供姓名、邮箱、用户标识及会话信息；iOS 登录凭据保存在系统钥匙串中。Android 通过系统浏览器完成授权，应用凭据使用 Android Keystore 中的密钥加密后保存在本机。登录后打开源语言与目标语言不同的书籍时，App 会将全书正文和必要书籍信息上传到官方服务器，创建或复用持久翻译任务。服务器在后台将正文分批发送给配置的模型提供方，并保存翻译进度和已完成的译文。离开阅读页、锁屏或切回原文不会停止后台翻译；重新打开书籍时，App 会读取本机已有译文并更新服务器进度和结果，已获取的译文也会保存在本机。提问时会发送问题和相关原文、对话上下文。插图、PDF 原文件、笔记和书签不会随翻译请求发送，书库同步也不会因此自动开启。你可以不登录而继续本机阅读。',
     ],
     [
       '可选的账号书库',
@@ -25,25 +25,25 @@ export const privacyContent = {
     ],
     [
       '保留、删除和撤回',
-      '你可以在书籍菜单移除本机书籍及关联内容，删除单条笔记，或导出阅读包进行备份。退出已连接的账号会移除本机凭据并尝试撤销服务端会话；请在卸载前退出账号，Keychain 凭据可能不会随卸载清除。通过 iOS“删除 App”可移除应用沙盒中的本机数据；你自行保存或分享的备份需另行删除。在 App 的“我 → 账号管理 → 注销账号”可永久删除云端资料、书库、笔记、书签、译文、对话及 AI 配置，并撤销所有登录及 Apple 授权。本设备的账号书库缓存也会清除；本机书库和单独导出的备份保留。其他设备的离线缓存需要在对应设备清除；模型提供方依法或依其服务政策留存的请求记录可联系支持协助处理。',
+      '你可以在书籍菜单移除本机书籍及关联内容，删除单条笔记，或导出阅读包进行备份。退出已连接的账号会移除本机凭据并尝试撤销服务端会话；请在卸载前退出账号，Keychain 凭据可能不会随卸载清除。在 Android 版退出不会退出系统浏览器中的账号。卸载应用可清除应用私有目录中的数据，你自行保存或分享的备份需另行删除。在 App 的“我 → 账号管理 → 注销账号”可永久删除云端资料、书库、笔记、书签、译文、对话及 AI 配置，并撤销所有登录及 Apple 授权。本设备的账号书库缓存也会清除；本机书库和单独导出的备份保留。其他设备的离线缓存需要在对应设备清除；模型提供方依法或依其服务政策留存的请求记录可联系支持协助处理。',
     ],
     [
       '隐私承诺与联系',
-      '叶子阅读 iOS 不包含广告，不进行跨应用跟踪，不出售阅读数据，也不自动启用第三方分析或会话录屏。我们不要求通讯录、定位、相册或麦克风权限来阅读。政策更新会在此页面显示日期。隐私问题与删除请求请联系 leafread-support@googlegroups.com。',
+      '叶子阅读不包含广告，不进行跨应用跟踪，不出售阅读数据。内测版使用 PostHog 记录应用内页面访问、操作事件和会话回放，发送到 leaf.leafread.ai。回放可能包含屏幕上显示的书籍、笔记和输入内容，遮挡和采样由内测项目设置控制。正式版不启用此功能。我们不要求通讯录、定位、相册或麦克风权限来阅读。政策更新会在此页面显示日期。隐私问题与删除请求请联系 leafread-support@googlegroups.com。',
     ],
   ],
   en: [
     [
       'Scope',
-      'This policy covers the LeafRead iOS reader published by UTOPIX, LLC. Basic reading requires no account. The app uses the official leafread.ai service for accounts, online AI and optional library sync. Custom servers are not supported. Signing in alone does not upload device books or notes. Opening a book that needs translation after sign-in uploads its text as described below. Diagnostics are not uploaded automatically.',
+      'This policy covers the LeafRead iOS and Android apps published by UTOPIX, LLC. Basic reading requires no account. The app uses the official leafread.ai service for accounts, online AI and optional library sync. Custom servers are not supported. Signing in alone does not upload device books or notes. Opening a book that needs translation after sign-in uploads its text as described below. Diagnostics are not uploaded automatically.',
     ],
     [
       'Reading data on your device',
-      'EPUB, PDF, TXT and reading packs you select through the system document picker or Open in LeafRead are parsed on your device. Text, illustrations, positions, bookmarks, notes, saved translations and conversations are stored in the app’s local database. Retained original PDFs are stored in the private app directory and excluded from device backups. Other local data may be backed up according to your iOS settings. PDF text recognition runs on-device; read aloud uses system speech capabilities.',
+      'EPUB, PDF, TXT and reading packs you select through the system document picker or Open in LeafRead are parsed on your device. Text, illustrations, positions, bookmarks, notes, saved translations and conversations are stored in the app’s local database. Retained original PDFs are stored in the private app directory and excluded from device backups. Other local data may be backed up according to your iOS settings. Android app backup is disabled. PDF text recognition runs on-device; read aloud uses system speech capabilities.',
     ],
     [
       'Official account and online services',
-      'The app connects to the official leafread.ai service to check feature availability and sign-in status. The service receives connection requests and ordinary network information such as your IP address. You can choose Apple or Google sign-in. Apple provides your name and email, with Hide My Email available; Google provides your name, email and profile image. We never receive your Apple or Google password. The server encrypts and stores Apple refresh tokens solely for identity authorization management, including revocation when you delete your account. After sign-in, it may provide the app with your name, email, user identifier and session information; authentication credentials are stored in iOS Keychain. After sign-in, opening a book whose source language differs from the target language uploads the full book text and necessary book details to the official server to create or reuse a persistent translation task. A server worker sends the text in batches to the configured model provider and saves translation progress and completed translations. Translation continues in the background when you leave the reader, lock the phone or return to original-text mode. When you reopen the book, the app reads existing local translations and refreshes progress and results from the server. Downloaded translations are also saved on your device. Asking a question sends the question and relevant passages and conversation context. Images, original PDF files, notes and bookmarks are not sent with translation requests, and library sync is not automatically enabled. You can continue local reading without signing in.',
+      'The app connects to the official leafread.ai service to check feature availability and sign-in status. The service receives connection requests and ordinary network information such as your IP address. You can choose Apple or Google sign-in. Apple provides your name and email, with Hide My Email available; Google provides your name, email and profile image. We never receive your Apple or Google password. The server encrypts and stores Apple refresh tokens solely for identity authorization management, including revocation when you delete your account. After sign-in, it may provide the app with your name, email, user identifier and session information; iOS stores credentials in Keychain. On Android the system browser handles authorization and a key in Android Keystore protects the app’s locally stored session. After sign-in, opening a book whose source language differs from the target language uploads the full book text and necessary book details to the official server to create or reuse a persistent translation task. A server worker sends the text in batches to the configured model provider and saves translation progress and completed translations. Translation continues in the background when you leave the reader, lock the phone or return to original-text mode. When you reopen the book, the app reads existing local translations and refreshes progress and results from the server. Downloaded translations are also saved on your device. Asking a question sends the question and relevant passages and conversation context. Images, original PDF files, notes and bookmarks are not sent with translation requests, and library sync is not automatically enabled. You can continue local reading without signing in.',
     ],
     [
       'Optional account library',
@@ -55,11 +55,11 @@ export const privacyContent = {
     ],
     [
       'Retention, deletion and withdrawal',
-      'Use a book’s menu to remove its local data and associated content, delete individual notes, or export a reading pack for backup. Signing out removes local credentials and attempts to revoke the server session. Sign out before uninstalling: Keychain credentials may survive app removal. Delete App in iOS removes the local app sandbox; separately delete backups you saved or shared. Use Me → Account → Delete account in the app to permanently delete your cloud profile, library, notes, bookmarks, translations, conversations and AI settings, and revoke all sessions and Apple authorization. The account library cache on this device is also cleared; device-library books and separately exported backups remain. Offline caches on other devices must be cleared on those devices. Contact support for assistance with request records retained by model providers under their policies or legal obligations.',
+      'Use a book’s menu to remove its local data and associated content, delete individual notes, or export a reading pack for backup. Signing out removes local credentials and attempts to revoke the server session. On iOS, sign out before uninstalling because Keychain credentials may survive app removal. On Android, signing out of the app leaves the system browser session intact. Uninstalling clears private app files. Delete separately saved backups yourself. Use Me → Account → Delete account in the app to permanently delete your cloud profile, library, notes, bookmarks, translations, conversations and AI settings, and revoke all sessions and Apple authorization. The account library cache on this device is also cleared; device-library books and separately exported backups remain. Offline caches on other devices must be cleared on those devices. Contact support for assistance with request records retained by model providers under their policies or legal obligations.',
     ],
     [
       'Privacy choices and contact',
-      'LeafRead iOS has no advertising, cross-app tracking, sale of reading data, automatic third-party analytics or session replay. Reading does not require Contacts, Location, Photos or Microphone permission. Policy updates are dated on this page. For privacy questions and deletion requests, contact leafread-support@googlegroups.com.',
+      'LeafRead has no ads or cross-app tracking and does not sell reading data. Internal preview builds use PostHog for screen views, interaction events and session replay through leaf.leafread.ai. Replays may include visible books, notes and input. The preview project controls masking and sampling. Public builds disable this feature. Reading does not require Contacts, Location, Photos or Microphone permission. Policy updates are dated on this page. For privacy questions and deletion requests, contact leafread-support@googlegroups.com.',
     ],
   ],
 } as const;

@@ -4,6 +4,7 @@ import {
   Alert,
   Animated,
   AppState,
+  BackHandler,
   Easing,
   Pressable,
   Text,
@@ -31,8 +32,8 @@ import {
   type BookReferenceTarget,
   type BookReferenceLink,
 } from '@/reading';
-import { AppContext, useApp, type Preferences } from '../context';
-import { useAccount } from '../adapters/account';
+import { AppContext, codeFont, serifFont, useApp, type Preferences } from '../context';
+import { accountAvailable, useAccount } from '../adapters/account';
 import { SignInSheet } from '../components/account-card';
 import {
   saveBookReadingPreferences,
@@ -1892,6 +1893,18 @@ export function ReaderScreen({
         exiting.current = false;
       });
   };
+  const androidBack = useRef<() => boolean>(() => false);
+  androidBack.current = () => {
+    if (!isReaderCurrent()) return false;
+    if (inlineSelection || highlightHit) clearInlineOverlays();
+    else if (toolsVisible) setToolsVisible(false);
+    else exit();
+    return true;
+  };
+  useEffect(() => {
+    const back = BackHandler.addEventListener('hardwareBackPress', () => androidBack.current());
+    return () => back.remove();
+  }, []);
   const chapterContents = useMemo(() => bookContents(book), [book]);
   const pageContents = useMemo(() => bookContents(book, { pdfPages: true }), [book]);
   const hasPdfContents =
@@ -1953,6 +1966,7 @@ export function ReaderScreen({
     : null;
   const zh = prefs.locale.startsWith('zh');
   const translationNeedsSignIn =
+    accountAvailable() &&
     !account.loading &&
     !account.session &&
     !translation.sameLanguage &&
@@ -2195,7 +2209,7 @@ export function ReaderScreen({
                           accessibilityRole="header"
                           style={{
                             color: colors.ink,
-                            fontFamily: prefs.serif ? 'Georgia' : undefined,
+                            fontFamily: prefs.serif ? serifFont : undefined,
                             fontSize: 30,
                             lineHeight: 39,
                           }}
@@ -2273,9 +2287,9 @@ export function ReaderScreen({
                           fontFamily:
                             source === 'original'
                               ? item.kind === 'code'
-                                ? 'Menlo'
+                                ? codeFont
                                 : prefs.serif
-                                  ? 'Georgia'
+                                  ? serifFont
                                   : undefined
                               : undefined,
                           fontStyle: item.kind === 'quote' ? 'italic' : 'normal',
@@ -2353,7 +2367,7 @@ export function ReaderScreen({
                               paddingBottom: 18,
                               fontSize: 30,
                               lineHeight: 39,
-                              fontFamily: prefs.serif ? 'Georgia' : undefined,
+                              fontFamily: prefs.serif ? serifFont : undefined,
                             }}
                           >
                             {itemChapter.title}

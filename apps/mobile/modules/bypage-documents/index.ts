@@ -1,4 +1,4 @@
-import { requireOptionalNativeModule, type EventSubscription } from 'expo-modules-core';
+import { requireNativeModule, type EventSubscription } from 'expo-modules-core';
 
 export type PendingDocument = {
   id: string;
@@ -21,15 +21,10 @@ type NativeDocuments = {
   addListener(event: 'inboxChanged', listener: () => void): EventSubscription;
 };
 
-const native = requireOptionalNativeModule<NativeDocuments>('ByPageDocuments');
-export const available = !!native && native.version >= 1;
+const native = requireNativeModule<NativeDocuments>('ByPageDocuments');
 
-// Old installed builds can keep running while the new native module is built.
-export const listPending = (): Promise<PendingDocument[]> =>
-  available ? native!.listPending() : Promise.resolve([]);
-export const dismiss = (id: string): Promise<void> =>
-  available ? native!.dismiss(id) : Promise.resolve();
-export const takeError = (): Promise<DocumentInboxError | null> =>
-  available ? native!.takeError() : Promise.resolve(null);
+export const listPending = (): Promise<PendingDocument[]> => native.listPending();
+export const dismiss = (id: string): Promise<void> => native.dismiss(id);
+export const takeError = (): Promise<DocumentInboxError | null> => native.takeError();
 export const addListener = (event: 'inboxChanged', listener: () => void): EventSubscription =>
-  available ? native!.addListener(event, listener) : { remove() {} };
+  native.addListener(event, listener);

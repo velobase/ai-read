@@ -1,3 +1,8 @@
+import { Platform } from 'react-native';
+import { version } from '../package.json';
+
+const appVersion = `${Platform.OS === 'android' ? 'Android' : 'iOS'} ${version}`;
+
 export type Locale = 'en' | 'zh-CN';
 const zh = {
   collectionsTitle: '分组',
@@ -87,7 +92,7 @@ const zh = {
   accountDeleted: '账号已注销',
   accountDeleteRetained: '本机书库已保留。',
   accountDeleteCleanup:
-    '云端账号已删除。本机缓存清理未完成，将在下次启动时重试；也可从 iOS 设置删除 App 清除其本机数据。',
+    '云端账号已删除。本机缓存清理未完成，将在下次启动时重试；也可在系统设置中卸载应用以清除本机数据。',
   accountDeleteError: '注销未完成，请检查网络并重试。',
 
   accountSigningIn: '正在登录…',
@@ -108,7 +113,7 @@ const zh = {
   accountLoginError: '登录未完成，请检查网络后重试。',
   accountLinkRequired: '这个邮箱已使用另一种方式注册。请使用原来的 Apple 或 Google 登录方式。',
   accountStorageError: '无法访问本机安全凭证，请重试。',
-  accountBuildRequired: '请更新 叶子阅读 后使用 Google 登录。',
+  accountBuildRequired: '请更新叶子阅读后使用账号登录。',
   accountExpired: '登录已失效，请重新登录。',
   accountOffline: '暂时无法验证登录，联网后会重新检查。本机阅读仍可使用。',
   accountAiReady: '云端翻译与语境释义已就绪。',
@@ -183,7 +188,7 @@ const zh = {
   pdfFrom: '起始页',
   pdfTo: '结束页',
   pdfOcr: '识别扫描页文字',
-  pdfOcrHint: '仅对无文字层的页面使用 Apple 本机 OCR，不上传文件。',
+  pdfOcrHint: '仅在页面没有文字层时使用本机 OCR，不上传文件。',
   pdfLayoutHint: '文字重排保留页码出处。复杂表格、公式和图片请在原版 PDF 中查看。',
   pdfStart: '开始解析',
   pdfOpening: '正在读取 PDF…',
@@ -455,7 +460,7 @@ const zh = {
   selectionHint: '长按文字，拖动两端的手柄调整选区。可滚动查看整段。',
   selectionConfirm: '使用这段选文',
   selectionEmpty: '请先选择一段文字。',
-  selectionUnavailable: '请更新本机 iOS App 后使用精确选文。',
+  selectionUnavailable: '请更新应用后使用精确选文。',
   selectionParagraphTooLong: '这一段超过 100000 个字符，暂不支持调整选文。',
   selectionError: '暂时无法读取选区，请重新选择。',
   selectionChanged: '这段文字已变化，请回到正文重新选择。',
@@ -507,7 +512,7 @@ const zh = {
   diagnosticsHint:
     '包含操作类别、耗时、结果与滚动、朗读状态；不含书籍正文、笔记或搜索词。不自动上传。',
   about: '叶子阅读',
-  version: 'iOS 1.0.5',
+  version: appVersion,
   unknown: '未知作者',
   more: '更多操作',
   filter: '筛选书架',
@@ -627,7 +632,7 @@ const en: Record<TextKey, string> = {
   accountDeleted: 'Account deleted',
   accountDeleteRetained: 'Your device library has been preserved.',
   accountDeleteCleanup:
-    'Your cloud account was deleted. Local cleanup will retry on the next launch. You can also delete the app in iOS Settings to remove its local data.',
+    'Your cloud account was deleted. Local cleanup will retry on the next launch. You can also uninstall the app in system settings to remove its local data.',
   accountDeleteError: 'Deletion did not complete. Check your connection and try again.',
 
   accountSigningIn: 'Signing in…',
@@ -651,7 +656,7 @@ const en: Record<TextKey, string> = {
   accountLinkRequired:
     'This email already belongs to another sign-in method. Use the Apple or Google option you originally registered with.',
   accountStorageError: 'Secure credentials could not be accessed. Please try again.',
-  accountBuildRequired: 'Update LeafRead to use Google sign-in.',
+  accountBuildRequired: 'Update LeafRead to sign in.',
   accountExpired: 'Your sign-in has expired. Please sign in again.',
   accountOffline:
     'Sign-in could not be verified. We will check when connected. Local reading is still available.',
@@ -736,7 +741,7 @@ const en: Record<TextKey, string> = {
   pdfFrom: 'First page',
   pdfTo: 'Last page',
   pdfOcr: 'Recognize scanned text',
-  pdfOcrHint: 'Use Apple on-device OCR on pages without text. Files stay on this device.',
+  pdfOcrHint: 'Use on-device OCR on pages without text. Files stay on this device.',
   pdfLayoutHint:
     'Reflowed text keeps its page references. View complex tables, formulas and images in the original PDF.',
   pdfStart: 'Start parsing',
@@ -1028,7 +1033,7 @@ const en: Record<TextKey, string> = {
     'Long press the text and drag the handles to select a passage. Scroll to see the full paragraph.',
   selectionConfirm: 'Use this selection',
   selectionEmpty: 'Select some text first.',
-  selectionUnavailable: 'Update this iOS app to use precise text selection.',
+  selectionUnavailable: 'Update this app to use precise text selection.',
   selectionParagraphTooLong:
     'This paragraph exceeds 100,000 characters and cannot be adjusted yet.',
   selectionError: 'The selection could not be read. Select the text again.',
@@ -1086,7 +1091,7 @@ const en: Record<TextKey, string> = {
   diagnosticsHint:
     'Includes operation categories, timings, results, and scroll/read-aloud state. No book text, notes or search terms. Never uploaded automatically.',
   about: 'LeafRead',
-  version: 'iOS 1.0.5',
+  version: appVersion,
   unknown: 'Unknown author',
   more: 'More actions',
   filter: 'Filter library',

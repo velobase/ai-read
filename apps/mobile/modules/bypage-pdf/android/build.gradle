@@ -1,0 +1,24 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.velobase.bypage'
+version = '0.1.0'
+
+android {
+  namespace 'com.velobase.bypage.pdf'
+  defaultConfig { consumerProguardFiles "consumer-rules.pro" }
+}
+
+dependencies {
+  implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
+  // PDFBox loads this codec for JPEG 2000 images in password-protected scans.
+  implementation "io.github.michaldvorak-gemalto:jp2-android:1.1.0"
+  // All OCR models are packaged in the APK, with no model download required.
+  implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'
+  implementation 'com.google.mlkit:text-recognition:16.0.1'
+  implementation 'com.google.mlkit:text-recognition-japanese:16.0.1'
+  implementation 'com.google.mlkit:text-recognition-korean:16.0.1'
+  implementation 'com.google.mlkit:text-recognition-devanagari:16.0.1'
+}

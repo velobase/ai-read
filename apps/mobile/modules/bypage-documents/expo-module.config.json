@@ -1,5 +1,6 @@
 {
-  "platforms": ["apple"],
+  "platforms": ["apple", "android"],
+  "android": { "modules": ["com.velobase.bypage.documents.ByPageDocumentsModule"] },
   "apple": {
     "modules": ["ByPageDocumentsModule"],
     "appDelegateSubscribers": ["ByPageDocumentsAppDelegateSubscriber"]

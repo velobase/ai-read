@@ -27,6 +27,9 @@ docs/testing/
 # Regenerate the app host in the production build. Keep modules/*/ios sources.
 /apps/mobile/ios/
 /apps/mobile/android/
+/apps/mobile/modules/*/android/build/
+/apps/mobile/modules/*/android/.gradle/
+/apps/mobile/modules/*/android/.cxx/
 
 # Only reading and api-client are shared with the native app.
 /apps/web/

@@ -1073,7 +1073,7 @@ export function SettingsContent({
           <MenuRow
             icon="information-circle-outline"
             label={aboutTitle}
-            value={t('version').replace(/^iOS\s+/i, '')}
+            value={t('version').replace(/^(iOS|Android)\s+/i, '')}
             last
             onPress={() => panels.request('about')}
           />

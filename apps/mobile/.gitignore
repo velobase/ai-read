@@ -1,6 +1,9 @@
 .expo/
 /ios/
 /android/
+/modules/*/android/build/
+/modules/*/android/.gradle/
+/modules/*/android/.cxx/
 dist/
 node_modules/
 *.tsbuildinfo

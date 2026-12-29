@@ -46,6 +46,12 @@ npx --yes eas-cli@28.5.0 build --profile production --platform ios
 npm --prefix apps/mobile run update:preview -- --platform ios --message "修复阅读进度显示"
 ```
 
+Android 内测包的构建命令见[移动端说明](../apps/mobile/README.md)。发布前在环境中设置与安装包相同的公开项目令牌 `BYPAGE_ANDROID_POSTHOG_KEY`。下面的命令只更新 Android 预览渠道。运行时指纹需与 APK 内的 `assets/fingerprint` 一致。预览包的 PostHog 会话回放受远端采样和遮挡配置控制，正式版关闭采集。
+
+```sh
+npm --prefix apps/mobile run update:preview:android -- --message "修复阅读进度显示"
+```
+
 ## 暂停和回退
 
 - 「暂停分发」影响所选渠道的全部平台和原生版本。已下载的内容仍可能生效。暂停期间不能发布到该渠道，恢复分发后设备可以继续获取匹配更新。

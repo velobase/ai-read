@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule } from 'expo-modules-core';
+import { Platform } from 'react-native';
 import { File, Paths } from 'expo-file-system';
 import * as Crypto from 'expo-crypto';
 import { measured } from './diagnostics';
@@ -11,6 +12,7 @@ import {
 } from '@/reading';
 import { assertLibraryHandle, type LibraryHandle } from './library-scope';
 export type { PdfTextEvidence } from '@/reading';
+export type PdfOcrScript = 'auto' | 'zh' | 'latin' | 'ja' | 'ko' | 'deva';
 
 type NativePdf = {
   removeAccountOriginals?: (scope: string) => Promise<void>;
@@ -26,7 +28,7 @@ type NativePdf = {
     password: string | null,
     from: number,
     to: number,
-    ocr: boolean,
+    ocr: boolean | PdfOcrScript | null,
     sessionId: string,
     job: string,
   ) => Promise<NativeExtractionResult>;
@@ -135,6 +137,7 @@ export type PdfParseOptions = {
   from: number;
   to: number;
   ocr: boolean;
+  ocrScript?: PdfOcrScript;
   pageTitle: (n: number) => string;
   unknownAuthor: string;
 };
@@ -191,6 +194,7 @@ export function createPdfParseSession(options: PdfParseOptions): PdfParseSession
   const module = native;
   const plan = Object.freeze({ ...options });
   const { uri, password, from, to, ocr } = plan;
+  const recognition = Platform.OS === 'android' ? (ocr ? (plan.ocrScript ?? 'auto') : null) : ocr;
   if (
     !Number.isSafeInteger(from) ||
     !Number.isSafeInteger(to) ||
@@ -342,7 +346,7 @@ export function createPdfParseSession(options: PdfParseOptions): PdfParseSession
                   password || null,
                   from,
                   to,
-                  ocr,
+                  recognition,
                   sessionId,
                   current.job,
                 ),

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Platform, Switch, Text, TextInput, View } from 'react-native';
 import {
   createPdfImportPreview,
   isPdfParseInterruption,
@@ -13,12 +13,22 @@ import {
   discardPdf,
   retainPdfOriginal,
   removePdfOriginal,
+  type PdfOcrScript,
 } from '../adapters/pdf';
 import { getBook } from '../adapters/database';
 import type { LibraryLease } from '../adapters/library-scope';
 import { useApp } from '../context';
-import { Button, Sheet, styles } from './ui';
+import { Button, Chip, Sheet, styles } from './ui';
 import { PdfImportPreview } from './pdf-import-preview';
+
+const ocrChoices = [
+  ['auto', '自动识别', 'Automatic'],
+  ['zh', '中文', 'Chinese'],
+  ['latin', '拉丁字母', 'Latin'],
+  ['ja', '日文', 'Japanese'],
+  ['ko', '韩文', 'Korean'],
+  ['deva', '天城文', 'Devanagari'],
+] as const;
 
 export function PdfImportSheet({
   file,
@@ -37,7 +47,8 @@ export function PdfImportSheet({
   onDismiss?: () => void;
   onSavingChange?: (saving: boolean) => void;
 }) {
-  const { colors, t } = useApp();
+  const { colors, preferences, t } = useApp();
+  const zh = preferences.locale === 'zh-CN';
   const library = file.library;
   const owner = useMemo(() => ({ disposed: false, discarded: false }), [file.uri, library]);
   const currentOwner = useRef(owner);
@@ -67,14 +78,21 @@ export function PdfImportSheet({
   const [from, setFrom] = useState('1');
   const [to, setTo] = useState('1');
   const [ocr, setOcr] = useState(false);
+  const [ocrScript, setOcrScript] = useState<PdfOcrScript>('auto');
   const [title, setTitle] = useState('');
   const [report, setReport] = useState<PdfImportReport | null>(null);
   const previewReport = useRef(report);
   previewReport.current = report;
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   useEffect(() => {
-    const show = Keyboard.addListener('keyboardWillShow', () => setKeyboardVisible(true));
-    const hide = Keyboard.addListener('keyboardWillHide', () => setKeyboardVisible(false));
+    const show = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      () => setKeyboardVisible(true),
+    );
+    const hide = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setKeyboardVisible(false),
+    );
     return () => {
       show.remove();
       hide.remove();
@@ -266,6 +284,7 @@ export function PdfImportSheet({
         from: Number(from),
         to: Number(to),
         ocr,
+        ocrScript,
         pageTitle: (n) => t('pdfPage', { n }),
         unknownAuthor: t('unknown'),
       });
@@ -515,6 +534,24 @@ export function PdfImportSheet({
                   accessibilityLabel={t('pdfOcr')}
                 />
               </View>
+              {ocr && Platform.OS === 'android' && (
+                <View style={{ gap: 8 }}>
+                  <Text style={{ color: colors.ink, fontSize: 13 }}>
+                    {zh ? '扫描页文字' : 'Text on scanned pages'}
+                  </Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    {ocrChoices.map(([value, chinese, english]) => (
+                      <Chip
+                        key={value}
+                        active={ocrScript === value}
+                        onPress={() => setOcrScript(value)}
+                      >
+                        {zh ? chinese : english}
+                      </Chip>
+                    ))}
+                  </View>
+                </View>
+              )}
               <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 20 }}>
                 {t('pdfLayoutHint')}
               </Text>

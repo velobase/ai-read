@@ -1,0 +1,30 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <queries>
+    <intent>
+      <action android:name="android.support.customtabs.action.CustomTabsService" />
+    </intent>
+    <intent>
+      <action android:name="android.intent.action.VIEW" />
+      <category android:name="android.intent.category.BROWSABLE" />
+      <data android:scheme="https" />
+    </intent>
+  </queries>
+  <application>
+    <activity
+      android:name="com.velobase.bypage.auth.AuthReturnActivity"
+      android:theme="@android:style/Theme.Translucent.NoTitleBar"
+      android:exported="true"
+      android:excludeFromRecents="true"
+      android:noHistory="true">
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data
+          android:scheme="com.velobase.bypage.auth"
+          android:host="signin"
+          android:path="/complete" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>
