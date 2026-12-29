@@ -20,6 +20,7 @@ import type { PageViewport } from 'pdfjs-dist/types/src/display/page_viewport';
 import type { PdfTextEvidence } from '@/reading';
 import { useI18n } from '@/lib/i18n/provider';
 import { attachPdfOriginal, readPdfOriginal } from '@/lib/pdf/original';
+import { configurePdfAssets } from '@/lib/static-assets';
 import {
   searchPdf,
   pdfSearchRects,
@@ -176,15 +177,11 @@ export function PdfOriginalDialog({
       const pdfjs = await import('pdfjs-dist');
       const data = new Uint8Array(await file.arrayBuffer());
       if (!current) return;
-      pdfjs.GlobalWorkerOptions.workerSrc = `/pdfjs/pdf.worker.min.mjs?v=${pdfjs.version}`;
       task = pdfjs.getDocument({
         data,
         password: unlock.password || undefined,
         useSystemFonts: false,
-        cMapUrl: '/pdfjs/cmaps/',
-        cMapPacked: true,
-        standardFontDataUrl: '/pdfjs/standard_fonts/',
-        wasmUrl: '/pdfjs/wasm/',
+        ...configurePdfAssets(pdfjs),
       });
       const document = await task.promise;
       if (!current) return;

@@ -86,7 +86,7 @@ export function FictionShelf() {
 
   const cover = (story: FictionStory, hero: boolean) => {
     const save = saves.find((entry) => entry.storyId === story.id);
-    const picture = (
+    const picture = story.cover && (
       <img src={story.cover} alt="" width={900} height={600} className={styles.cover} />
     );
     const copy = (
@@ -159,7 +159,7 @@ export function FictionShelf() {
                     const story = stories.find((item) => item.id === save.storyId);
                     return (
                       <Link key={save.id} href={readerPath(save.id)} className={styles.saved}>
-                        {story && <img src={story.cover} width={75} height={50} alt="" />}
+                        {story?.cover && <img src={story.cover} width={75} height={50} alt="" />}
                         <div className="min-w-0 flex-1">
                           <h3 className="truncate text-base font-medium">
                             {story?.title} · {save.name}

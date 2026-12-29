@@ -10,6 +10,11 @@ import { scheduleMemory } from './agents/memory';
 import { changed, pendingAction, scenes, type Episode } from './scene';
 import { FictionError, type FictionLanguage, type Owner } from './types';
 
+import { publicAssetUrl } from '@/lib/server/public-assets';
+import covers from './covers.json';
+
+const coverKeys = new Map(Object.entries(covers));
+
 const include = { revision: { select: { storyId: true, language: true } } } as const;
 export type Save = Prisma.StorySaveGetPayload<{ include: typeof include }>;
 
@@ -51,7 +56,14 @@ export async function catalog(owner: Owner, language: FictionLanguage, canGenera
   return {
     stories: entries.map((entry) => {
       const { title, genre, blurb } = definitionOf.parse(entry.definition);
-      return { id: entry.storyId, cover: entry.story.cover, title, genre, blurb };
+      const key = coverKeys.get(entry.story.cover);
+      return {
+        id: entry.storyId,
+        cover: key ? publicAssetUrl(key) : undefined,
+        title,
+        genre,
+        blurb,
+      };
     }),
     saves: saves.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     canGenerate,

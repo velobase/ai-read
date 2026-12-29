@@ -201,10 +201,7 @@ export function Storefront({
               }}
               style={{ width: coverWidth, gap: 7 }}
             >
-              <Cover
-                book={{ ...book, cover: book.cover ? `${apiOrigin}${book.cover}` : undefined }}
-                width={coverWidth}
-              />
+              <Cover book={book} width={coverWidth} />
               <Text
                 numberOfLines={2}
                 style={{ color: colors.ink, fontSize: 12, fontWeight: '600', lineHeight: 17 }}
@@ -252,13 +249,7 @@ export function Storefront({
         {selected && (
           <View style={{ gap: 18 }}>
             <View style={{ flexDirection: 'row', gap: 18, alignItems: 'center' }}>
-              <Cover
-                book={{
-                  ...selected,
-                  cover: selected.cover ? `${apiOrigin}${selected.cover}` : undefined,
-                }}
-                width={104}
-              />
+              <Cover book={selected} width={104} />
               <View style={{ flex: 1, gap: 8 }}>
                 <Text style={{ color: colors.ink, fontSize: 19, fontWeight: '600', lineHeight: 26 }}>
                   {selected.title}

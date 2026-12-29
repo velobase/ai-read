@@ -11,12 +11,11 @@ import {
   View,
 } from 'react-native';
 import type { FictionCatalog, FictionSave, FictionStory } from '@/api-client';
-import { apiOrigin } from '../adapters/server-origin';
 import { useApp } from '../context';
 import { Button, Empty, Icon, Sheet, styles } from './ui';
 
 function artwork(story: FictionStory) {
-  return { uri: apiOrigin + story.cover };
+  return story.cover ? { uri: story.cover } : undefined;
 }
 
 export function FictionShelf({

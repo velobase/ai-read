@@ -12,6 +12,16 @@ Cloudflare proxies the apex and wildcard A records to the existing GCP shared TC
 
 The application accepts only its configured `APP_ORIGIN`. Set `AUTH_URL` to the same canonical HTTPS origin: Auth.js route handlers otherwise derive OAuth callbacks from the standalone server’s internal host rather than the forwarded host headers. Ingress probes send that Host header. API responses are not cached; model responses stream without Nginx buffering. Book sync requests retain the application's 64 MiB limit. The pod NetworkPolicy permits DNS, Workload Identity, the private Cloud SQL endpoint and public HTTPS; it blocks other private destinations. Hosted AI endpoints cannot point to loopback. The platform supplies the AI endpoint, model and credentials through server environment variables. Users select reading language and may customize a translation prompt; no user API key is required or accepted.
 
+## Public assets
+
+The R2 bucket `leafread-assets-prod` serves `https://cdn.leafread.ai` directly. The apex domain continues to serve pages, API requests, support and privacy documents. R2 CORS permits GET and HEAD from `https://leafread.ai` with the Range header. The cache rule matches only the CDN hostname and follows each object's Cache-Control. The public development URL stays disabled.
+
+A bucket-scoped object read/write credential lives in Kubernetes Secret `leafread-assets-r2`. Supply `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` only to the web process and publisher. The build, mobile clients and billing worker do not need these values.
+
+The runtime image includes the exact static output used by the Next.js build. The Argo CD Sync job runs `node publish-assets.cjs` after migrations and before switching web. It publishes `_next/static`, versioned PDF.js assets, content-addressed fiction covers, the favicon and logo SVGs. It excludes source maps and server files. Hashed and versioned files are immutable for one year. Leave previous versions in the bucket for readers with open tabs. Stable icons have a five-minute lifetime.
+
+Catalog uploads and draft covers stay private in GCS. Publishing a ready edition copies its verified cover to R2. Withdrawal removes it, with up to 60 seconds of cache lifetime. Downloads still check the published edition. The release job also syncs current covers. To repair after an interrupted publication, run the same job with `node publish-assets.cjs --covers-only --prune`. It only removes cover keys for unpublished editions under their book locks.
+
 ## Database and credentials
 
 Keep Prisma CLI, Client and the PostgreSQL adapter on the same 7.10.1 release. The root npm overrides select patched versions of `effect` for Prisma config and `mysql2` for the CLI. Recheck both pins when updating Prisma. The [Prisma 8 PostgreSQL migration](https://www.prisma.io/docs/guides/upgrade-prisma-orm/postgresql) also changes the query API and migration tooling.

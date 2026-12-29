@@ -25,7 +25,6 @@ import type {
 } from '@/api-client';
 import { chineseSerifFont, serifFont, useApp } from '../context';
 import { fictionError, withFictionClient } from '../adapters/fiction';
-import { apiOrigin } from '../adapters/server-origin';
 import { Button, Icon, IconButton } from '../components/ui';
 import { FictionMenu, type FictionPanel } from '../components/fiction-menu';
 import { useFictionPosition } from '../components/fiction-position';
@@ -317,7 +316,7 @@ export function FictionReader({
           <View key={turn.id} onLayout={(e) => position.layout(turn.id, e.nativeEvent.layout.y)}>
             {i === 0 ? (
               <Image
-                source={{ uri: apiOrigin + story.cover }}
+                source={story.cover ? { uri: story.cover } : undefined}
                 style={[s.cover, { backgroundColor: colors.soft }]}
                 resizeMode="cover"
               />

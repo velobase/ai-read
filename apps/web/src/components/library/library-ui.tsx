@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useEffect, type CSSProperties, type ReactNode } from 'react';
 import type { BookDisplay } from '@/lib/types';
+import { isBookCover } from '@/api-client/public-assets';
 import { catalog } from '@/reading/catalog';
 import { cn } from '@/lib/utils';
 import { useLibrary } from './library-provider';
@@ -222,9 +223,7 @@ export function BookCover({ book }: { book: BookDisplay }) {
     : book.author.replace(/^(ByPage · 逐页|LeafRead|叶读|葉讀|逐页|逐頁) · /, '');
   return (
     <div className={cn('library-book-cover', `cover-style-${variant}`)}>
-      {book.cover &&
-      (/^data:image\/(png|jpeg|webp);base64,/.test(book.cover) ||
-        /^\/api\/catalog\/[a-z0-9-]+\/cover$/.test(book.cover)) ? (
+      {isBookCover(book.cover) ? (
         <img
           src={book.cover}
           alt={t('{value0}封面', { value0: book.title })}

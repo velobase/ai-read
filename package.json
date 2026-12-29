@@ -10,7 +10,7 @@
   },
   "scripts": {
     "dev": "node scripts/serve.mjs dev",
-    "build": "node scripts/prepare-pdf.mjs && NEXT_TELEMETRY_DISABLED=1 next build apps/web && npm run build:billing-worker",
+    "build": "node scripts/prepare-pdf.mjs && node scripts/prepare-fiction-covers.mjs && NEXT_TELEMETRY_DISABLED=1 next build apps/web && npm run build:billing-worker",
     "build:billing-worker": "node scripts/build-billing-worker.mjs",
     "start:billing-worker": "node dist/worker/billing-worker.cjs",
     "typecheck": "NEXT_TELEMETRY_DISABLED=1 next typegen apps/web && tsc --noEmit",
@@ -29,6 +29,7 @@
   "dependencies": {
     "@apple/app-store-server-library": "4.0.0",
     "@auth/prisma-adapter": "^2.11.3",
+    "@aws-sdk/client-s3": "^3.1198.0",
     "@earendil-works/chord": "1.12.0",
     "@earendil-works/pi-ai": "1.12.0",
     "@earendil-works/pi-durable": "1.12.0",

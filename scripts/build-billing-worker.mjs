@@ -4,11 +4,12 @@ import { copyFile, mkdir, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 const directory = 'dist/worker';
-const output = join(directory, 'billing-worker.cjs');
+const entries = ['billing-worker', 'publish-assets'];
 await rm(directory, { recursive: true, force: true });
 await build({
-  entryPoints: ['scripts/billing-worker.ts'],
-  outfile: output,
+  entryPoints: entries.map((name) => 'scripts/' + name + '.ts'),
+  outdir: directory,
+  outExtension: { '.js': '.cjs' },
   platform: 'node',
   format: 'cjs',
   target: 'node22',
@@ -33,10 +34,13 @@ await build({
 });
 // Include the actual production dependencies (including Prisma's dynamic WASM
 // loader and BullMQ's optional ioredis driver) in the same immutable image.
-const { fileList } = await nodeFileTrace([output, 'node_modules/ioredis/built/index.js'], {
-  base: process.cwd(),
-  processCwd: process.cwd(),
-});
+const { fileList } = await nodeFileTrace(
+  [...entries.map((name) => join(directory, name + '.cjs')), 'node_modules/ioredis/built/index.js'],
+  {
+    base: process.cwd(),
+    processCwd: process.cwd(),
+  },
+);
 for (const file of [
   'node_modules/bullmq/dist/cjs/index.js',
   'node_modules/ioredis/built/index.js',
@@ -53,4 +57,4 @@ for (let i = 0; i < files.length; i += 64)
       await copyFile(file, dest);
     }),
   );
-console.info('Billing worker built with ' + files.length + ' runtime files');
+console.info('Billing worker and asset publisher built with ' + files.length + ' runtime files');

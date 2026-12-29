@@ -1,4 +1,6 @@
 # 互动小说插画
+
+The public files below are build inputs. Run `node scripts/prepare-fiction-covers.mjs` after replacing a cover and commit `fiction/covers.json`. The build regenerates it, then the release job publishes the files under their SHA-256 paths on `cdn.leafread.ai`.
 使用内置 image_gen 生成的原创插画。下列文件用于书城与故事详情。
 
 ## public/fiction/rain.jpg

@@ -1,4 +1,5 @@
 import { reportBillingFailure } from './billing-events';
+import { isPublicCover } from './public-assets';
 
 export type FictionLanguage = 'zh' | 'en';
 export type FictionStory = {
@@ -6,7 +7,7 @@ export type FictionStory = {
   title: string;
   genre: string;
   blurb: string;
-  cover: string;
+  cover?: string;
 };
 export type FictionSave = {
   id: string;
@@ -119,7 +120,11 @@ export function createFictionClient(
   }
   return {
     async catalog(language, signal) {
-      return (await call('?language=' + language, signal)).json();
+      const data: FictionCatalog = await (await call('?language=' + language, signal)).json();
+      for (const story of data.stories) {
+        if (!isPublicCover(story.cover, 'fiction')) delete story.cover;
+      }
+      return data;
     },
     async read(sessionId, signal) {
       return (await call('?sessionId=' + encodeURIComponent(sessionId), signal)).json();

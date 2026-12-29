@@ -15,6 +15,7 @@ import { I18nProvider } from '@/lib/i18n/provider';
 import { serverI18n } from '@/lib/i18n/server';
 import { createTranslator } from '@/lib/i18n/messages';
 import { directionFor } from '@/lib/i18n/config';
+import { staticAssetPrefix } from '@/lib/static-assets';
 import { Observability } from '@/components/observability';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -25,7 +26,7 @@ export async function generateMetadata(): Promise<Metadata> {
     description: t(
       '一个以阅读为中心的多语言阅读器。导入自己的 EPUB 或 TXT，在原文、译文和笔记之间从容切换。',
     ),
-    icons: { icon: '/favicon.svg' },
+    icons: { icon: `${staticAssetPrefix}/favicon.svg` },
   };
 }
 

@@ -1,9 +1,12 @@
 import type { NextConfig } from 'next';
 import path from 'node:path';
+import { staticAssetPrefix } from './src/lib/static-assets.ts';
 
 const root = path.resolve(__dirname, '../..');
 
 const nextConfig: NextConfig = {
+  assetPrefix: staticAssetPrefix,
+  crossOrigin: staticAssetPrefix ? 'anonymous' : undefined,
   output: 'standalone',
   outputFileTracingRoot: root,
   turbopack: { root },

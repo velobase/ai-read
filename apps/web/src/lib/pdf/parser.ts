@@ -6,6 +6,7 @@ import {
 } from '@/reading/pdf/document';
 import type { PDFDocumentProxy, TextItem } from 'pdfjs-dist/types/src/display/api';
 import { PdfParseInterruption } from '@/reading/pdf/parse-state';
+import { configurePdfAssets } from '@/lib/static-assets';
 
 export type PdfSession = {
   totalPages: number;
@@ -129,7 +130,6 @@ export async function openPdf(
   if (file.size > PDF_LIMITS.bytes) throw new Error('PDF_FILE_LIMIT');
   const pdfjs = await import('pdfjs-dist');
   lifetimeSignal?.throwIfAborted();
-  pdfjs.GlobalWorkerOptions.workerSrc = `/pdfjs/pdf.worker.min.mjs?v=${pdfjs.version}`;
   const bytes = new Uint8Array(await file.arrayBuffer());
   lifetimeSignal?.throwIfAborted();
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) =>
@@ -141,10 +141,7 @@ export async function openPdf(
     password: options.password,
     useSystemFonts: false,
     disableFontFace: true,
-    cMapUrl: '/pdfjs/cmaps/',
-    cMapPacked: true,
-    standardFontDataUrl: '/pdfjs/standard_fonts/',
-    wasmUrl: '/pdfjs/wasm/',
+    ...configurePdfAssets(pdfjs),
   });
   let document: PDFDocumentProxy | null = null;
   let closed = false;

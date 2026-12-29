@@ -252,7 +252,7 @@ export function FictionReader({ sessionId }: { sessionId: string }) {
         {data && save && latest && (
           <>
             <article lang={save.language} dir="ltr" className={styles.article} data-size={font}>
-              {story && (
+              {story?.cover && (
                 <img
                   src={story.cover}
                   className={styles.frontispiece}

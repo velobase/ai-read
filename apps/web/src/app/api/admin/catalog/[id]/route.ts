@@ -1,6 +1,11 @@
 import { database } from '@/prisma/database';
 import { adminCatalogApi } from '@/lib/server/catalog-admin';
-import { catalogInclude, catalogMetadata, publishCatalogBook } from '@/lib/server/catalog';
+import {
+  catalogInclude,
+  catalogMetadata,
+  publishCatalogBook,
+  unpublishCatalogBook,
+} from '@/lib/server/catalog';
 import { accountBody } from '@/lib/server/account-request';
 type Context = { params: Promise<{ id: string }> };
 export async function GET(_: Request, context: Context) {
@@ -21,7 +26,7 @@ export async function PATCH(request: Request, context: Context) {
       if (typeof body.editionId !== 'string') throw new Error('Choose an edition');
       await publishCatalogBook(id, body.editionId);
     } else if (body.action === 'unpublish') {
-      await database.catalogPublication.deleteMany({ where: { bookId: id } });
+      await unpublishCatalogBook(id);
     } else if (body.action === 'retry') {
       if (typeof body.editionId !== 'string') throw new Error('Choose an edition');
       const edition = await database.catalogEdition.findFirst({

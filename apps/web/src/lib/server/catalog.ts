@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { database } from '@/prisma/database';
 import { readCatalogAsset, saveCatalogAsset } from './catalog-storage';
 import { validateBook } from '@/reading/backup';
+import { catalogCoverUrl } from './catalog-covers';
+export { publishCatalogBook, unpublishCatalogBook } from './catalog-covers';
 
 export const editionInclude = { assets: true, job: true } as const;
 export const catalogInclude = {
@@ -59,21 +61,6 @@ export async function enqueueCatalogImport(bookId: string, bytes: Buffer, fileNa
     include: editionInclude,
   });
 }
-export async function publishCatalogBook(bookId: string, editionId: string) {
-  // A ready immutable edition is the only publishable unit; re-importing never
-  // changes a reader's existing paragraph IDs or annotations.
-  return database.$transaction(async (tx) => {
-    const edition = await tx.catalogEdition.findFirst({
-      where: { id: editionId, bookId, state: 'ready', assets: { some: { kind: 'bundle' } } },
-    });
-    if (!edition) throw new Error('Finish parsing and preview a ready edition before publishing');
-    return tx.catalogPublication.upsert({
-      where: { bookId },
-      create: { bookId, editionId },
-      update: { editionId, publishedAt: new Date() },
-    });
-  });
-}
 export async function catalogBundle(editionId: string) {
   const asset = await database.catalogAsset.findUniqueOrThrow({
     where: { editionId_kind: { editionId, kind: 'bundle' } },
@@ -92,6 +79,7 @@ export async function publicCatalog() {
   return books.map((book) => {
     const edition = book.publication!.edition;
     const bundle = edition.assets.find((a) => a.kind === 'bundle')!;
+    const cover = edition.assets.find((a) => a.kind === 'cover');
     return {
       id: book.id,
       slug: book.slug,
@@ -106,9 +94,7 @@ export async function publicCatalog() {
       characterCount: edition.characterCount,
       byteLength: bundle.byteLength,
       sha256: bundle.sha256,
-      cover: edition.assets.some((a) => a.kind === 'cover')
-        ? `/api/catalog/${book.slug}/cover`
-        : undefined,
+      cover: cover ? catalogCoverUrl(cover) : undefined,
       collectionIds: book.collections.map((c) => c.collectionId),
     };
   });

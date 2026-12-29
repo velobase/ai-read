@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { getBookCover } from '../adapters/database';
 import { Image, Pressable, Text, View } from 'react-native';
 import type { Book } from '@/reading';
+import { isBookCover } from '@/api-client/public-assets';
 import type { ShelfBook } from '../adapters/database';
 import { chineseSerifFont, serifFont, useApp } from '../context';
 import { useLibrary } from '../library-context';
@@ -56,7 +57,7 @@ export function Cover({ book, width = 64 }: { book: CoverBook; width?: number })
         overflow: 'hidden',
       }}
     >
-      {cover && (/^data:image\/(png|jpeg|webp);base64,/.test(cover) || /^https?:\/\//.test(cover)) ? (
+      {isBookCover(cover) ? (
         <Image
           source={{ uri: cover }}
           style={{ width: '100%', height: '100%' }}
