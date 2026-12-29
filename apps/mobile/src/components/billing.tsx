@@ -29,7 +29,7 @@ import {
   type BillingController,
   type BillingTab,
 } from '@/api-client/billing-client';
-import { orderDisplay } from '@/api-client/order-display';
+import { amountLabel, orderDisplay } from '@/api-client/order-display';
 import { onBillingPrompt, openBilling } from '@/api-client/billing-events';
 import { useAccount } from '../adapters/account';
 import { nativeBilling } from '../../modules/bypage-billing';
@@ -326,6 +326,14 @@ function WalletContent({ controller: c }: { controller: BillingController }) {
                 {!d.offers.length && (
                   <Text style={quiet}>{say('暂无可购买的商品。', 'No offers available.')}</Text>
                 )}
+                {!d.payments && d.offers.length > 0 && (
+                  <Text style={quiet}>
+                    {say(
+                      '以下为参考价，暂未开放购买。实际价格以应用商店为准。',
+                      'Reference prices only. Purchases are not open yet. Your app store sets the final price.',
+                    )}
+                  </Text>
+                )}
                 {d.offers.map((o) => {
                   const info = lang.details(d, o);
                   const selected = o.sku === active;
@@ -356,9 +364,15 @@ function WalletContent({ controller: c }: { controller: BillingController }) {
                       <View style={row}>
                         <Text style={{ ...heading, flex: 1 }}>{info.name}</Text>
                         <Text style={heading}>
-                          {prices[o.sku]
-                            ? prices[o.sku] + info.period
-                            : say('暂无报价', 'Unavailable')}
+                          {!d.payments
+                            ? amountLabel(
+                                o.mapping.amountMinor,
+                                o.mapping.currency,
+                                preferences.locale,
+                              ) + info.period
+                            : prices[o.sku]
+                              ? prices[o.sku] + info.period
+                              : say('暂无报价', 'Unavailable')}
                         </Text>
                       </View>
                       {!canBuy(d, o) && (
@@ -383,7 +397,7 @@ function WalletContent({ controller: c }: { controller: BillingController }) {
                     )}
                   </Text>
                 )}
-                {selected && (
+                {d.payments && selected && (
                   <Button
                     disabled={locked || !d.payments || !prices[active]}
                     busy={pending === 'checkout'}
@@ -396,11 +410,6 @@ function WalletContent({ controller: c }: { controller: BillingController }) {
                         ? ' · ' + prices[active] + lang.details(d, selected).period
                         : '')}
                   </Button>
-                )}
-                {!d.payments && (
-                  <Text style={quiet}>
-                    {say('商店暂时无法付款。', 'Store payments are currently unavailable.')}
-                  </Text>
                 )}
                 {d.payments && (
                   <Button secondary disabled={locked} onPress={() => void c.restore()}>
