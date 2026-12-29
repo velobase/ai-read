@@ -12,6 +12,7 @@ export type ReaderIdentity = {
 export type IdentityState = {
   enabled: boolean;
   providers?: ('google' | 'apple' | 'email')[];
+  emailBindingEnabled: boolean;
   user: ReaderIdentity | null;
 };
 

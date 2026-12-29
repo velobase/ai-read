@@ -20,14 +20,14 @@ type AccountData = { accounts: { provider: string; email?: string }[]; sessions:
 
 export function AccountPage() {
   const { t, text: localize, locale } = useI18n();
-  const { user, providers, refreshIdentity } = useIdentity();
+  const { user, emailBindingEnabled, refreshIdentity } = useIdentity();
   const { notify } = useLibrary();
   const [data, setData] = useState<AccountData | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [binding, setBinding] = useState(false);
   const emailAccount = data?.accounts.find((account) => account.provider === 'email');
-  const canBind = data && !emailAccount && providers?.includes('email');
+  const canBind = data && !emailAccount && emailBindingEnabled;
   const [confirmation, setConfirmation] = useState<
     'signout' | 'others' | 'delete' | Session | null
   >(null);

@@ -5,11 +5,11 @@ export function emailConfigured() {
   return Boolean(process.env.AUTH_EMAIL_FROM?.trim() && process.env.RESEND_API_KEY?.trim());
 }
 
-export function authProviders(): ('google' | 'apple' | 'email')[] {
+export function authProviders(emailLoginEnabled = false): ('google' | 'apple' | 'email')[] {
   return [
     ...(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET ? ['google' as const] : []),
     ...(appleConfigured() ? ['apple' as const] : []),
-    ...(emailConfigured() ? ['email' as const] : []),
+    ...(emailLoginEnabled && emailConfigured() ? ['email' as const] : []),
   ];
 }
 
@@ -25,7 +25,12 @@ export function authEnabled() {
 }
 
 export function authConfigured() {
-  return Boolean(process.env.DATABASE_URL && process.env.AUTH_SECRET && authProviders().length > 0);
+  // Turning off new email sign-ins does not invalidate existing sessions.
+  return Boolean(
+    process.env.DATABASE_URL &&
+    process.env.AUTH_SECRET &&
+    (authProviders().length > 0 || emailConfigured()),
+  );
 }
 
 /** Native credentials are always issued for one explicitly configured origin. */

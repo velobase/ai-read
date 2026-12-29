@@ -12,6 +12,7 @@ import {
   sessionCookieOptions,
 } from './auth-config';
 import { EmailAuthError, requestEmailCode, verifyEmailCode, type EmailContext } from './email-auth';
+import { emailAccess } from './email-settings';
 import { MobileAuthError, mobileAuthOrigin, requireMobileSession } from './mobile-auth';
 
 const noStore = { 'Cache-Control': 'no-store' };
@@ -103,16 +104,18 @@ export function emailRoute(route: Route) {
 
 export async function mobileEmailStatus(request: Request) {
   try {
-    const enabled = nativeAuthConfigured() && emailConfigured();
+    const { loginEnabled, bindingEnabled } = nativeAuthConfigured()
+      ? await emailAccess()
+      : { loginEnabled: false, bindingEnabled: false };
     if (!request.headers.has('authorization'))
-      return Response.json({ enabled, email: null }, { headers: noStore });
+      return Response.json({ enabled: loginEnabled, email: null }, { headers: noStore });
     const session = await requireMobileSession(request);
     const account = await database.account.findFirst({
       where: { userId: session.user.id, provider: 'email' },
       select: { providerAccountId: true },
     });
     return Response.json(
-      { enabled, email: account?.providerAccountId ?? null },
+      { enabled: bindingEnabled, email: account?.providerAccountId ?? null },
       { headers: noStore },
     );
   } catch (error) {

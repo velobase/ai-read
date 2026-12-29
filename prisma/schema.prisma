@@ -257,6 +257,18 @@ model Account {
   @@index([userId])
 }
 
+// One policy shared by Web and both native apps. Each change is version checked.
+model EmailAuthSettings {
+  id             Int      @id @default(1)
+  loginEnabled   Boolean  @default(false) @map("login_enabled")
+  bindingEnabled Boolean  @default(false) @map("binding_enabled")
+  version        Int      @default(1)
+  updatedBy      String?  @map("updated_by")
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("email_auth_settings")
+}
+
 // A null digest marks a retired code. Keep the row for the rolling hourly send quota.
 model EmailChallenge {
   id        String   @id @db.Uuid

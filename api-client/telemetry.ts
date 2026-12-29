@@ -5,6 +5,7 @@ export const operations = [
   'api.admin.billing',
   'api.admin.catalog',
   'api.admin.stories',
+  'api.admin.authentication',
   'api.admin.collections',
   'api.admin.orders',
   'api.admin.outreach',

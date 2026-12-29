@@ -8,6 +8,7 @@ import { hashSession, webDevice } from './auth';
 import { sessionSeconds } from './auth-config';
 import { emailOwners, lockEmail, normalizeEmail, reviewSecretName } from './email-identity';
 import { sendEmailCode } from './email-message';
+import { emailActionEnabled } from './email-settings';
 import { mobileSessionDevice } from './mobile-auth';
 import { logException } from '@/logger';
 
@@ -150,6 +151,8 @@ export async function requestEmailCode(
   const challengeId = randomUUID();
   const { binding, platform } = ctx;
   const deliveryCode = await database.$transaction(async (tx) => {
+    if (!(await emailActionEnabled(tx, !!binding)))
+      throw new EmailAuthError('auth_unavailable', 403);
     // Serialize quota checks across pods. No network calls while either lock is held.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'email-ip:' + ip}, 0))`;
     await lockEmail(tx, email);
@@ -269,6 +272,8 @@ export async function verifyEmailCode(
     throw new EmailAuthError('invalid_code');
   const { binding, platform } = ctx;
   const result = await database.$transaction(async (tx) => {
+    if (!(await emailActionEnabled(tx, !!binding)))
+      throw new EmailAuthError('auth_unavailable', 403);
     // Take the same email lock as a resend before reading the current digest or creating a user.
     const target = await tx.emailChallenge.findUnique({
       where: { id: challengeId },

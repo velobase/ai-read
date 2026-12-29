@@ -1,10 +1,10 @@
 # 账号与身份
 
-LIF 使用 [Auth.js v5 数据库会话](../apps/web/src/lib/server/auth.ts)和 [Prisma / PostgreSQL](../prisma/schema.prisma)。Google 和 Apple 是主要登录方式。邮箱登录按服务端发信配置启用。
+LIF 使用 [Auth.js v5 数据库会话](../apps/web/src/lib/server/auth.ts)和 [Prisma / PostgreSQL](../prisma/schema.prisma)。Google 和 Apple 是主要登录方式。邮箱登录和绑定邮箱默认关闭，由管理员分别启用。
 
 ## 用户体验
 
-- `/login`：Apple 和 Google 按钮下方显示小号「邮箱登录」文字。点开后输入邮箱，再输入六位验证码。登录成功只允许返回本站相对路径，也可以继续以游客身份阅读。
+- `/login`：启用邮箱登录后，Apple 和 Google 按钮下方会显示「邮箱登录」。点开后输入邮箱，再输入六位验证码。登录成功只允许返回本站相对路径，也可以继续以游客身份阅读。
 - `/me`、`/me/profile`：区分游客与已验证账户；游客资料保存在本机，登录用户的昵称、简介与头像颜色保存到 PostgreSQL。
 - `/me/account`：只读邮箱、稳定账户 UUID、创建时间、登录方式和邮箱绑定、当前及其他会话；可以撤销其他会话或退出当前账号。
 - `/me/data`：明确的本机数据说明和“导入本机游客书库”。先显示书籍和笔记数量，确认后复制，保留游客原件及目标书库的已有版本。
@@ -33,15 +33,19 @@ npm run dev
 
 ## 邮箱验证码
 
+管理员在[登录设置](https://leafread.ai/admin/authentication)分别控制「邮箱登录」和「绑定邮箱」。Web、iOS 和 Android 共享设置。邮箱登录控制验证码注册、登录及商店审核账号的固定码，绑定邮箱控制已登录用户新增邮箱登录方式。关闭任一项会隐藏相应入口、停止发码和验码，并作废该用途的未使用验证码。已有邮箱关联、会话、书库和 Apple、Google 登录不受影响。仅有邮箱登录方式的用户在登录开关关闭期间无法重新登录。
+
 Web 服务使用 `RESEND_API_KEY` 和 `AUTH_EMAIL_FROM` 发送登录邮件。缺少任一项就隐藏邮箱入口。验证码不依赖运营订阅、退订、邮件回调或收信 MX。发信域名须在 Resend 完成发送验证。
 
 - Web 通过 `POST /api/auth/email/send` 提交邮箱和语言，保存响应中的 `challengeId`，再用 `POST /api/auth/email/verify` 提交挑战 ID 和六位数字字符串。成功时写入现有 Auth.js 的 HttpOnly 会话 Cookie。
 - 已登录时从账号设置绑定，使用 `/api/account/email/bind/send` 和 `/api/account/email/bind/verify`。两步必须属于同一有效会话。普通账号只能绑定原邮箱。Apple 隐藏邮箱用户可在重新登录后 15 分钟内向其他地址发起绑定，原资料邮箱和通知地址不变。
-- 手机端使用相同路径，在 `/api/` 后增加 `mobile/v1/`。发码和验码均携带平台。原生模块消费登录响应并保存凭据。绑定使用现有 Bearer 会话。查询 `GET /api/mobile/v1/account/email` 可获得可用性和当前账号已绑定的登录邮箱。
+- 手机端使用相同路径，在 `/api/` 后增加 `mobile/v1/`。发码和验码均携带平台。原生模块消费登录响应并保存凭据。绑定使用现有 Bearer 会话。查询 `GET /api/mobile/v1/account/email` 返回的 `enabled` 在未登录时表示能否邮箱登录，已登录时表示能否绑定邮箱。已有绑定地址仍可查看。
 - [验证逻辑](../apps/web/src/lib/server/email-auth.ts)在 PostgreSQL 中保存带服务端密钥的验证码摘要。有效期 10 分钟，输错 5 次或重发后失效。每个邮箱间隔 60 秒，每小时最多 5 封，每个 IP 每小时最多 30 封。发送失败仍计入配额并废弃验证码。后续发码时清理超过 1 小时的记录。
 - 邮箱统一去除两端空格并转小写。通过验证后，首次使用的新邮箱创建用户和 `email` 身份。老账号须先用原方式登录再主动绑定。既有大小写冲突拒绝自动关联，避免将书库、订单或余额归到另一个用户。验证码消费和身份写入或会话创建在同一事务提交。
 
 ### 商店审核账号
+
+仅在「邮箱登录」开启时使用以下流程。关闭期间不要将邮箱验证码作为提审登录方式。
 
 Apple 和 Google Play 各用一个独立的审核账号。审核人员选择邮箱登录，输入分配的邮箱，点击发送验证码，再输入对应的六位固定码。服务端不会给审核邮箱发信。审核人员无需登录个人 Apple 或 Google 账号。
 

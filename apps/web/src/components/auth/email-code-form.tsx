@@ -103,7 +103,12 @@ export function EmailCodeForm({
           )
             setChallengeId('');
         }
-        if (result.error === 'account_changed' || response.status === 401)
+        if (result.error === 'auth_unavailable' && response.status === 403) onCancel();
+        if (
+          result.error === 'account_changed' ||
+          result.error === 'auth_unavailable' ||
+          response.status === 401
+        )
           window.dispatchEvent(new Event('ai-read-identity-refresh'));
       } else if (verify && result.ok === true) {
         onComplete(address);

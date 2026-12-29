@@ -83,7 +83,10 @@ export function EmailAuth({
       <EmailForm
         session={session}
         disabled={loading || busy || blocked}
-        close={() => setOpen(false)}
+        close={() => {
+          setOpen(false);
+          setAccess(undefined);
+        }}
         requireLink={() => {
           setOpen(false);
           setLinkRequired(true);
@@ -213,6 +216,12 @@ function EmailForm({
       const name = failure?.code ?? failure?.message ?? '';
       if (name === 'account_link_required') {
         requireLink();
+        return;
+      }
+      // A switch may change while the form is open. Refresh the available methods on close.
+      if (name === 'auth_unavailable' && !failure.retryAfter) {
+        close();
+        notify(t('emailUnavailable'));
         return;
       }
       if (failure?.retryAfter && Number.isFinite(failure.retryAfter)) cooldown(failure.retryAfter);

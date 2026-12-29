@@ -30,7 +30,8 @@ function rememberLogin() {
 
 export function LoginPage() {
   const { t, text: localize, locale } = useI18n();
-  const { enabled, user, providers = ['google'] } = useIdentity();
+  const { enabled, user, providers = ['google'], emailBindingEnabled } = useIdentity();
+  const canLoginByEmail = enabled && providers.includes('email');
   const params = useSearchParams();
   const returnTo = safeReturnPath(params.get('returnTo') || params.get('callbackUrl'));
   const [busy, setBusy] = useState<'apple' | 'google' | null>(null);
@@ -71,12 +72,16 @@ export function LoginPage() {
               </Link>
             </Button>
           </>
-        ) : emailOpen ? (
+        ) : emailOpen && canLoginByEmail ? (
           <EmailCodeForm
             onCancel={() => setEmailOpen(false)}
             onLinkRequired={() => {
               setEmailOpen(false);
-              setError(t('请用原来的方式登录，再到「账号与安全」绑定邮箱。'));
+              setError(
+                emailBindingEnabled
+                  ? t('请用原来的方式登录，再到「账号与安全」绑定邮箱。')
+                  : t('这个邮箱已关联其他登录身份，请使用原来的登录方式。'),
+              );
             }}
             onComplete={() => {
               rememberLogin();
@@ -110,7 +115,7 @@ export function LoginPage() {
                 {busy === 'google' ? t('正在前往 Google…') : t('使用 Google 继续')}
               </Button>
             )}
-            {enabled && providers.includes('email') && (
+            {canLoginByEmail && (
               <button
                 type="button"
                 className="mt-2 min-h-11 px-3 text-xs text-muted-foreground hover:text-foreground hover:underline"

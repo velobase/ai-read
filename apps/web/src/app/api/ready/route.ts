@@ -11,6 +11,10 @@ async function handleGET() {
     // Verify both the identity and account AI migrations before accepting traffic.
     assertAIEncryptionConfigured();
     await database.user.findFirst({ select: { id: true } });
+    await database.emailAuthSettings.findUniqueOrThrow({
+      where: { id: 1 },
+      select: { version: true },
+    });
     if (emailConfigured()) await database.emailChallenge.findFirst({ select: { id: true } });
     await database.aIConnection.findFirst({ select: { userId: true, translationPrompt: true } });
     await database.translationEdition.findFirst({ select: { id: true, leaseUntil: true } });
