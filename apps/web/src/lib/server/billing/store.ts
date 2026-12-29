@@ -74,9 +74,11 @@ export async function store(request: Request, id: string, mobile: boolean, body:
     if (op === 'restore' || op === 'verify') {
       const profile = await transact((tx) => lockWallet(tx, id));
       if (op === 'verify') {
-        const { receipt } = z
+        const { receipt, orderId } = z
           .object({
+            orderId: z.uuid().optional(),
             receipt: z.object({
+              paymentId: z.uuid().optional(),
               productId: z.string().min(1),
               transactionId: z.string().optional(),
               purchaseToken: z.string().optional(),
@@ -84,6 +86,16 @@ export async function store(request: Request, id: string, mobile: boolean, body:
             }),
           })
           .parse(body);
+        if (orderId) {
+          const [payment] = await transact(
+            (tx) =>
+              tx.$queryRaw<
+                { id: string }[]
+              >`SELECT p.id FROM billing_payment p JOIN billing_order o ON p.order_id=o.id AND p.wallet=o.wallet WHERE p.wallet=${id} AND o.id=${orderId} AND o.platform=${platform} AND p.deleted_at IS NULL AND (${!receipt.paymentId} OR p.id=${receipt.paymentId ?? ''}) ORDER BY p.at DESC LIMIT 1`,
+          );
+          if (!payment) throw new BillingError('invalid_receipt', '支付记录与订单不一致', 409);
+          receipt.paymentId = payment.id;
+        }
         await verifyStore(id, profile.accountToken, platform, receipt);
       } else await syncPurchases(id, profile.accountToken, platform);
     } else {

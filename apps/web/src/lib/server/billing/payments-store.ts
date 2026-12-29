@@ -20,7 +20,12 @@ export async function verifyStore(
   )
     invalidReceipt('Missing or invalid purchase account');
   requireProvider(platform);
-  const actor = { userId, accountToken, productId: receipt.productId };
+  const actor = {
+    userId,
+    accountToken,
+    productId: receipt.productId,
+    paymentId: receipt.paymentId,
+  };
   if (platform === 'ios') await verifyApple(actor, receipt);
   else await verifyPlay(actor, receipt);
 }

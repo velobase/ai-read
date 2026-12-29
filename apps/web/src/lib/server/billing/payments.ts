@@ -15,3 +15,4 @@ export async function syncPurchases(
   if (platform === 'web') await syncStripe(userId);
   else await syncStore(userId, accountToken, platform);
 }
+export { reconcileOrder, reconcileChannel, reconcileEvidence } from './payments-reconcile';

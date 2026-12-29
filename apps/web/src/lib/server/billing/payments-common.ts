@@ -61,7 +61,7 @@ export function mappingFor(config: BillingConfig, platform: Platform, id: string
   return matches[0];
 }
 
-type Delivery = {
+export type Delivery = {
   requestId: string;
   eventId?: string;
   type?: string;

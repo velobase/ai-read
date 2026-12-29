@@ -58,3 +58,15 @@
 商店地区价按 Apple 或 Google 返回的成交币种与实际金额核算。后台默认价仅用于渠道配置，不能伪造实际成交金额。保留停售商品的映射以处理续费、补单与退款。账单发生问题时，请先在受保护的服务端日志按请求 ID、事件 ID 和订单号定位，再由支付渠道重发原通知，或从原账号发起恢复。不得凭客户端成功页面手动标记收款。退款在各支付渠道发起。
 
 参考 [Apple 服务端库](https://github.com/apple/app-store-server-library-node)、[Apple PKI](https://www.apple.com/certificateauthority/)、[Google Play 订单](https://developers.google.com/android-publisher/api-ref/rest/v3/orders)、[实时通知](https://developer.android.com/google/play/billing/rtdn-reference)、[Pub/Sub 推送认证](https://docs.cloud.google.com/pubsub/docs/authenticate-push-subscriptions)、[Stripe 订阅回调](https://docs.stripe.com/billing/subscriptions/webhooks) 和 [Stripe 客户门户配置](https://docs.stripe.com/api/customer_portal/configurations/create)。
+
+## 自动补单
+
+上线前还需要按顺序执行 `20261230000300_billing_worker`、`20261230000400_billing_evidence` 迁移。Web 和 worker 使用相同的支付凭据、数据库、Play 令牌密钥及账务配置。关闭新销售后仍核实已付款订单、续费和退款，沙箱名单仍生效。缺少凭据时无法主动查询。
+
+- Stripe 密钥还需允许读取 Events。按时段拉取 Checkout、账单、订阅及退款事件，重新读取付款与实际退款。通过原 Checkout 或续费对应的 PaymentIntent 回查，补查此后已付账单。会话创建响应丢失时，须同时匹配客户、本地订单、支付号和报价。
+- App Store Server API 需允许查询通知历史、交易详情和订阅状态。按时段读取历史并验签，单笔核对原交易和当前订阅。同一订阅的历史中间期可通过通知历史或原账号恢复补齐。
+- Google Play 需允许读取 Voided Purchases。按时段检查作废交易，按订单和已绑定令牌复核金额、退款及仍可查询的订阅。作废列表无法枚举所有新购买。未收到客户端凭证、实时通知且从未绑定令牌的新单，需原账号恢复购买或重发通知。
+
+渠道历史受各平台保留窗口限制。出现长期中断时需结合原始订单、渠道记录和用户恢复结果核查。只凭本地订单号、商品、金额或购买时间无法发货。
+
+原生验单在 `billing_store_evidence` 保存待处理凭证。Apple 仅保留交易号及必要的通知信息，Play 令牌使用 `GOOGLE_PLAY_TOKEN_KEY` 加密。订单号只用于定位，最终归属依据商店核实的支付 UUID 和钱包。队列只传任务标识。验单、发货或 Play 确认中断后，worker 可按凭证 ID 重试。成功后移除待处理表中的令牌副本，已绑定的加密令牌保留供回查。已拒绝的凭证不会自动授额。

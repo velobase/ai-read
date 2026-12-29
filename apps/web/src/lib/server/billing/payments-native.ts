@@ -1,5 +1,6 @@
 import 'server-only';
 import type { BillingProduct, Mapping, PurchaseEvent } from '@/api-client/billing';
+import { linkEvidence } from './payments-evidence';
 import { BillingError } from './config';
 import { accountTokenOwner, getConfig, lockWallet, transact, type Tx } from './ledger';
 import {
@@ -12,12 +13,18 @@ import {
 
 export type NativePlatform = 'ios' | 'android';
 export type Receipt = {
+  paymentId?: string;
   productId: string;
   transactionId?: string;
   purchaseToken?: string;
   signedTransaction?: string;
 };
-export type Actor = { userId: string; accountToken: string; productId?: string };
+export type Actor = {
+  userId: string;
+  accountToken: string;
+  productId?: string;
+  paymentId?: string;
+};
 export type Fact = {
   platform: NativePlatform;
   live: boolean;
@@ -66,6 +73,8 @@ export async function settleStore(
   bind?: (tx: Tx, product: BillingProduct, mapping: Mapping) => Promise<void>,
 ) {
   const { platform, live, holder, productId, orderId, purchased, expires, at } = fact;
+  if (caller?.paymentId && caller.paymentId !== holder)
+    invalidReceipt('Store payment reference mismatch');
   if (caller?.productId && caller.productId !== productId) invalidReceipt('Store product mismatch');
   check(
     orderId &&
@@ -121,6 +130,7 @@ export async function settleStore(
       currency: fact.currency,
     };
     await recordPayment(tx, holder, event);
+    await linkEvidence(tx, platform, transaction);
     const id = transaction + ':' + fact.reference;
     if (fact.reversed || fact.revoked || fact.refunded) {
       await recordPayment(tx, holder, {

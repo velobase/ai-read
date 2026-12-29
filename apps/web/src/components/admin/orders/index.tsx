@@ -16,6 +16,7 @@ import { useAdminLanguage } from '../admin-language';
 import { Pagination } from '../pagination';
 import { caption, time } from '../billing/controls';
 import { label, money, PaymentList, Refresh, Status, useOrders } from './common';
+import { Reconciliation, VerifyOrder } from './reconciliation';
 export { OrderDetails } from './detail';
 
 const choices = {
@@ -59,7 +60,15 @@ function Statistics({ result }: { result: AdminOrders }) {
     </div>
   );
 }
-function Rows({ result }: { result: AdminOrders }) {
+function Rows({
+  result,
+  actor,
+  queued,
+}: {
+  result: AdminOrders;
+  actor: string;
+  queued: () => void;
+}) {
   const t = useAdminLanguage();
   const [expanded, setExpanded] = useState('');
   return (
@@ -169,6 +178,9 @@ function Rows({ result }: { result: AdminOrders }) {
                 {show && (
                   <tr>
                     <td colSpan={8} className="orders-expanded">
+                      <div className="admin-actions mb-3">
+                        <VerifyOrder actor={actor} order={item} queued={queued} />
+                      </div>
                       <PaymentList order={item} />
                     </td>
                   </tr>
@@ -184,6 +196,7 @@ function Rows({ result }: { result: AdminOrders }) {
 
 export function OrdersAdmin({ actor, userId }: { actor: string; userId?: string }) {
   const t = useAdminLanguage();
+  const [queueRevision, refreshQueue] = useState(0);
   const [search, setSearch] = useState('');
   const [term, setTerm] = useState('');
   const [filters, setFilters] = useState(empty);
@@ -236,9 +249,16 @@ export function OrdersAdmin({ actor, userId }: { actor: string; userId?: string 
               {t('全部订单', 'All orders')}
             </Link>
           )}
-          <Refresh {...state} />
+          <Refresh
+            loading={loading}
+            reload={() => {
+              state.reload();
+              refreshQueue((v) => v + 1);
+            }}
+          />
         </div>
       </div>
+      <Reconciliation key={actor} actor={actor} revision={queueRevision} />
       <div className="admin-actions">
         <div className="orders-search">
           <Search size={16} />
@@ -329,7 +349,7 @@ export function OrdersAdmin({ actor, userId }: { actor: string; userId?: string 
             )}
           </p>
           {data.items.length ? (
-            <Rows result={data} />
+            <Rows result={data} actor={actor} queued={() => refreshQueue((v) => v + 1)} />
           ) : (
             <p className="admin-empty">{t('没有匹配的订单', 'No matching orders')}</p>
           )}

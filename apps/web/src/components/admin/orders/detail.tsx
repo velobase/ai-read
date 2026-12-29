@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Reconciliation } from './reconciliation';
 import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { AdminOrder } from '@/lib/server/billing/order-history';
@@ -229,6 +230,9 @@ export function OrderDetails({ actor, id }: { actor: string; id: string }) {
           <p>
             <code>{order.id}</code>
           </p>
+          <div className="mt-4">
+            <Reconciliation key={actor + ':' + order.id} actor={actor} order={order} />
+          </div>
           <Section title={t('订单信息', 'Order information')}>
             <Grid
               items={[

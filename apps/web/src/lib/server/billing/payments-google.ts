@@ -4,6 +4,18 @@ import { JWT, OAuth2Client } from 'google-auth-library';
 import { z } from 'zod';
 import { database } from '@/prisma/database';
 import { logException } from '@/logger';
+import { BillingError } from './config';
+import {
+  remember,
+  attempt,
+  inspectChannel,
+  pending,
+  verified,
+  unavailable,
+  type PlayProof,
+  type Target,
+  type Tally,
+} from './payments-evidence';
 import { accountTokenOwner, getConfig, type Tx } from './ledger';
 import { BadSignature, check, mappingFor, requireProvider, webhook } from './payments-common';
 import {
@@ -170,6 +182,10 @@ type PlayContext = {
 };
 async function order(ctx: PlayContext, id: string): Promise<PlayOrder> {
   const data = orderSchema.parse(await publisher('orders/' + encode(id)));
+  validateOrder(ctx, id, data);
+  return data;
+}
+function validateOrder(ctx: PlayContext, id: string, data: PlayOrder) {
   check(
     data.orderId === id && data.purchaseToken === ctx.token,
     'Play order purchase token mismatch',
@@ -183,10 +199,11 @@ async function order(ctx: PlayContext, id: string): Promise<PlayOrder> {
       data.state === 'PARTIALLY_REFUNDED' || data.state === 'REFUNDED',
       'Voided Play order awaiting confirmation',
     );
-  return data;
 }
 
 type TokenRow = {
+  finalized: boolean;
+  expires: Date | null;
   digest: string;
   encrypted: string;
   holder: string;
@@ -306,10 +323,10 @@ async function processPack(ctx: PlayContext) {
   const purchase = await pack(ctx.token);
   const item = purchase.productLineItem[0];
   const state = purchase.purchaseStateContext.purchaseState;
-  if (state === 'PENDING' || (state === 'CANCELLED' && !purchase.orderId)) {
-    if (ctx.actor) invalidReceipt('Google Play purchase has not completed');
-    return;
-  }
+  if (state === 'PENDING')
+    throw new BillingError('purchase_pending', 'Google Play purchase has not completed', 409);
+  if (state === 'CANCELLED' && !purchase.orderId)
+    throw new BillingError('purchase_canceled', 'Google Play purchase canceled', 409);
   check(
     purchase.orderId &&
       (!ctx.orderId || ctx.orderId === purchase.orderId) &&
@@ -338,10 +355,10 @@ async function processPack(ctx: PlayContext) {
 async function processSub(ctx: PlayContext) {
   const sub = await subscription(ctx.token);
   const state = sub.subscriptionState.replace(/^SUBSCRIPTION_STATE_/, '');
-  if (state === 'PENDING' || state === 'PENDING_PURCHASE_CANCELED') {
-    if (ctx.actor) invalidReceipt('Google Play subscription is pending');
-    return;
-  }
+  if (state === 'PENDING')
+    throw new BillingError('purchase_pending', 'Google Play subscription is pending', 409);
+  if (state === 'PENDING_PURCHASE_CANCELED')
+    throw new BillingError('purchase_canceled', 'Pending subscription canceled', 409);
   check(
     ['ACTIVE', 'CANCELED', 'IN_GRACE_PERIOD', 'ON_HOLD', 'PAUSED', 'EXPIRED'].includes(state),
     'Unrecognized Play subscription state',
@@ -410,11 +427,46 @@ async function processPlay(ctx: PlayContext) {
   else await processPack(ctx);
 }
 
+async function submitPlay(ctx: PlayContext) {
+  const e = await remember(
+    {
+      platform: 'android',
+      encrypted: encrypt(ctx.token),
+      digest: digest(ctx.token),
+      recurring: ctx.recurring,
+      orderId: ctx.orderId,
+      productId: ctx.productId,
+      voided: ctx.voided,
+    },
+    ctx.actor,
+    ctx.message,
+  );
+  const result = await attempt(e, () => processPlay(ctx));
+  if (ctx.actor && result.outcome !== 'verified')
+    throw new BillingError('purchase_pending', result.reason, 409);
+}
+
+export async function replayPlay(proof: PlayProof, actor?: Actor, message?: string) {
+  await processPlay({
+    token: decrypt(proof),
+    recurring: proof.recurring,
+    orderId: proof.orderId,
+    productId: proof.productId,
+    voided: proof.voided,
+    message,
+    actor,
+  });
+}
+
 export async function verifyPlay(actor: Actor, receipt: Receipt) {
-  if (!receipt.purchaseToken || receipt.signedTransaction)
+  if (
+    !receipt.purchaseToken ||
+    ['.', '..'].includes(receipt.purchaseToken) ||
+    receipt.signedTransaction
+  )
     invalidReceipt('Play purchase token is required');
   const { product } = mappingFor((await getConfig()).config, 'android', receipt.productId);
-  await processPlay({
+  await submitPlay({
     token: receipt.purchaseToken,
     recurring: product.kind === 'subscription',
     actor,
@@ -498,7 +550,7 @@ export const googleWebhook = webhook('google', async (request, body, context) =>
   } = event;
   check([pack, plan, voided].filter(Boolean).length === 1, 'Unexpected Play notification envelope');
   if (voided) {
-    await processPlay({
+    await submitPlay({
       token: voided.purchaseToken,
       orderId: voided.orderId,
       recurring: voided.productType === 1,
@@ -506,14 +558,14 @@ export const googleWebhook = webhook('google', async (request, body, context) =>
       message,
     });
   } else if (plan) {
-    await processPlay({
+    await submitPlay({
       token: plan.purchaseToken,
       recurring: true,
       message,
       productId: plan.subscriptionId,
     });
   } else if (pack) {
-    await processPlay({
+    await submitPlay({
       token: pack.purchaseToken,
       recurring: false,
       message,
@@ -521,3 +573,80 @@ export const googleWebhook = webhook('google', async (request, body, context) =>
     });
   }
 });
+
+export async function reconcileGoogleOrder(target: Target) {
+  if (!target.txn) return pending('等待 Google Play 提交购买令牌');
+  const [mode, orderId] = target.txn.split(':');
+  if (!target.holder || !orderId || !['live', 'sandbox'].includes(mode))
+    return unavailable('缺少有效的 Play 订单绑定');
+  const live = mode === 'live';
+  const source = target.source?.slice(mode.length + 1) ?? null;
+  check(!target.source || target.source.startsWith(mode + ':'), 'Play source environment mismatch');
+  const tokens = await database.$queryRaw<TokenRow[]>`SELECT p.* FROM billing_play_tokens p
+    JOIN billing_identity i ON i.account_token=p.holder
+    WHERE i.wallet=${target.wallet} AND p.holder=${target.holder} AND p.live=${live}
+      AND p.source IS NOT DISTINCT FROM ${source} AND p.product=${target.product}`;
+  if (!tokens.length) return unavailable('尚无可核实的 Play 购买令牌');
+  // The order may be a renewal or a historic term of a switched plan.
+  // Require the order's actual purchase token, never the newest wallet token.
+  const data = orderSchema.parse(await publisher('orders/' + encode(orderId)));
+  const row = tokens.find((t) => t.digest === digest(data.purchaseToken));
+  check(
+    row && decrypt(row) === data.purchaseToken && data.orderId === orderId,
+    'Play order is not bound to an authorized token',
+  );
+  const actor = { userId: target.wallet, accountToken: row.holder };
+  const ctx = { token: data.purchaseToken, recurring: !!source, actor };
+  validateOrder(ctx, orderId, data);
+  const fact = facts(ctx, data, row.holder, row.live);
+  check(fact.productId === row.product, 'Play payment product mismatch');
+  fact.source = row.source ?? undefined;
+  await settleStore(fact, actor);
+  if (!row.finalized || (source && (!row.expires || +row.expires > Date.now() - 60 * 86400000)))
+    await processPlay(ctx);
+  return verified('Play 订单与退款已核实，已同步可查询的订阅状态');
+}
+
+const voidPage = z.object({
+  voidedPurchases: z
+    .array(z.object({ orderId: id, purchaseToken: id, voidedTimeMillis: id.optional() }))
+    .optional(),
+  tokenPagination: z.object({ nextPageToken: id.optional() }).optional(),
+});
+export async function scanGoogle(from: Date, to: Date): Promise<Tally> {
+  const tally = { checked: 0, issues: 0 };
+  const cursors = new Set<string>();
+  const params = new URLSearchParams({
+    startTime: String(+from),
+    endTime: String(+to),
+    type: '1',
+    includeQuantityBasedPartialRefund: 'true',
+    maxResults: '1000',
+  });
+  for (;;) {
+    const page = voidPage.parse(await publisher('purchases/voidedpurchases?' + params.toString()));
+    for (const item of page.voidedPurchases ?? []) {
+      const { orderId, purchaseToken: token } = item;
+      await inspectChannel(tally, 'google', orderId, async () => {
+        const known = await prior(token);
+        const recurring = known
+          ? !!known.source
+          : !!orderSchema.parse(await publisher('orders/' + encode(orderId))).lineItems[0]
+              .subscriptionDetails;
+        await submitPlay({
+          token,
+          orderId,
+          recurring,
+          voided: true,
+          message: 'voided:' + orderId + ':' + (item.voidedTimeMillis ?? ''),
+        });
+      });
+    }
+    const next = page.tokenPagination?.nextPageToken;
+    if (!next) break;
+    check(!cursors.has(next), 'Invalid Google Play voided order cursor');
+    cursors.add(next);
+    params.set('token', next);
+  }
+  return tally;
+}

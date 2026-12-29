@@ -27,7 +27,19 @@ import {
   requireEnvironment,
   requireProvider,
   webhook,
+  type Delivery,
 } from './payments-common';
+import {
+  remember,
+  attempt,
+  inspectChannel,
+  pending,
+  verified,
+  unavailable,
+  type AppleProof,
+  type Target,
+  type Tally,
+} from './payments-evidence';
 import {
   invalidReceipt,
   minorUnits,
@@ -178,7 +190,11 @@ async function authority(store: Store, id: string) {
   check(t.transactionId === id, 'App Store transaction ID mismatch');
   return t;
 }
-async function currentState(store: Store, transaction: Transaction) {
+async function currentState(
+  store: Store,
+  transaction: Transaction,
+  onNewer?: (t: Transaction, state: State) => Promise<void>,
+): Promise<State> {
   if (transaction.type !== Type.AUTO_RENEWABLE_SUBSCRIPTION) return {};
   const response = await store.api.getAllSubscriptionStatuses(transaction.transactionId!);
   check(
@@ -195,17 +211,29 @@ async function currentState(store: Store, transaction: Transaction) {
       )
         continue;
       const current = await store.verifier.verifyAndDecodeTransaction(last.signedTransactionInfo);
-      if (current.transactionId !== transaction.transactionId) continue;
+      check(
+        current.originalTransactionId === transaction.originalTransactionId,
+        'Apple subscription chain mismatch',
+      );
+      if (current.transactionId !== transaction.transactionId && !onNewer) continue;
       const renewal = last.signedRenewalInfo
         ? await store.verifier.verifyAndDecodeRenewalInfo(last.signedRenewalInfo)
         : undefined;
-      return { renewal, status: last.status, time: renewal?.signedDate ?? current.signedDate };
+      const state = {
+        renewal,
+        status: last.status,
+        time: renewal?.signedDate ?? current.signedDate,
+      };
+      if (current.transactionId === transaction.transactionId) return state;
+      await onNewer?.(current, state);
     }
   return {};
 }
 export async function verifyApple(actor: Actor, receipt: Receipt) {
   if (receipt.purchaseToken) invalidReceipt('Unexpected Apple purchase token');
-  let store = apple(receipt.signedTransaction ? environmentHint(receipt.signedTransaction) : true);
+  const store = apple(
+    receipt.signedTransaction ? environmentHint(receipt.signedTransaction) : true,
+  );
   const client = receipt.signedTransaction
     ? await store.verifier.verifyAndDecodeTransaction(receipt.signedTransaction)
     : undefined;
@@ -216,14 +244,27 @@ export async function verifyApple(actor: Actor, receipt: Receipt) {
     (client && (client.transactionId !== id || client.productId !== receipt.productId))
   )
     invalidReceipt('Invalid StoreKit transaction identifier');
+  if (client && (!holderOf(client) || (actor.paymentId && holderOf(client) !== actor.paymentId)))
+    invalidReceipt('StoreKit account mismatch');
+  const evidence = await remember(
+    { platform: 'ios', transactionId: id, live: client ? store.live : undefined },
+    actor,
+  );
+  await attempt(evidence, () => appleLookup(evidence.proof as AppleProof, actor));
+}
+
+export async function appleLookup(proof: AppleProof, actor?: Actor) {
+  const id = proof.transactionId;
+  let store = apple(proof.live ?? true);
   const { config } = await getConfig();
-  requireEnvironment(config, actor.userId, store.live);
+  if (actor) requireEnvironment(config, actor.userId, store.live);
   let t: Transaction;
   try {
     t = await authority(store, id);
   } catch (error) {
     if (
-      client ||
+      proof.live != null ||
+      !actor ||
       !(error instanceof APIException) ||
       error.apiError !== APIError.TRANSACTION_ID_NOT_FOUND ||
       !(config.sandbox || config.sandboxAccounts.includes(actor.userId))
@@ -233,15 +274,38 @@ export async function verifyApple(actor: Actor, receipt: Receipt) {
     store = apple(false);
     t = await authority(store, id);
   }
-  if (client && holderOf(client) !== holderOf(t)) invalidReceipt('StoreKit account token mismatch');
-  await settle(store, t, await currentState(store, t), actor);
+  const metadata = await currentState(store, t);
+  await settle(
+    store,
+    t,
+    {
+      ...metadata,
+      ...(proof.notification === Notice.REFUND_REVERSED && !t.revocationDate
+        ? {
+            notification: proof.notification,
+            time: proof.time,
+          }
+        : {}),
+    },
+    actor,
+  );
 }
 
 export const appleWebhook = webhook('apple', async (_request, body, context) => {
   const { signedPayload } = z
     .object({ signedPayload: z.string().min(1) })
     .parse(JSON.parse(body.toString('utf8')));
-  const store = apple(environmentHint(signedPayload, true));
+  await processAppleNotice(signedPayload, context);
+});
+
+async function processAppleNotice(
+  signedPayload: string,
+  context?: Delivery,
+  expectedLive?: boolean,
+) {
+  const live = environmentHint(signedPayload, true);
+  check(expectedLive == null || expectedLive === live, 'Unexpected Apple notification environment');
+  const store = apple(live);
   let notification;
   try {
     notification = await store.verifier.verifyAndDecodeNotification(signedPayload);
@@ -259,6 +323,7 @@ export const appleWebhook = webhook('apple', async (_request, body, context) => 
     'Invalid Apple notification identity',
   );
   if (
+    context &&
     !(await context.receive(notificationUUID, notificationType, {
       subtype: notification.subtype,
       environment: store.environment,
@@ -273,17 +338,31 @@ export const appleWebhook = webhook('apple', async (_request, body, context) => 
   )
     return;
   const t = await store.verifier.verifyAndDecodeTransaction(data.signedTransactionInfo);
+  check(t.transactionId, 'Apple notification lacks transaction identity');
+  const evidence = await remember(
+    {
+      platform: 'ios',
+      transactionId: t.transactionId,
+      live,
+      notification: notificationType,
+      time: signedDate,
+    },
+    undefined,
+    notificationUUID,
+  );
   const renewal = data.signedRenewalInfo
     ? await store.verifier.verifyAndDecodeRenewalInfo(data.signedRenewalInfo)
     : undefined;
-  await settle(store, t, {
-    reference: notificationUUID,
-    notification: notificationType,
-    time: signedDate,
-    status: data.status,
-    renewal,
-  });
-});
+  await attempt(evidence, () =>
+    settle(store, t, {
+      reference: notificationUUID,
+      notification: notificationType,
+      time: signedDate,
+      status: data.status,
+      renewal,
+    }),
+  );
+}
 
 // v2 history includes completed consumables. It is scoped to an Apple account,
 // so a signed receipt for a different ByPage account must never be imported.
@@ -340,4 +419,58 @@ export async function syncApple(actor: Actor) {
     } while (revision);
     for (const t of latest.values()) await settle(store, t, await currentState(store, t), actor);
   }
+}
+
+export async function reconcileAppleOrder(target: Target) {
+  if (!target.txn) return pending('等待 Apple 提交交易凭证');
+  const [mode, id] = target.txn.split(':');
+  if (!target.holder || !id || !['live', 'sandbox'].includes(mode))
+    return unavailable('缺少有效的 Apple 交易绑定');
+  const store = apple(mode === 'live');
+  requireEnvironment((await getConfig()).config, target.wallet, store.live);
+  const actor = { userId: target.wallet, accountToken: target.holder };
+  const t = await authority(store, id);
+  check(
+    holderOf(t) === target.holder &&
+      t.productId === target.product &&
+      (!target.source || target.source === mode + ':' + t.originalTransactionId),
+    'Apple order mismatch',
+  );
+  let newer: { t: Transaction; state: State } | undefined;
+  const state = await currentState(store, t, async (current, metadata) => {
+    newer = { t: current, state: metadata };
+  });
+  await settle(store, t, state, actor);
+  if (newer) await settle(store, newer.t, newer.state, actor);
+  return verified('Apple 交易、退款和最新订阅状态已核实');
+}
+
+export async function scanApple(from: Date, to: Date): Promise<Tally> {
+  const { config } = await getConfig();
+  const tally = { checked: 0, issues: 0 };
+  for (const live of config.sandbox || config.sandboxAccounts.length ? [true, false] : [true]) {
+    const store = apple(live);
+    const cursors = new Set<string>();
+    let cursor: string | null = null;
+    do {
+      const page = await store.api.getNotificationHistory(cursor, {
+        startDate: +from,
+        endDate: +to,
+      });
+      for (const item of page.notificationHistory ?? []) {
+        await inspectChannel(tally, 'apple', String(tally.checked), async () => {
+          check(item.signedPayload, 'Missing signed Apple notification');
+          await processAppleNotice(item.signedPayload, undefined, live);
+        });
+      }
+      if (!page.hasMore) break;
+      check(
+        page.paginationToken && !cursors.has(page.paginationToken),
+        'Invalid Apple notification cursor',
+      );
+      cursor = page.paginationToken;
+      cursors.add(cursor);
+    } while (cursor);
+  }
+  return tally;
 }

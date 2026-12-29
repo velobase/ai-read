@@ -8,6 +8,14 @@ import { getConfig, lockWallet, transact, type Tx } from './ledger';
 import { catalog, type Client } from './catalog';
 import { logException } from '@/logger';
 import {
+  inspectChannel,
+  pending,
+  verified,
+  unavailable,
+  type Target,
+  type Tally,
+} from './payments-evidence';
+import {
   BadSignature,
   check,
   mappingFor,
@@ -415,6 +423,51 @@ async function orderFor(
   return row;
 }
 
+async function bindSession(g: Gateway, row: Checkout, session: Stripe.Checkout.Session) {
+  check(
+    session.livemode === g.live &&
+      row.live === g.live &&
+      session.metadata?.byPageOrder === row.id &&
+      session.metadata.byPagePayment === row.payment_id &&
+      session.client_reference_id === row.id &&
+      id(session.customer) === row.customer &&
+      (!row.session_id || row.session_id === session.id) &&
+      session.currency?.toUpperCase() === row.currency &&
+      session.amount_total === Number(row.amount) &&
+      session.mode === (row.period === 'once' ? 'payment' : 'subscription'),
+    'Mismatched Checkout identity',
+  );
+  if (row.session_id) return;
+  const saved =
+    await database.$executeRaw`UPDATE billing_stripe_checkouts SET session_id=${session.id}
+    WHERE id=${row.id} AND payment_id=${row.payment_id} AND (session_id IS NULL OR session_id=${session.id})`;
+  check(saved === 1, 'Concurrent Checkout registration conflict');
+  row.session_id = session.id;
+}
+
+// Stripe may have accepted create() just before the application lost its response.
+// Recover only via both private references and the customer bound to this payment.
+async function locateSession(g: Gateway, row: Checkout) {
+  if (row.session_id) {
+    const session = await g.api.checkout.sessions.retrieve(row.session_id);
+    await bindSession(g, row, session);
+    return session;
+  }
+  for await (const session of g.api.checkout.sessions.list({
+    customer: row.customer,
+    limit: 100,
+    created: {
+      gte: Math.floor(+row.created / 1000) - 60,
+      lte: Math.ceil(+row.created / 1000) + 32 * 60,
+    },
+  })) {
+    if (session.metadata?.byPagePayment === row.payment_id) {
+      await bindSession(g, row, session);
+      return session;
+    }
+  }
+}
+
 type Charge = {
   payment: string;
   price: string;
@@ -432,8 +485,8 @@ async function settle(g: Gateway, row: Checkout, charge: Charge, notice: Notice)
   const { payment, subscription, amount, currency, start, end, occurredAt } = charge;
   trackTransaction((g.live ? 'live:' : 'sandbox:') + payment, row.payment_id);
   if (subscription && !row.subscription_id) {
-    check(row.session_id, 'Stripe checkout was never issued');
-    const session = await g.api.checkout.sessions.retrieve(row.session_id);
+    const session = await locateSession(g, row);
+    check(session, 'Stripe checkout was never issued');
     check(
       session.livemode === g.live &&
         session.mode === 'subscription' &&
@@ -562,7 +615,13 @@ async function settle(g: Gateway, row: Checkout, charge: Charge, notice: Notice)
   });
 }
 
-async function invoicePaid(g: Gateway, invoiceId: string, notice: Notice, expectedUser?: string) {
+async function invoicePaid(
+  g: Gateway,
+  invoiceId: string,
+  notice: Notice,
+  expectedUser?: string,
+  requireInitial = false,
+): Promise<string | undefined> {
   const invoice = await g.api.invoices.retrieve(invoiceId);
   const info = invoice.parent?.subscription_details;
   if (!info || invoice.status !== 'paid') return;
@@ -580,6 +639,7 @@ async function invoicePaid(g: Gateway, invoiceId: string, notice: Notice, expect
   const sub = await g.api.subscriptions.retrieve(id(info.subscription)!);
   const price = id(item.pricing?.price_details?.price);
   const initial = invoice.billing_reason === 'subscription_create';
+  check(!requireInitial || initial, 'Stripe initial payment has no creation invoice');
   const amount = invoice.amount_paid;
   const currency = invoice.currency.toUpperCase();
   check(
@@ -600,6 +660,21 @@ async function invoicePaid(g: Gateway, invoiceId: string, notice: Notice, expect
       invoice.status_transitions.paid_at,
     'Stripe invoice amount, duration or subscription binding mismatch',
   );
+  if (!initial && !row.subscription_id) {
+    const session = await locateSession(g, row);
+    const first = id(session?.invoice);
+    check(
+      session?.payment_status === 'paid' &&
+        id(session.subscription) === sub.id &&
+        first &&
+        first !== invoiceId,
+      'Stripe renewal missing the original paid session',
+    );
+    check(
+      await invoicePaid(g, first, notice, row.user_id, true),
+      'Stripe original invoice not settled',
+    );
+  }
   const payments = await g.api.invoicePayments.list({ invoice: invoiceId, status: 'paid' });
   const payment = payments.data[0];
   const intent = id(payment?.payment.payment_intent);
@@ -630,6 +705,7 @@ async function invoicePaid(g: Gateway, invoiceId: string, notice: Notice, expect
     },
     notice,
   );
+  return intent;
 }
 
 async function complete(g: Gateway, sessionId: string, notice: Notice, expectedUser?: string) {
@@ -641,7 +717,7 @@ async function complete(g: Gateway, sessionId: string, notice: Notice, expectedU
   check(
     (!expectedUser || expectedUser === row.user_id) &&
       session.livemode === g.live &&
-      row.session_id === session.id &&
+      (!row.session_id || row.session_id === session.id) &&
       session.client_reference_id === row.id &&
       lines &&
       !lines.has_more &&
@@ -654,11 +730,11 @@ async function complete(g: Gateway, sessionId: string, notice: Notice, expectedU
       item.amount_total === session.amount_total,
     'Stripe session not bound to the expected order',
   );
+  await bindSession(g, row, session);
   if (row.period !== 'once') {
     const invoice = id(session.invoice);
     check(session.mode === 'subscription' && invoice, 'Missing subscription invoice');
-    await invoicePaid(g, invoice, notice, expectedUser);
-    return;
+    return invoicePaid(g, invoice, notice, row.user_id, true);
   }
   const payment = id(session.payment_intent);
   check(session.mode === 'payment' && payment, 'Missing payment intent');
@@ -675,6 +751,7 @@ async function complete(g: Gateway, sessionId: string, notice: Notice, expectedU
     },
     notice,
   );
+  return payment;
 }
 
 async function reconcileIntent(g: Gateway, intent: string, notice: Notice) {
@@ -717,23 +794,15 @@ export const stripeWebhook = webhook('stripe', async (request, body, context) =>
     }))
   )
     return;
+  await processStripeEvent(g, event);
+});
+
+async function processStripeEvent(g: Gateway, event: Stripe.Event) {
+  check(event.livemode === g.live && !event.account, 'Unexpected Stripe event source');
   const notice = { delivery: event.id, at: new Date(event.created * 1000) };
   switch (event.type) {
     case 'checkout.session.expired': {
-      const s = event.data.object;
-      const row = await orderFor(g, s.metadata, id(s.customer));
-      if (row && row.session_id === s.id && s.status === 'expired') {
-        await transact(async (tx) => {
-          await tx.$queryRaw`SELECT id FROM billing_order WHERE id=${row.id} FOR UPDATE`;
-          await tx.$executeRaw`UPDATE billing_payment SET status='EXPIRED',expires=LEAST(expires,now()),updated=now()
-            WHERE id=${row.payment_id} AND order_id=${row.id} AND wallet=${row.user_id}
-              AND gateway='STRIPE' AND status='PENDING'`;
-          await tx.$executeRaw`UPDATE billing_order SET status='EXPIRED',expires=LEAST(expires,now()),updated=now()
-            WHERE id=${row.id} AND wallet=${row.user_id} AND platform='web' AND status='PENDING' AND NOT paid
-              AND NOT EXISTS(SELECT 1 FROM billing_payment WHERE order_id=${row.id}
-                AND status IN ('PENDING','REQUIRES_ACTION','SUCCEEDED'))`;
-        });
-      }
+      await expireCheckout(g, event.data.object);
       break;
     }
     case 'checkout.session.completed':
@@ -759,7 +828,24 @@ export const stripeWebhook = webhook('stripe', async (request, body, context) =>
       break;
     }
   }
-});
+}
+
+async function expireCheckout(g: Gateway, s: Stripe.Checkout.Session) {
+  const row = await orderFor(g, s.metadata, id(s.customer));
+  if (row && s.status === 'expired') {
+    await bindSession(g, row, s);
+    await transact(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM billing_order WHERE id=${row.id} FOR UPDATE`;
+      await tx.$executeRaw`UPDATE billing_payment SET status='EXPIRED',expires=LEAST(expires,now()),updated=now()
+            WHERE id=${row.payment_id} AND order_id=${row.id} AND wallet=${row.user_id}
+              AND gateway='STRIPE' AND status='PENDING'`;
+      await tx.$executeRaw`UPDATE billing_order SET status='EXPIRED',expires=LEAST(expires,now()),updated=now()
+            WHERE id=${row.id} AND wallet=${row.user_id} AND platform='web' AND status='PENDING' AND NOT paid
+              AND NOT EXISTS(SELECT 1 FROM billing_payment WHERE order_id=${row.id}
+                AND status IN ('PENDING','REQUIRES_ACTION','SUCCEEDED'))`;
+    });
+  }
+}
 
 // Recover a completed checkout even if no webhook has arrived. Requests never
 // accept session, customer or payment IDs supplied by the browser.
@@ -788,4 +874,102 @@ export async function syncStripe(userId: string) {
     if (invoice.parent?.subscription_details?.metadata?.byPageOrder)
       await invoicePaid(g, invoice.id, notice, userId);
   }
+}
+
+export async function reconcileStripeOrder(target: Target) {
+  const g = gateway();
+  const prefix = g.live ? 'live:' : 'sandbox:';
+  if (
+    (target.txn && !target.txn.startsWith(prefix)) ||
+    (target.source && !target.source.startsWith(prefix))
+  )
+    return unavailable('Stripe 订单环境与当前密钥不同');
+  requireEnvironment((await getConfig()).config, target.wallet, g.live);
+  const [row] = await database.$queryRaw<Checkout[]>`SELECT * FROM billing_stripe_checkouts
+    WHERE id=${target.id} AND payment_id=${target.payment_id} AND user_id=${target.wallet}`;
+  const notice = { delivery: 'audit:' + Date.now(), at: new Date() };
+  let subscription = target.source?.slice(prefix.length);
+  let anchor: string | undefined;
+  if (row) {
+    if (row.live !== g.live) return unavailable('Stripe 订单环境与当前密钥不同');
+    const session = await locateSession(g, row);
+    if (!session) return pending('尚未找到 Stripe Checkout 会话');
+    if (session.status === 'expired') {
+      await expireCheckout(g, session);
+      return verified('Stripe 已确认结账会话过期');
+    }
+    if (session.status !== 'complete' || session.payment_status !== 'paid')
+      return pending('Stripe 尚未确认到账');
+    const payment = await complete(g, session.id, notice, target.wallet);
+    check(
+      payment && (!target.txn || target.txn === prefix + payment),
+      'Stripe checkout payment mismatch',
+    );
+    if (!subscription) subscription = id(session.subscription);
+    check(
+      (id(session.subscription) ?? null) === (subscription ?? null),
+      'Stripe subscription mismatch',
+    );
+    anchor = id(session.invoice);
+  } else if (subscription && target.txn) {
+    // Every renewal has its own local order/payment, but only the original
+    // payment has a Checkout Session. Resolve the exact invoice first.
+    const intent = target.txn.slice(prefix.length);
+    const links = await g.api.invoicePayments.list({
+      payment: { type: 'payment_intent', payment_intent: intent },
+      status: 'paid',
+    });
+    anchor = id(links.data[0]?.invoice);
+    check(
+      anchor && !links.has_more && links.data.length === 1,
+      'Missing or ambiguous Stripe invoice payment',
+    );
+    const payment = await invoicePaid(g, anchor, notice, target.wallet);
+    check(payment === intent, 'Stripe renewal payment mismatch');
+  } else return unavailable('订单没有 Stripe 结账或续费记录');
+  if (subscription) {
+    check(anchor, 'Subscription without a paid invoice');
+    const subsequent: string[] = [];
+    let found = false;
+    for await (const invoice of g.api.invoices.list({ subscription, status: 'paid', limit: 100 })) {
+      if (invoice.id === anchor) {
+        found = true;
+        break;
+      }
+      subsequent.push(invoice.id);
+    }
+    check(found, 'Invoice does not belong to Stripe subscription');
+    for (const invoice of subsequent.reverse())
+      check(await invoicePaid(g, invoice, notice, target.wallet), 'Unbound Stripe renewal');
+  }
+  return verified('Stripe 实收金额、成功退款和后续续费已核实');
+}
+
+export async function scanStripe(from: Date, to: Date): Promise<Tally> {
+  const g = gateway();
+  const tally = { checked: 0, issues: 0 };
+  const types = [
+    'checkout.session.completed',
+    'checkout.session.async_payment_succeeded',
+    'checkout.session.expired',
+    'invoice.paid',
+    'customer.subscription.updated',
+    'customer.subscription.deleted',
+    'charge.refunded',
+    'refund.created',
+    'refund.updated',
+  ];
+  for await (const event of g.api.events.list({
+    types,
+    created: { gte: Math.floor(+from / 1000), lt: Math.ceil(+to / 1000) },
+    limit: 100,
+  })) {
+    if (event.account) continue;
+    await inspectChannel(tally, 'stripe', event.id, async () => {
+      await processStripeEvent(g, event);
+      await database.$executeRaw`UPDATE billing_webhook_log SET status='PROCESSED',processed_at=now(),updated_at=now()
+        WHERE gateway='STRIPE' AND event_id=${event.id} AND status<>'PROCESSED'`;
+    });
+  }
+  return tally;
 }
