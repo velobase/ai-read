@@ -1,6 +1,8 @@
 # ByPage 支付补偿和对账
 
-生产使用独立的 `leafread-billing-worker`，Web 和 worker 共用同一提交的镜像。Web 只把管理员核验请求写入 PostgreSQL。worker 负责定时任务、投递和消费，只有该进程需要 `BILLING_REDIS_URL`。集群内 Redis 使用独立持久卷、AOF 和 noeviction。
+生产使用独立的 `leafread-billing-worker`，Web 和 worker 共用同一提交的镜像。Web 只把管理员核验请求写入 PostgreSQL。worker 负责定时任务、投递和消费，只有该进程需要 `BILLING_REDIS_URL`。
+
+生产队列使用 Google Cloud Memorystore for Redis 专用实例 `leafread-billing-prod`（`us-west1`、Redis 7.2、标准高可用版、1 GiB）。通过 VPC 私网和 AUTH 连接，每小时生成 RDB 快照，内存策略为 `noeviction`。连接地址由 `leafread-billing-memorystore` Secret 注入，轮换凭据后需重启 worker。更换实例时同步更新 worker 网络策略中的私网地址。
 
 ## 运行和发布
 
