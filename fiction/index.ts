@@ -1,0 +1,35 @@
+import 'server-only';
+import type { FictionLanguage, FictionMove } from '@/api-client/fiction';
+import { advance } from './turns';
+import { storyModel } from './pi/models';
+import { catalog, fork, ownedSession, read, rename, start } from './saves';
+import type { Owner } from './types';
+
+export { FictionError, type Owner } from './types';
+export { resumeStories } from './pi/harness';
+export { eraseAccountStories } from './erasure';
+
+// The host authenticates the reader. Keep database records and Pi handles inside the engine.
+export function storiesFor(owner: Owner, { canGenerate }: { canGenerate: boolean }) {
+  return {
+    async catalog(language: FictionLanguage) {
+      return catalog(owner, language, canGenerate && Boolean(await storyModel()));
+    },
+    async start(storyId: string, language: FictionLanguage, requestId: string) {
+      return read(await start(owner, storyId, language, requestId), canGenerate);
+    },
+    async open(id: string) {
+      const save = await ownedSession(owner, id);
+      return {
+        language: save.revision.language,
+        read: () => read(save, canGenerate),
+        rename: (name: string) => rename(save, name),
+        async fork(turnId: string, name: string, requestId: string) {
+          return read(await fork(owner, save, turnId, name, requestId), canGenerate);
+        },
+        advance: (move: FictionMove, onText: (text: string) => void) =>
+          advance(canGenerate, save, move, onText),
+      };
+    },
+  };
+}

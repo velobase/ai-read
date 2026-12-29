@@ -1,10 +1,10 @@
 # ByPage iOS app
 
-The native host is in `apps/mobile`, following the application/package boundaries of VeloAgent and Velobase Harness. It uses Expo 57 and React Native 0.86, native React Native screens and SQLite. It does not embed the website in a WebView.
+The native app in `apps/mobile` uses Expo 58, React Native 0.88 and SQLite. It renders native screens and imports shared TypeScript from the repository root.
 
 ## Run locally
 
-Requirements: Node 22.15+, Xcode with an iOS simulator, and CocoaPods. The web and native dependency trees have separate lockfiles so their React versions do not interfere.
+Use Node.js 22.19 or later, Xcode with an iOS simulator and CocoaPods. Run these commands from the repository root. The root lockfile covers Web and the server. The Expo project uses `apps/mobile/package-lock.json` to keep its React version independent.
 
 ```sh
 npm ci
@@ -69,20 +69,22 @@ AI context and translation requests remain text-only. Viewing or exporting an il
 apps/mobile/                     Expo app composition and native UI
   src/adapters/database.ts       SQLite persistence and atomic imports
   src/adapters/files.ts          DocumentPicker, EPUB parsing and system sharing
-  modules/bypage-pdf/           Native PDFKit and Vision extraction
-  src/adapters/pdf.ts           PDF orchestration and common-format conversion
-  modules/bypage-reader/        UIKit page transitions and native text presentation
+  modules/bypage-pdf/            Native PDFKit and Vision extraction
+  src/adapters/pdf.ts            PDF orchestration and common-format conversion
+  modules/bypage-reader/         UIKit page transitions and native text presentation
   src/adapters/api.ts            Capability check and bounded streaming AI transport
   src/adapters/diagnostics.ts    Bounded, content-free in-memory operation timings
-packages/reading-core/           Neutral types, validation, progress, search, original sample
-packages/api-client/             Versioned capability contract, injected transport and pure SSE parser
-src/app/                        Existing Next.js host and HTTP adapters
-src/lib/                        Web storage/network adapters; compatibility re-exports
+  src/screens/fiction-screen.tsx Story selection, sessions and branching
+  src/adapters/fiction.ts        Native transport for the shared story client
+reading/                         Shared import, navigation, validation and progress
+api-client/                      Shared HTTP clients and response types
+apps/web/src/app/                Next.js pages and HTTP route handlers
+fiction/                         Server-side Pi runtime and story tasks
+prisma/                          Database connection, schema and migrations
+logger.ts                        Server logging
 ```
 
-Mobile never imports the Next.js host, browser IndexedDB adapter or server modules. Shared packages typecheck without DOM/Node ambient types. The web host remains in place; no server deployment path has moved. Web Docker builds do not install Expo.
-
-The references informed platform ownership, explicit public configuration and injected transports. No reference product's authentication protocol, branding, customer content or credentials were copied.
+Mobile imports `reading/` and `api-client/` directly. [Interactive fiction](interactive-fiction.md) uses the Web API at `/api/stories`. The Next.js process runs the Pi engine and owns database access. Web Docker builds skip Expo.
 
 ## Current boundaries
 
@@ -94,6 +96,6 @@ Signing and distribution must use the user's Apple team and provisioning profile
 
 ## Verification
 
-Use `npm run check:packages`, `npm run typecheck`, `npm run mobile:typecheck`, and `npm run mobile:build` for static checks and compilation. Simulator checks and their observed outcomes are recorded in `docs/mobile-verification.md`. A successful Metro export alone does not verify native modules or persistence.
+Use `npm run typecheck`, `npm run mobile:typecheck`, and `npm run mobile:build` for static checks and compilation. Simulator checks and their observed outcomes are recorded in `docs/mobile-verification.md`. A successful Metro export alone does not verify native modules or persistence.
 
-The Expo 57 dependency audit currently reports high-severity upstream advisories in build tooling (`braces`/Metro and `node-forge`/Expo CLI), with no compatible patched releases supplied by the registry at the time of implementation. `npm audit fix --force` proposes incompatible downgrades and was not applied. These findings are not hidden by an audit suppression.
+Use the SDK 58 template's SceneDelegate for iOS. Run `npx expo install --check` in `apps/mobile` to verify the supported React and React Native versions. The `@expo/fingerprint` override pins a patched minimatch release. Revisit the pin when upgrading fingerprint and confirm that `npx expo-updates runtimeversion:resolve --platform ios --workflow managed` still computes the runtime version.

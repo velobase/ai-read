@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Directory, File, Paths } from 'expo-file-system';
-import type { Book, BookMediaAsset, BookMediaPlacement } from '@bypage/reading-core';
+import type { Book, BookMediaAsset, BookMediaPlacement } from '@/reading';
 import { assertLibraryHandle, type LibraryHandle, type LibraryLease } from './library-scope';
 
 export type BookImageReference = { asset: BookMediaAsset; placement: BookMediaPlacement };
@@ -31,7 +31,7 @@ export function cacheBookImage(
     const prefix = `data:${asset.mimeType};base64,`;
     if (!asset.dataUri.startsWith(prefix)) throw new Error('Invalid image data');
     file.create({ overwrite: true });
-    file.write(asset.dataUri.slice(prefix.length), { encoding: 'base64' });
+    file.writeSync(asset.dataUri.slice(prefix.length), { encoding: 'base64' });
     if (file.size !== asset.byteLength) throw new Error('Incomplete image cache');
   }
   return file.uri;

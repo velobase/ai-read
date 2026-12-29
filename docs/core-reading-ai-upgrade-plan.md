@@ -74,7 +74,7 @@
 
 - **翻译不再干等十几秒**
   - 双语/仅译文模式下，**当前屏幕可见的 2–4 个未译段落**优先走服务端即时流式翻译（1–2 秒内当前页出字），译完直接落盘到现有 `TranslationChapter.paragraphs`，与后台 Worker 共用同一份持久化存储。
-  - `src/lib/server/translation-worker.ts` 缩小单批上限（6000 → ~2000 字）并提升公平并发槽位（放宽硬编码 2 槽，限制单用户独占），后台静默补齐后续章节。
+  - `apps/web/src/lib/server/translation-worker.ts` 缩小单批上限（6000 → ~2000 字）并提升公平并发槽位（放宽硬编码 2 槽，限制单用户独占），后台静默补齐后续章节。
   - 翻页离开时自动把新可见段提到最前优先级，旧屏未发出的请求自然让路。
 - **AI 伴读无缝贴着书页，不打断阅读流**
   - **一级直达**：阅读底栏保持极简 4 键：`目录 · 问 AI · 语言 · 排版`（笔记从顶栏与页内高亮直达）；打开书时静默就绪账号连接状态，点开 AI 零等待。
@@ -112,4 +112,4 @@
 | --- | --- | --- | --- |
 | **Stage 1 · 导航与面板骨架** | 原生导航栈 + 左滑返回 + Tab 保活；瞬开瞬退阅读页；原生可下拉半/全屏 Sheet 替代串行 `<Modal>`；固定安全区消除工具栏跳动 | `apps/mobile/App.tsx`、`apps/mobile/src/components/ui.tsx`、移除 `use-sheet-presentation.ts`、`apps/mobile/src/screens/reader-screen.tsx` | 切 Tab 零重载；进出书页有原生手势且无全屏转圈；所有面板可顺手下拉关闭、互切无卡顿排队；呼出工具栏正文纹丝不动 |
 | **Stage 2 · 原生分页与原地选词** | TextKit 原生同步分页、跨章无缝翻页、译文增量锚定重排；页内长按选词 + 拖柄 + 4 动作悬浮条 + 点击高亮直编；删全屏选文页 | `apps/mobile/modules/bypage-reader/ios/ByPageReaderModule.swift`、`apps/mobile/src/components/paginated-chapter.tsx`、删除 `passage-selection-sheet.tsx` | 打开任意长章与跨章翻页 0 转圈；调字号实时无闪；划一句话从 4 步降为原地 1 步；长按点「释义」轻卡秒出 |
-| **Stage 3 · 译文秒出与贴页 AI** | 当前屏 2–4 段即时流式译并落同一持久化表；Worker 缩批与公平并发；原文单段瞬译；底栏「问 AI」+ 半屏对话流 + 引用折叠核对再拉起续聊 + Web 对齐 | `src/lib/server/{translation-worker,translation-jobs,ai}.ts`、`src/app/api/translations/route.ts`、`apps/mobile/src/components/{use-chapter-translation,assistant-sheet,formatted-answer}.tsx`、`src/components/reader/*` | 切双语 1–2 秒当前屏出译文且页面不闪不跳；点「问 AI」零等待半屏打开，点行内引用轻收核对原文后再拉起无缝续聊 |
+| **Stage 3 · 译文秒出与贴页 AI** | 当前屏 2–4 段即时流式译并落同一持久化表；Worker 缩批与公平并发；原文单段瞬译；底栏「问 AI」+ 半屏对话流 + 引用折叠核对再拉起续聊 + Web 对齐 | `apps/web/src/lib/server/{translation-worker,translation-jobs,ai}.ts`、`apps/web/src/app/api/translations/route.ts`、`apps/mobile/src/components/{use-chapter-translation,assistant-sheet,formatted-answer}.tsx`、`apps/web/src/components/reader/*` | 切双语 1–2 秒当前屏出译文且页面不闪不跳；点「问 AI」零等待半屏打开，点行内引用轻收核对原文后再拉起无缝续聊 |

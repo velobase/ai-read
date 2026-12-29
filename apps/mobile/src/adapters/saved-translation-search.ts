@@ -4,7 +4,7 @@ import {
   validateBook,
   validateSavedTranslationVersion,
   type Book,
-} from '@bypage/reading-core';
+} from '@/reading';
 import { openLibraryDatabase } from './database';
 import { assertLibraryHandle, type LibraryHandle } from './library-scope';
 import { ensureBookTranslationMigration } from './translation-store';

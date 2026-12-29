@@ -16,7 +16,7 @@ import {
   type Book,
   type Note,
   type Position,
-} from '@bypage/reading-core';
+} from '@/reading';
 import { useApp } from '../context';
 import { NoteEditorForm } from './note-editor-sheet';
 import { NoteExcerpt } from './note-excerpt';
@@ -321,7 +321,7 @@ function Notebook({
             <Text style={{ paddingVertical: 24, color: colors.muted, lineHeight: 23 }}>
               {t(!notes.length ? 'notesEmptyHint' : 'readerNotesNoMatches')}
             </Text>
-          ) : null
+          ) : undefined
         }
         renderItem={({ item }) => (
           <NoteRow

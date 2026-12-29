@@ -1,6 +1,6 @@
 # 账号与身份
 
-参考本机 Veloagent 的 `apps/web/src/server/auth/` 和 `infrastructure/prisma/schema.prisma`，使用 Auth.js v5、Google OAuth 和 Prisma / PostgreSQL。UI 沿用 AI Read 的阅读、书架、笔记、我结构。未引入 Veloagent 的支付、遥测、邮件登录或管理员权限系统。
+[Web 登录](../apps/web/src/lib/server/auth.ts)使用 Auth.js v5 和 Google OAuth，[账号模型](../prisma/schema.prisma)使用 Prisma / PostgreSQL。UI 沿用 AI Read 的阅读、书架、笔记、我结构。未引入 Veloagent 的支付、遥测、邮件登录或管理员权限系统。
 
 ## 用户体验
 
@@ -27,7 +27,7 @@ npm run db:migrate
 npm run dev
 ```
 
-`npm ci` 自动生成 Prisma Client。迁移使用 `migrate deploy`，不自动重置数据库。停止容器可用 `docker compose stop postgres`；不要使用 `down -v`，它会删除数据库卷。只要不配置 Google 登录，本机游客模式不依赖数据库。
+在仓库根目录执行 `npm ci` 会将 Prisma Client 生成到 `prisma/generated/`。[数据库连接](../prisma/database.ts)从 `prisma/generated/client.ts` 引入客户端。迁移使用 `migrate deploy`，不自动重置数据库。停止容器可用 `docker compose stop postgres`；不要使用 `down -v`，它会删除数据库卷。只要不配置 Google 登录，本机游客模式不依赖数据库。
 
 ## Google OAuth
 
@@ -50,7 +50,7 @@ Google Cloud 项目：`velobase-ai-read-auth`，客户端名称：`AI Read Local
 - PG 只保存会话令牌的 SHA-256 摘要；会话列表不返回令牌或摘要。OAuth access / refresh / ID tokens 不写数据库。
 - Google 流程校验 PKCE、state 和 nonce；邮箱不允许由资料 API 改写。
 - 撤销会话按服务器确认的用户 ID 过滤，立即阻断其后续 API 调用；浏览器在获得焦点、身份广播和 60 秒刷新时更新身份。
-- `src/proxy.ts` 校验 Host，重建可信的 forwarded-host/proto。修改资料、撤销会话等写请求必须具有同源 Origin；只有 Google 的 GET 回调允许跨站导航，仍由 Auth.js 校验 OAuth 防护值。
+- `apps/web/src/proxy.ts` 校验 Host，重建可信的 forwarded-host/proto。修改资料、撤销会话等写请求必须具有同源 Origin；只有 Google 的 GET 回调允许跨站导航，仍由 Auth.js 校验 OAuth 防护值。
 - `/api/account` 的 PATCH 仅允许昵称、简介、预定义头像颜色；读取和写入都从会话取得用户 ID。客户端不能指定目标用户。
 - 服务端认证日志保留具体错误名称、消息、完整堆栈、cause、数据库错误元数据和上游错误响应；原生认证错误沿用请求的 trace ID。客户端仍返回简洁错误码，不能用它替代服务端异常。除非用户明确要求，不自行加密、脱敏、截断或省略诊断详情；日志沿用已有受控访问机制。
 

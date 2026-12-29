@@ -1,13 +1,10 @@
 // Small offline checks for multilingual search and progress anchors.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { registerHooks } from 'node:module';
-registerHooks({ resolve(specifier, context, nextResolve) {
-  try { return nextResolve(specifier, context); }
-  catch (error) { if (error.code === 'ERR_MODULE_NOT_FOUND' && specifier.startsWith('.')) return nextResolve(`${specifier}.ts`, context); throw error; }
-} });
-const { excerptMatch, searchBookPassages } = await import('../src/lib/book-search.ts');
-const { readingProgress } = await import('../src/lib/reading-progress.ts');
+import 'tsx/esm';
+
+const { excerptMatch, searchBookPassages } = await import('../apps/web/src/lib/book-search.ts');
+const { readingProgress } = await import('../reading/progress.ts');
 
 test('multilingual search highlights original accented, full-width and CJK text correctly', () => {
   for (const [source, query, expected] of [

@@ -9,6 +9,8 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
+  type JSX,
   type RefObject,
 } from 'react';
 import {
@@ -16,23 +18,40 @@ import {
   StyleSheet,
   Text,
   View,
-  type CellRendererProps,
   type FlatListProps,
   type LayoutRectangle,
+  type ListViewToken,
+  type TextInstance,
+  type TextLayoutEvent,
   type TextProps,
-  type TextLayoutEventData,
+  type ViewInstance,
 } from 'react-native';
-import { safeReadingQuote, type Paragraph, type Position } from '@bypage/reading-core';
+import { safeReadingQuote, type Paragraph, type Position } from '@/reading';
 import { createScrollDiagnostics } from '../adapters/diagnostics';
 
-type Props = Omit<FlatListProps<Paragraph>, 'data' | 'initialScrollIndex' | 'getItemLayout'> & {
+type Props = Omit<
+  FlatListProps<Paragraph>,
+  'data' | 'initialScrollIndex' | 'getItemLayout' | 'onViewableItemsChanged'
+> & {
   items: Paragraph[];
+  onViewableItemsChanged?: (info: ParagraphVisibility) => void;
   anchor: Pick<Position, 'paragraph' | 'textOffset' | 'textSource' | 'textQuote'>;
   onRestoring?: () => void;
   onRestored?: () => void;
   onScrollIdle?: () => void;
   captureRef?: RefObject<VisibleAnchorCapture | null>;
 };
+// RN's virtualized list types omit the item type on cell and viewability callbacks.
+type ParagraphCell = Omit<ComponentProps<NonNullable<Props['CellRendererComponent']>>, 'item'> & {
+  item: Paragraph;
+};
+type ParagraphToken = Omit<ListViewToken, 'item'> & { item: Paragraph };
+export type ParagraphVisibility = { viewableItems: ParagraphToken[]; changed: ParagraphToken[] };
+
+function isFooterElement(footer: NonNullable<Props['ListFooterComponent']>): footer is JSX.Element {
+  return isValidElement(footer);
+}
+
 export type VisibleAnchor = Pick<Position, 'paragraph' | 'textOffset' | 'textSource' | 'textQuote'>;
 export type VisibleAnchorCapture = {
   capture: (options?: {
@@ -62,7 +81,7 @@ const CaptureContext = createContext<{
 } | null>(null);
 type CellLayout = (id: string, index: number, layout: LayoutRectangle | null) => void;
 const LayoutContext = createContext<CellLayout>(() => {});
-const CellViewContext = createContext<RefObject<View | null> | null>(null);
+const CellViewContext = createContext<RefObject<ViewInstance | null> | null>(null);
 const InlineAnchorContext = createContext<{
   anchor: Props['anchor'];
   active: boolean;
@@ -70,16 +89,9 @@ const InlineAnchorContext = createContext<{
 } | null>(null);
 const NEIGHBORHOOD = 12;
 
-function MeasuredCell({
-  item,
-  index,
-  children,
-  style,
-  onLayout,
-  onFocusCapture,
-}: CellRendererProps<Paragraph>) {
+function MeasuredCell({ item, index, children, style, onLayout, onFocusCapture }: ParagraphCell) {
   const measure = useContext(LayoutContext);
-  const cell = useRef<View>(null);
+  const cell = useRef<ViewInstance>(null);
   useEffect(() => () => measure(item.id, -1, null), [item.id, measure]);
   return (
     <CellViewContext.Provider value={cell}>
@@ -87,8 +99,7 @@ function MeasuredCell({
         ref={cell}
         collapsable={false}
         style={style}
-        // FlatList uses this capture callback; RN's public ViewProps omits its type.
-        {...{ onFocusCapture }}
+        onFocusCapture={onFocusCapture}
         onLayout={(event) => {
           onLayout?.(event);
           measure(item.id, index, event.nativeEvent.layout);
@@ -118,7 +129,7 @@ export function AnchorPassageText({
   const capture = useContext(CaptureContext);
   const captureKey = `${paragraph}:${source}`;
   const captureRequest = capture?.request?.cells.has(paragraph) ? capture.request : null;
-  const view = useRef<Text>(null);
+  const view = useRef<TextInstance>(null);
   const lineY = useRef<number | null>(null);
   const generation = useRef(0);
   const mounted = useRef(true);
@@ -154,7 +165,7 @@ export function AnchorPassageText({
         anchor.report(Math.max(0, top + y));
     });
   };
-  const reportCapture = (lines: TextLayoutEventData['lines']) => {
+  const reportCapture = (lines: TextLayoutEvent['nativeEvent']['lines']) => {
     if (!captureRequest || !capture || !view.current || !cell?.current) return;
     const request = captureRequest;
     view.current.measureLayout(
@@ -278,7 +289,7 @@ export function AnchoredParagraphList({
   const layouts = useRef(new Map<string, LayoutRectangle & { index: number }>());
   const layoutRevision = useRef(0);
   const metrics = useRef({ offset: 0, height: 0, content: 0 });
-  const visible = useRef<Parameters<NonNullable<Props['onViewableItemsChanged']>>[0] | null>(null);
+  const visible = useRef<ParagraphVisibility | null>(null);
   const restoring = useRef(true);
   const [restored, setRestored] = useState(false);
   const moving = useRef(false);
@@ -666,7 +677,7 @@ export function AnchoredParagraphList({
     },
     [schedule],
   );
-  const viewChanged = useCallback<NonNullable<Props['onViewableItemsChanged']>>((info) => {
+  const viewChanged = useCallback((info: ParagraphVisibility) => {
     visible.current = info;
     // Opening a chapter, mode changes and native prepend compensation are not reading.
     // Do not overwrite the saved anchor with their intermediate first-visible rows.
@@ -708,9 +719,9 @@ export function AnchoredParagraphList({
                     updateFooterVisibility();
                   }}
                 >
-                  {isValidElement(Footer) ? Footer : <Footer />}
+                  {isFooterElement(Footer) ? Footer : <Footer />}
                 </View>
-              ) : null
+              ) : undefined
             }
             CellRendererComponent={MeasuredCell}
             initialNumToRender={NEIGHBORHOOD + 6}

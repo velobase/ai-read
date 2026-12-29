@@ -6,7 +6,7 @@ import {
   validSyncId,
   type Book,
   type Paragraph,
-} from '@bypage/reading-core';
+} from '@/reading';
 import { normalizeServerOrigin } from './server-origin';
 
 export type TranslationDraftScope = {

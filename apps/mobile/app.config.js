@@ -1,4 +1,5 @@
 // Native builds receive only these public, explicitly selected values.
+const { projectId, owner, slug } = require('../../expo-project.json');
 const environment = process.env.BYPAGE_MOBILE_ENV || 'development';
 if (!['development', 'production'].includes(environment))
   throw new Error('Invalid BYPAGE_MOBILE_ENV');
@@ -26,10 +27,18 @@ if (apiOrigin !== officialOrigin) {
 
 module.exports = {
   name: 'LeafRead',
-  slug: 'bypage-reader',
-  owner: 'attune-dating-team',
+  slug,
+  owner,
   icon: './assets/icon.png',
   version: '1.0.5',
+  runtimeVersion: { policy: 'fingerprint' },
+  updates: {
+    url: `https://u.expo.dev/${projectId}`,
+    enabled: environment === 'production',
+    // Start with cached code. Apply a downloaded update on a later cold start.
+    checkAutomatically: 'ON_LOAD',
+    fallbackToCacheTimeout: 0,
+  },
   locales: {
     en: { CFBundleDisplayName: 'LeafRead' },
     'zh-Hans': { CFBundleDisplayName: '叶子阅读' },
@@ -122,6 +131,6 @@ module.exports = {
   extra: {
     apiOrigin: new URL(apiOrigin).origin,
     environment,
-    eas: { projectId: 'a3adde3b-27f2-4af9-9f9e-43f25e8d5d3e' },
+    eas: { projectId },
   },
 };

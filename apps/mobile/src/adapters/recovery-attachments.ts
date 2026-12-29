@@ -1,4 +1,4 @@
-import { isPdfBook, type Book } from '@bypage/reading-core';
+import { isPdfBook, type Book } from '@/reading';
 import { openLibraryDatabase } from './database';
 import { assertLibraryHandle, deviceLibrary, type LibraryHandle } from './library-scope';
 import { getPdfOriginal, retainPdfOriginal, removePdfOriginal, type PdfOriginal } from './pdf';

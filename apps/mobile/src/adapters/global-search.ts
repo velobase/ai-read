@@ -1,4 +1,4 @@
-import { excerptMatch, normalizeSearch, type Chapter, type NoteAnchor } from '@bypage/reading-core';
+import { excerptMatch, normalizeSearch, type Chapter, type NoteAnchor } from '@/reading';
 import { openLibraryDatabase, type ShelfBook } from './database';
 import type { LibraryHandle } from './library-scope';
 import { searchSavedBookTranslations } from './saved-translation-search';

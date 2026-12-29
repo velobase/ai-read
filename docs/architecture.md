@@ -1,8 +1,27 @@
 # Architecture
 
-## Application boundaries
+## Applications
 
-The application uses Next.js App Router and TypeScript. The shared root layout provides fonts, metadata, Tailwind theme tokens, an identity boundary, account sync, and a client-side library provider. The home, bookshelf, discovery, book details, notes, profile, and settings have separate routes; `/read/[bookId]` hosts the client-only reading surface. shadcn/ui primitives backed by Radix provide dialogs, inputs, buttons, tabs, sliders, toggle groups, and selects. Next.js route handlers serve same-origin AI, account, session and sync APIs, with Host/Origin checks in `src/proxy.ts`. Auth.js handles Google OAuth; Prisma/PostgreSQL persists users, provider bindings and hashed database sessions. See [authentication](authentication.md) for setup, revocation and data boundaries.
+The Next.js app lives in [apps/web](../apps/web). The Expo app lives in [apps/mobile](../apps/mobile). Both apps use `@/reading` and `@/api-client` to import [reading](../reading) and [api-client](../api-client) directly. Run `npm ci` at the root for Web. Run `npm run mobile:install` for Expo, which uses its own lockfile.
+
+Both apps send [interactive fiction](interactive-fiction.md) requests to the same Web route. It checks the reader and the request, calls [fiction/index.ts](../fiction/index.ts) and streams the response. Pi Durable runs inside that Next.js process.
+
+```text
+apps/web (browser) ──┐
+                     ├── api-client/fiction.ts ── HTTP /api/stories
+apps/mobile ─────────┘                                     │
+                                                   apps/web (Node.js)
+                                                           │
+                                                   fiction/index.ts
+                                                           │
+                                           PostgreSQL (public, leaf_fiction)
+```
+
+The [writer](../fiction/agents/writer.ts) generates the current turn. The [memory agent](../fiction/agents/memory.ts) records what happened in the background. When a story stalls, the [director](../fiction/agents/director.ts) can suggest a new event. Pi manages these tasks and branches in the `leaf_fiction` schema. Each story save links a reader and a story revision to a Pi conversation.
+
+## Browser reader
+
+The web app uses Next.js App Router and TypeScript. The shared root layout provides fonts, metadata, Tailwind theme tokens, an identity boundary, account sync, and a client-side library provider. The home, bookshelf, discovery, book details, notes, profile, and settings have separate routes; `/read/[bookId]` hosts the client-only reading surface. shadcn/ui primitives backed by Radix provide dialogs, inputs, buttons, tabs, sliders, toggle groups, and selects. Next.js route handlers serve same-origin AI, account, session and sync APIs, with Host/Origin checks in `apps/web/src/proxy.ts`. Auth.js handles Google OAuth; Prisma/PostgreSQL persists users, provider bindings and hashed database sessions. See [authentication](authentication.md) for setup, revocation and data boundaries.
 
 ```text
 EPUB / TXT -> browser parser -> structured chapters and stable paragraph IDs
@@ -24,37 +43,35 @@ Question -> scope selection -> optional multilingual query expansion
 
 ## Source layout
 
-| File                                              | Responsibility                                                                         |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `src/app/layout.tsx`, `src/app/page.tsx`          | App Router shell, metadata, and page entry                                             |
-| `src/app/globals.css`                             | Tailwind v4 theme tokens, paper/night themes, and base accessibility styles            |
-| `src/app/library.css`, `src/components/library/`  | Responsive non-reading surfaces, route navigation, library and local profile workflows |
-| `src/lib/catalog.ts`                              | Original readable sample catalog and discovery categories                             |
-| `src/lib/recommended-books.ts`                    | Public bibliographic recommendations with verified editions; no full text or jobs      |
-| `src/lib/library-state.ts`                        | Local shelf status, pinning, grouping, reversible hiding, and reader profile           |
-| `src/lib/reading-backup.ts`                       | Versioned book/note/position backup validation                                         |
-| `src/components/reader/reader-client.tsx`         | Browser-only loading boundary for local data and viewport state                        |
-| `src/components/reader/reader.tsx`                | Reader, notes, library, progress, and AI orchestration                                 |
-| `src/components/reader/reading-controls.tsx`      | Responsive overlay panels and reading appearance controls                              |
-| `src/components/reader/reader-dialogs.tsx`        | Shared dialogs, model settings, and safe answer rendering                              |
-| `src/components/ui/`                              | Theme-adapted shadcn/ui primitives                                                     |
-| `src/lib/import.ts`                               | ZIP/EPUB metadata and spine extraction, XHTML-to-text, TXT import                      |
-| `src/lib/storage.ts`                              | IndexedDB transactions and non-secret preferences                                      |
-| `src/lib/ai.ts`                                   | API requests, SSE parsing, context selection, translation cache keys                   |
-| `src/lib/useAutomaticTranslation.ts`              | Viewport queue, cancellation, limited retries, and background translation              |
-| `src/lib/sample.ts`                               | Original example text and clearly labeled preset translation                           |
-| `src/app/api/ai/route.ts`, `src/lib/server/ai.ts` | Streaming model proxy, limits, and server-side prompting                               |
-| `src/app/api/config/route.ts`                     | Non-secret provider configuration                                                      |
-| `src/proxy.ts`                                    | Loopback Host/Origin checks and security headers                                       |
-| `scripts/serve.mjs`                               | Loopback Next.js launcher, `.env` port, and telemetry opt-out                          |
+| Location                                                              | Responsibility                                                                                                                                |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| [apps/web/src/app](../apps/web/src/app)                               | App Router layouts and pages, API routes and admin pages                                                                                      |
+| [apps/web/src/components](../apps/web/src/components)                 | Library, reader, story and account UI                                                                                                         |
+| [apps/web/src/lib](../apps/web/src/lib)                               | Browser storage, sync, imports, translation preferences and locale data                                                                       |
+| [apps/web/src/lib/server](../apps/web/src/lib/server)                 | Session handling, sync, catalog, AI services and EAS Update administration                                                                    |
+| [apps/web/src/proxy.ts](../apps/web/src/proxy.ts)                     | Host and origin checks and security headers                                                                                                   |
+| [apps/web/src/instrumentation.ts](../apps/web/src/instrumentation.ts) | Server initialization and resumption of unfinished story tasks                                                                                |
+| [apps/mobile/src](../apps/mobile/src)                                 | Expo screens, UI and SQLite adapters                                                                                                          |
+| [apps/mobile/modules](../apps/mobile/modules)                         | Native authentication, documents, PDF and reading                                                                                             |
+| [reading](../reading)                                                 | Reading logic and data formats                                                                                                                |
+| [api-client](../api-client)                                           | Shared HTTP clients, [AI endpoint validation](../api-client/ai-endpoint.ts) and [event definitions](../api-client/telemetry.ts)               |
+| [fiction](../fiction)                                                 | Story saves, Pi tasks, prompts and memory                                                                                                     |
+| [prisma](../prisma)                                                   | [Schema](../prisma/schema.prisma), migrations and [database connection](../prisma/database.ts). Prisma generates `prisma/generated/client.ts` |
+| [logger.ts](../logger.ts)                                             | Server logs                                                                                                                                   |
+| [public](../public)                                                   | Static files, story art and PDF.js assets. Next.js serves this directory through the `apps/web/public` link                                   |
+| [scripts/serve.mjs](../scripts/serve.mjs)                             | Loopback launcher for the web app                                                                                                             |
 
-The application still uses React as required by Next.js and shadcn/ui. The previous standalone SPA entry and stylesheet have been replaced by App Router and Tailwind utilities. `ssr: false` keeps browser-only APIs out of server prerendering; IndexedDB upgrades add stores without removing legacy data, and the localStorage keys and origin are preserved. Production assets are built into `.next/`.
+Run `npm ci` and `npm run dev` from the repository root. Keep server environment files at the root. Production web builds write to `apps/web/.next/`. Keep the same browser origin to retain access to IndexedDB and localStorage after changing the source layout.
 
 Framework references: [Next.js SPA migration](https://nextjs.org/docs/app/guides/single-page-applications), [Tailwind with Next.js](https://tailwindcss.com/docs/installation/framework-guides/nextjs), [shadcn/ui](https://ui.shadcn.com/docs/installation/next).
 
 The reading surface keeps its width when contents, notes, or AI panels open. Desktop tools sit outside the page; mobile chrome overlays the page and can be hidden without reflow. The appearance panel uses Radix-backed shadcn Dialog, Slider, Select, and ToggleGroup components. Typography preferences extend the existing settings key with backward-compatible defaults; paragraph IDs remain stable across devices.
 
-Reader tools now use one active-tool state. Note composition, language mode, typography, and progress have separate panels; secondary settings return to their originating tool. Selection uses native selection-change events; opening AI keeps the selected context without sending a request. Citation navigation retains a return anchor and companion scroll position. Panel focus and mobile visual-viewport handling are documented in [reader interaction changes](design-research/reader-interactions.md).
+Reader tools now use one active-tool state. Note composition, language mode, typography, and progress have separate panels; secondary settings return to their originating tool. Selection uses native selection-change events; opening AI keeps the selected context without sending a request. Citation navigation retains a return anchor and companion scroll position. The [reader components](../apps/web/src/components/reader) manage panel focus and the mobile visual viewport.
+
+## Reading files
+
+Start with [EPUB](../reading/epub/parse.ts), [PDF](../reading/pdf/document.ts) or [TXT](../reading/txt/parse.ts) to follow an import. [Navigation](../reading/navigation.ts), [progress](../reading/progress.ts) and [note export](../reading/notes.ts) work with the same book format on both clients.
 
 ## EPUB processing
 
@@ -155,7 +172,7 @@ erDiagram
 
 `prisma/schema.prisma` is the exact field definition. Each reading record also has a mutation ID, update time and deletion marker. Composite keys and foreign keys include the owner, retaining compatible local book and paragraph IDs. A book’s parsed content is immutable while active; shelf status, pinning, grouping and hiding live in `shelfState`. All account data is stored in PostgreSQL, including parsed text and covers. The raw EPUB/TXT file is not uploaded.
 
-`src/lib/sync-client.ts` pushes pending changes and pages through remote ID/version metadata, fetching only newer bodies. Runs occur after edits, on focus/reconnect and every 30 seconds in the foreground. The already open reader can keep using local data offline; offline application startup is not implemented. Web Locks limit concurrent sync workers across tabs where supported. Each server write verifies the authenticated owner, compares the expected version, and runs in a short per-account database transaction. The last mutation ID recognizes a repeated request; concurrent changes can still produce a version conflict. Retained tombstones allow devices returning after a long absence to observe deletions. There is no tombstone garbage collection or incremental global change cursor yet.
+`apps/web/src/lib/sync-client.ts` pushes pending changes and pages through remote ID/version metadata, fetching only newer bodies. Runs occur after edits, on focus/reconnect and every 30 seconds in the foreground. The already open reader can keep using local data offline; offline application startup is not implemented. Web Locks limit concurrent sync workers across tabs where supported. Each server write verifies the authenticated owner, compares the expected version, and runs in a short per-account database transaction. The last mutation ID recognizes a repeated request; concurrent changes can still produce a version conflict. Retained tombstones allow devices returning after a long absence to observe deletions. There is no tombstone garbage collection or incremental global change cursor yet.
 
 Conflict behavior:
 
@@ -183,7 +200,7 @@ Import, backup restore and cloud sync share the book text limit and reading-posi
 
 ## Interface localization
 
-The i18n structure follows Veloagent’s typed copy tables, browser language negotiation and native-name language picker (`apps/web/src/components/auth/login-copy.ts` and `apps/web/src/app/desktop/login/desktop-login-messages.ts`). ByPage uses its own copy and extends this to ten full interface catalogs in `src/lib/i18n/messages/`. The English catalog defines the TypeScript key contract; catalogs load on demand and English is the fallback. Catalog formatting uses plain-text interpolation and `Intl.PluralRules` rather than evaluating templates or HTML. Translation strings are maintained as checked-in JSON; no runtime translation service or new production dependency is involved. Traditional Chinese copy was prepared with [OpenCC](https://github.com/nk2028/opencc-js) and reviewed for interface terminology.
+The i18n structure follows Veloagent’s typed copy tables, browser language negotiation and native-name language picker. ByPage uses its own copy and extends this to ten full interface catalogs in `apps/web/src/lib/i18n/messages/`. The English catalog defines the TypeScript key contract; catalogs load on demand and English is the fallback. Catalog formatting uses plain-text interpolation and `Intl.PluralRules` rather than evaluating templates or HTML. Translation strings are maintained as checked-in JSON; no runtime translation service or new production dependency is involved. Traditional Chinese copy was prepared with [OpenCC](https://github.com/nk2028/opencc-js) and reviewed for interface terminology.
 
 `serverI18n` resolves the `bypage-locale` cookie before `Accept-Language`, respecting language priority and Traditional Chinese regional/script variants. `I18nProvider` receives the same catalog for hydration and switches catalogs without remounting the reading space. Selection is stored in a first-party cookie and `bypage.ui-locale`, independent of identity and reading preferences. The cookie is used for SSR; storage events synchronize tabs. A failed language chunk keeps the current language and exposes a retryable error. Browser detection is an implicit default until a language is chosen. Pickers list only concrete languages and show the currently resolved language; there is no browser-following option. Existing automatic preferences continue to resolve safely to a supported language.
 
@@ -222,8 +239,6 @@ Requests have a 512 KB input limit, a source-content cap, a two-minute provider 
 Protocol reference: [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create).
 
 ## Next directions
-
-The original navigation, responsive layouts, local-data boundaries, and PWA sequence are documented in [App / WebApp architecture proposal](design-research/app-webapp-architecture.md). Its non-reading page work has since landed; see [implementation record and visual review scope](design-research/nonreading-implementation.md) for the current decisions and remaining work.
 
 - Improve EPUB fidelity: images, footnotes, internal links, and layout.
 - Extend the existing parsed-book backup to cover additional reading assets and preferences.

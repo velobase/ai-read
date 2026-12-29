@@ -3,7 +3,7 @@ import { ProfileAccountCard } from '../components/account-card';
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { bookContents, isPdfBook, type Book } from '@bypage/reading-core';
+import { bookContents, isPdfBook, type Book } from '@/reading';
 import { type ShelfBook } from '../adapters/database';
 import { useApp } from '../context';
 import { Cover } from '../components/book-card';

@@ -12,7 +12,7 @@ import {
   type Book,
   type Note,
   type NotesExportLocale,
-} from '@bypage/reading-core';
+} from '@/reading';
 import { openLibraryDatabase } from './database';
 import type { LibraryHandle, LibraryLease } from './library-scope';
 
@@ -181,7 +181,7 @@ export async function shareNotesExport(
   const file = new File(directory, `LeafRead-notes-${Crypto.randomUUID()}.md`);
   try {
     file.create();
-    file.write(markdown);
+    await file.write(markdown);
     lease.assertCurrent();
     await Sharing.shareAsync(file.uri, {
       mimeType: 'text/markdown',

@@ -1,5 +1,13 @@
 # Project guidance
 
+## 目录与依赖
+
+- 禁止创建 `packages/` 目录、内部 npm 包或 npm、pnpm、Yarn workspace。不要给业务目录单独配置 `package.json`、锁文件、版本号或构建流程。
+- Web 和手机端分别放在 `apps/web/`、`apps/mobile/`。根目录的 `reading/`、`fiction/`、`api-client/` 是普通 TypeScript 源码目录，按业务直接导入。不要把公共代码收进 `core`、`server-core`、`shared` 等杂项目录。
+- Web 和服务端依赖由仓库根目录的 `package.json` 和 `package-lock.json` 管理。Expo 手机端在 `apps/mobile/` 保留独立的依赖清单和锁文件，隔离 React Native 依赖。
+
+## General rules
+
 - Keep work focused on multilingual reading and evidence-based AI assistance.
 - Preserve browser-local data and keep API keys out of persisted UI state and source control.
 - Unless the user explicitly requests otherwise, preserve complete server errors, including name, message, stack, causes, upstream error responses and request correlation. Do not encrypt, redact, truncate or omit diagnostic details by default. A generic client error must not replace the original server exception in logs. Keep logs within the existing protected logging system.

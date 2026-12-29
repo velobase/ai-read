@@ -9,7 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { bookSourceLanguages, normalizeSearch } from '@bypage/reading-core';
+import { bookSourceLanguages, normalizeSearch } from '@/reading';
 import type { ShelfBook } from '../adapters/database';
 import { subscribeTranslationStore } from '../adapters/translation-store';
 import {
@@ -181,7 +181,7 @@ export function SearchScreen({
           </Button>
         </View>
       </View>
-    ) : null;
+    ) : undefined;
 
   return (
     <>
@@ -325,7 +325,7 @@ export function SearchScreen({
                   : 'noResults',
               )}
             />
-          ) : null
+          ) : undefined
         }
         ListFooterComponent={pagination()}
       />

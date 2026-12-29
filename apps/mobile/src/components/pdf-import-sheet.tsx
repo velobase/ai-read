@@ -6,7 +6,7 @@ import {
   type Book,
   type PdfImportReport,
   type PdfParseInterruption,
-} from '@bypage/reading-core';
+} from '@/reading';
 import {
   inspectPdf,
   createPdfParseSession,

@@ -1,12 +1,16 @@
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 
-try {
-  process.loadEnvFile();
-} catch (error) {
-  if (error.code !== 'ENOENT') throw error;
+// Keep credentials at the repository root. The first value wins, including shell overrides.
+for (const file of ['.env.local', '.env']) {
+  try {
+    process.loadEnvFile(new URL('../' + file, import.meta.url));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
 }
 
+const web = new URL('../apps/web/', import.meta.url);
 const require = createRequire(import.meta.url);
 const mode = process.argv[2];
 if (!['dev', 'start'].includes(mode)) throw new Error('Expected dev or start.');
@@ -17,6 +21,7 @@ const child = spawn(
   process.execPath,
   [require.resolve('next/dist/bin/next'), mode, '--hostname', '127.0.0.1', '--port', port],
   {
+    cwd: web,
     stdio: 'inherit',
     env: { ...process.env, PORT: port, NEXT_TELEMETRY_DISABLED: '1' },
   },

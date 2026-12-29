@@ -1,5 +1,5 @@
 import * as Crypto from 'expo-crypto';
-import { validSyncId } from '@bypage/reading-core';
+import { validSyncId } from '@/reading';
 import { normalizeServerOrigin } from './server-origin';
 
 const libraryHandle = Symbol('LibraryHandle');

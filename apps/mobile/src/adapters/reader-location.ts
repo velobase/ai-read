@@ -6,7 +6,7 @@ import {
   type Book,
   type Paragraph,
   type Position,
-} from '@bypage/reading-core';
+} from '@/reading';
 import { readExactTranslation } from './database';
 import type { LibraryLease } from './library-scope';
 

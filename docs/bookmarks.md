@@ -4,7 +4,7 @@ Bookmarks save a reading location separately from highlights, notes and the late
 
 ## Shared data contract
 
-`packages/reading-core/src/bookmarks.ts` validates `Bookmark`: book-scoped ID, stable original paragraph ID, chapter, UTF-16 text offset, original/translation source, short quote, optional exact translation key, label and creation time. Original offsets are checked against the unchanged paragraph text. Quotes and labels are bounded to 280 and 120 characters; each book is bounded to 1,000 bookmarks. Adding the same exact location returns its existing bookmark; progress and page fractions are not part of location identity.
+`reading/bookmarks.ts` validates `Bookmark`: book-scoped ID, stable original paragraph ID, chapter, UTF-16 text offset, original/translation source, short quote, optional exact translation key, label and creation time. Original offsets are checked against the unchanged paragraph text. Quotes and labels are bounded to 280 and 120 characters; each book is bounded to 1,000 bookmarks. Adding the same exact location returns its existing bookmark; progress and page fractions are not part of location identity.
 
 A translated bookmark retains the full cached translation key. Web resolves only that key/edition. Native accepts its language cache only for the exact portable translation key, and additionally verifies the stored quote at the original offset or a unique quote match. Imported Web edition keys are retained but cannot be resolved from a different native cache. A missing or incompatible translation falls back explicitly to the original paragraph. Visiting a bookmark does not start a model request or change the saved global reading language.
 

@@ -13,7 +13,7 @@ import {
   createContentsOutline,
   normalizeSearch,
   visibleContentsOutline,
-} from '@bypage/reading-core';
+} from '@/reading';
 import { useApp } from '../context';
 import { useLibrary } from '../library-context';
 import { useLibraryController } from '../library-controller';

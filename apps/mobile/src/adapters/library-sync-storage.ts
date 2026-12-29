@@ -22,7 +22,7 @@ import {
   type Note,
   type PortableLibrary,
   type Position,
-} from '@bypage/reading-core';
+} from '@/reading';
 import { openLibraryDatabase } from './database';
 import { ensureTranslationStore } from './translation-store';
 import { notifyCollections } from './collections-storage';

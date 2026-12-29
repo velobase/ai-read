@@ -1,5 +1,5 @@
 import * as Crypto from 'expo-crypto';
-import { MAX_COLLECTIONS, normalizeCollectionName } from '@bypage/reading-core';
+import { MAX_COLLECTIONS, normalizeCollectionName } from '@/reading';
 import { openLibraryDatabase } from './database';
 import { stageBookSyncMutation, notifyLibraryMutations } from './library-sync-outbox';
 import type { LibraryHandle } from './library-scope';

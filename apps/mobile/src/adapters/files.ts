@@ -10,7 +10,7 @@ import {
   validatePortableLibrary,
   type Book,
   type PortableLibrary,
-} from '@bypage/reading-core';
+} from '@/reading';
 import { addBook, importLibrary, exportLibrary } from './database';
 import { measured, diagnosticSnapshot } from './diagnostics';
 import { createLibraryLease, deviceLibrary, type LibraryLease } from './library-scope';
@@ -184,7 +184,7 @@ async function shareJSON(value: unknown, name: string, lease?: LibraryLease) {
     file.create();
     const body = JSON.stringify(value);
     if (new TextEncoder().encode(body).byteLength > MAX_BACKUP) throw new Error('Export too large');
-    file.write(body);
+    await file.write(body);
     lease?.assertCurrent();
     await Sharing.shareAsync(file.uri, {
       mimeType: 'application/json',

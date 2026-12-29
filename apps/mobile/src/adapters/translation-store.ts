@@ -12,7 +12,7 @@ import {
   type PortableTranslation,
   type SavedTranslationSelection,
   type SavedTranslationVersion,
-} from '@bypage/reading-core';
+} from '@/reading';
 import type { LibraryHandle } from './library-scope';
 
 export type TranslationDisplay = {

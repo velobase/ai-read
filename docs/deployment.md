@@ -1,6 +1,10 @@
 # LeafRead deployment
 
+For native update channels, the optional Web admin credentials, and rollback instructions, see [Mobile updates](mobile-updates.md). Deploying the Web server does not publish a mobile update.
+
 Production origin: https://leafread.ai. Application source: `velobase/ai-read` (`main`). Desired Kubernetes state: `velobase/gitops`, `apps/leafread/overlays/prod`; Argo CD application `leafread-prod`.
+
+Build from the repository root. The Dockerfile installs Web and server dependencies with the root lockfile. Next.js serves the web UI and API and runs the Pi engine in that same process. The runtime image copies `apps/web/.next/standalone/` and starts `node apps/web/server.js`. The migration image uses the root `prisma/` directory. Expo keeps a separate install and build in `apps/mobile`.
 
 ## Network
 
@@ -10,7 +14,13 @@ The application accepts only its configured `APP_ORIGIN`. Set `AUTH_URL` to the 
 
 ## Database and credentials
 
+Keep Prisma CLI, Client and the PostgreSQL adapter on the same 7.10.1 release. The root npm overrides select patched versions of `effect` for Prisma config and `mysql2` for the CLI. Recheck both pins when updating Prisma. The [Prisma 8 PostgreSQL migration](https://www.prisma.io/docs/guides/upgrade-prisma-orm/postgresql) also changes the query API and migration tooling.
+
 LeafRead uses its own `leafread` database on the existing private Cloud SQL PostgreSQL instance. `leafread_migrator` owns only this database and applies migrations; `leafread_app` has application DML privileges. Neither account can create databases or roles. PostgreSQL connections pass through a loopback Cloud SQL Auth Proxy sidecar using GKE Workload Identity. No database listener is exposed publicly by this deployment.
+
+Interactive fiction runs one Pi Durable Harness in the web process. Use one serving replica, a direct or session-pooled connection and the vector extension in the existing database. The fiction schema migration creates `leaf_fiction` and grants `leafread_app` USAGE and CREATE there on the production `leafread` database. Custom roles need the same schema-local privileges. Chord creates its own tables and views under that role. Keep `public` and `leaf_fiction` in the same backup and restore them together.
+
+A rolling update briefly overlaps two processes. The new process retries the exclusive writer lock in the background and resumes Pi when the old process releases it. Fiction may be unavailable during handoff. The general readiness endpoint must allow the old pod to terminate. Check the fiction writer separately after handoff. For changes that require an incompatible database migration, drain the previous writer before applying it.
 
 Kubernetes Secrets `leafread-runtime` and `leafread-migration` are provisioned outside Git in namespace `leafread-prod`. Runtime requires `DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, and `AUTH_GOOGLE_SECRET`. The production session secret differs from local development. Google OAuth registers `https://leafread.ai/api/auth/callback/google`; existing local callbacks remain supported. Never bake `.env` or runtime credentials into images.
 
@@ -35,7 +45,7 @@ Existing AIConnection rows and encryption secrets remain intact as stored accoun
 
 ## Public support identity
 
-Use `leafread-support@googlegroups.com` for all public support links and the Google OAuth user-support and developer-contact fields. The shared contact constant is `src/lib/contact.ts`. Group membership and conversations must remain private; users may send support emails without joining. Do not publish a personal email address in application pages, OAuth branding or Git commit metadata.
+Use `leafread-support@googlegroups.com` for all public support links and the Google OAuth user-support and developer-contact fields. The shared contact constant is `apps/web/src/lib/contact.ts`. Group membership and conversations must remain private; users may send support emails without joining. Do not publish a personal email address in application pages, OAuth branding or Git commit metadata.
 
 ## Reading translation
 

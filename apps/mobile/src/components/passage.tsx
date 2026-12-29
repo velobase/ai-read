@@ -1,5 +1,5 @@
 import { Text } from 'react-native';
-import type { Note, Paragraph } from '@bypage/reading-core';
+import type { Note, Paragraph } from '@/reading';
 import { useApp } from '../context';
 
 export type PassageSelection = {

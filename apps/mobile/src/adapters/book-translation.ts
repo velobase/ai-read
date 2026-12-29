@@ -13,7 +13,7 @@ import {
   type TranslationManifest,
   type TranslationEdition,
   type SavedTranslationVersion,
-} from '@bypage/reading-core';
+} from '@/reading';
 import { accountRevision, accountSnapshot, requestScope } from './account';
 import { openLibraryDatabase } from './database';
 import {

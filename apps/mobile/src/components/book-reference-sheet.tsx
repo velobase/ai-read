@@ -1,5 +1,5 @@
 import { Pressable, Text, View } from 'react-native';
-import type { Book, BookReferenceLink, BookReferenceTarget } from '@bypage/reading-core';
+import type { Book, BookReferenceLink, BookReferenceTarget } from '@/reading';
 import { referencePreview, type ReadingReference } from '../adapters/book-references';
 import { useApp } from '../context';
 import { Button, Sheet } from './ui';

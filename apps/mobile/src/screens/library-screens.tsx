@@ -11,7 +11,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { normalizeSearch, type Note, type NoteAnchor } from '@bypage/reading-core';
+import { normalizeSearch, type Note, type NoteAnchor } from '@/reading';
 import {
   readNotesPage,
   removeNote,
@@ -337,7 +337,7 @@ export function LibraryScreen({
           </View>
         }
         ListEmptyComponent={
-          collectionId !== undefined && (!snapshot || collectionsFailed) ? null : (
+          collectionId !== undefined && (!snapshot || collectionsFailed) ? undefined : (
             <Empty
               title={t(
                 !books.length
@@ -797,7 +797,7 @@ export function NotesScreen({
           </Button>
         )}
       </View>
-    ) : null;
+    ) : undefined;
   return (
     <>
       <FlatList<Note | ShelfBook>
@@ -973,7 +973,7 @@ export function NotesScreen({
         ListEmptyComponent={
           !pending && !hasError ? (
             <Empty title={t(needle || page > 0 ? 'noResults' : 'notesEmpty')} />
-          ) : null
+          ) : undefined
         }
         ListFooterComponent={pagination()}
       />

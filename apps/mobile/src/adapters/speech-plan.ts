@@ -1,4 +1,4 @@
-import { readingScopeParagraphs, type Book, type Position } from '@bypage/reading-core';
+import { readingScopeParagraphs, type Book, type Position } from '@/reading';
 import type { PassageSelection } from '../components/passage';
 
 export type SpeechScope = 'selection' | 'paragraph' | 'chapter';

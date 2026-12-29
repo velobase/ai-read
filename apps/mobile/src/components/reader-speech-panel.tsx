@@ -1,5 +1,5 @@
 import { Pressable, Text, View } from 'react-native';
-import { safeReadingQuote } from '@bypage/reading-core';
+import { safeReadingQuote } from '@/reading';
 import { useApp } from '../context';
 import type { SpeechPlan, SpeechScope, SpeechSource } from '../adapters/speech-plan';
 import type { useReaderSpeech } from './use-reader-speech';

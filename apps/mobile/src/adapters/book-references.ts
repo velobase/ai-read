@@ -1,4 +1,4 @@
-import type { Book, BookReferenceTarget, Position } from '@bypage/reading-core';
+import type { Book, BookReferenceTarget, Position } from '@/reading';
 import type { PassageLink } from '../components/passage';
 
 export type ReferenceOrigin = Pick<Position, 'paragraph' | 'textOffset' | 'textSource'>;

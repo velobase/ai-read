@@ -1,5 +1,5 @@
 import { fetch as nativeFetch } from 'expo/fetch';
-import { CompletionStream, createApiClient, type ReadingQuestion } from '@bypage/api-client';
+import { CompletionStream, createApiClient, type ReadingQuestion } from '@/api-client';
 import { measured } from './diagnostics';
 
 export { apiOrigin, normalizeServerOrigin } from './server-origin';

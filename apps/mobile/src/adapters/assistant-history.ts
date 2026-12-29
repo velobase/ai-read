@@ -3,7 +3,7 @@ import {
   validSyncId,
   type Book,
   type Paragraph,
-} from '@bypage/reading-core';
+} from '@/reading';
 import type { PassageSelection } from '../components/passage';
 import { accountSnapshot } from './account';
 import { openLibraryDatabase } from './database';

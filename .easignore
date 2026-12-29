@@ -28,6 +28,9 @@ docs/testing/
 /apps/mobile/ios/
 /apps/mobile/android/
 
-# Generated Web-only output.
-/src/generated/prisma/
-/public/pdfjs/
+# Only reading and api-client are shared with the native app.
+/apps/web/
+/fiction/
+/prisma/
+/public/
+/logger.ts

@@ -1943,13 +1943,11 @@ final class ByPageProgressSliderView: ExpoView {
 public final class ByPageReaderModule: Module {
   public func definition() -> ModuleDefinition {
     Name("ByPageReader")
-    Constants([
-      "layoutVersion": 2,
-      "inlineSelectionVersion": 1,
-      "mediaVersion": 1,
-      "referencesVersion": 1,
-      "progressSliderVersion": 1,
-    ])
+    Constant("layoutVersion") { 2 }
+    Constant("inlineSelectionVersion") { 1 }
+    Constant("mediaVersion") { 1 }
+    Constant("referencesVersion") { 1 }
+    Constant("progressSliderVersion") { 1 }
     View(ByPageReaderView.self) {
       Events(
         "onPageChange",

@@ -191,7 +191,7 @@ export function LibrarySyncPanel() {
     );
     try {
       file.create();
-      file.write(json);
+      await file.write(json);
       check();
       await Sharing.shareAsync(file.uri, {
         mimeType: 'application/json',

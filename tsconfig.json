@@ -14,22 +14,25 @@
     "incremental": true,
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
-    "plugins": [
-      {
-        "name": "next"
-      }
-    ],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./*", "./apps/web/src/*"]
     },
-    "allowJs": true
+    "allowJs": true,
+    "types": ["node", "react", "react-dom"]
   },
   "include": [
-    "next-env.d.ts",
-    "src/**/*.ts",
-    "src/**/*.tsx",
-    ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts"
+    "apps/web/next-env.d.ts",
+    "apps/web/src/**/*",
+    "apps/web/next.config.ts",
+    "apps/web/.next/types/**/*.ts",
+    "apps/web/.next/dev/types/**/*.ts",
+    "reading/**/*.ts",
+    "fiction/**/*.ts",
+    "api-client/**/*.ts",
+    "prisma/database.ts",
+    "prisma.config.ts",
+    "logger.ts",
+    "scripts/*.ts"
   ],
   "exclude": ["node_modules"]
 }

@@ -374,7 +374,8 @@ public final class ByPageDocumentsModule: Module {
     Name("ByPageDocuments")
     Constant("version") { 1 }
     Events("inboxChanged")
-    OnCreate {
+    OnCreate { [weak self] in
+      guard let self else { return }
       self.observer = NotificationCenter.default.addObserver(forName: inboxChanged, object: nil, queue: .main) { [weak self] _ in
         self?.sendEvent("inboxChanged", [:])
       }

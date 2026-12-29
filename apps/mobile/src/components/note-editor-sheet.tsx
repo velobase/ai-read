@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
-import type { Note } from '@bypage/reading-core';
+import type { Note } from '@/reading';
 import { updateNoteText } from '../adapters/database';
 import { useApp } from '../context';
 import { useLibrary } from '../library-context';

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
-import { bookSourceLanguages, effectiveBookLanguage, type Book } from '@bypage/reading-core';
+import { bookSourceLanguages, effectiveBookLanguage, type Book } from '@/reading';
 import { useApp } from '../context';
 import { Icon, Sheet, styles } from './ui';
 

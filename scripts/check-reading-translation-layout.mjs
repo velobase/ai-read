@@ -6,7 +6,7 @@ import {
   restoreReadingAnchor,
   forgetReadingAnchor,
   readyContentAnchor,
-} from '../src/components/reader/reading-layout.ts';
+} from '../apps/web/src/components/reader/reading-layout.ts';
 globalThis.getComputedStyle = () => ({ paddingTop: '88', paddingBottom: '80' });
 globalThis.NodeFilter = { SHOW_TEXT: 4 };
 globalThis.document = {

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { validSyncId } from '@bypage/reading-core';
+import { validSyncId } from '@/reading';
 import type { LibraryLease } from './library-scope';
 import type { LibrarySyncEntity, LibrarySyncEntry, LibrarySyncRecord } from './library-sync-outbox';
 import { librarySyncRequest } from './library-sync-transport';

@@ -6,7 +6,7 @@ import {
   type Book,
   type Position,
   type TranslationEdition,
-} from '@bypage/reading-core';
+} from '@/reading';
 import { useLibrary } from '../library-context';
 import { useApp } from '../context';
 import { apiOrigin } from '../adapters/api';

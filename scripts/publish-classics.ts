@@ -1,10 +1,14 @@
 /** Run with NODE_OPTIONS=--conditions=react-server. Credentials come from the operator environment. */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { parseCatalogBook } from '../src/lib/server/catalog-parser';
-import { database } from '../src/lib/server/database';
-import { catalogBundle, enqueueCatalogImport, publishCatalogBook } from '../src/lib/server/catalog';
-import { runCatalogImport } from '../src/lib/server/catalog-worker';
+import { database } from '../prisma/database';
+import { parseCatalogBook } from '../apps/web/src/lib/server/catalog-parser';
+import {
+  catalogBundle,
+  enqueueCatalogImport,
+  publishCatalogBook,
+} from '../apps/web/src/lib/server/catalog';
+import { runCatalogImport } from '../apps/web/src/lib/server/catalog-worker';
 
 const entries = [
   {

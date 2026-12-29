@@ -12,6 +12,6 @@ gha-creds-*.json
 .DS_Store
 work/
 
-/src/generated/prisma/
+/prisma/generated/
 
 /public/pdfjs/

@@ -7,8 +7,8 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import type { Book, Note } from '@bypage/reading-core';
-import { effectiveBookLanguage } from '@bypage/reading-core';
+import type { Book, Note } from '@/reading';
+import { effectiveBookLanguage } from '@/reading';
 import { apiOrigin, askReading } from '../adapters/api';
 import { useAccount } from '../adapters/account';
 import { useApp } from '../context';

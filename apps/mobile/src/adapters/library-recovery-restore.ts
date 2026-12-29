@@ -7,7 +7,7 @@ import {
   utf8,
   validSyncId,
   type Book,
-} from '@bypage/reading-core';
+} from '@/reading';
 import { openLibraryDatabase } from './database';
 import {
   ensureCollectionSchema,

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Text, View } from 'react-native';
-import { safeReadingQuote, type SavedTranslationVersion } from '@bypage/reading-core';
+import { safeReadingQuote, type SavedTranslationVersion } from '@/reading';
 import { listParagraphTranslationVersions } from '../adapters/database';
 import { useApp } from '../context';
 import { useLibrary } from '../library-context';
@@ -227,7 +227,7 @@ export function TranslationVersionsContent({
           <Text style={{ color: colors.muted }}>
             {zh ? '这段还没有已保存的译文。' : 'No translation has been saved for this passage.'}
           </Text>
-        ) : null
+        ) : undefined
       }
       renderItem={({ item }) => (
         <View
@@ -285,7 +285,7 @@ export function TranslationVersionsContent({
           >
             {zh ? '显示更多版本' : 'Show more versions'}
           </Button>
-        ) : null
+        ) : undefined
       }
     />
   );

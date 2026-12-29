@@ -6,7 +6,7 @@ import {
   type Chapter,
   type Note,
   type Position,
-} from '@bypage/reading-core';
+} from '@/reading';
 import { useApp } from '../context';
 import { useLibrary } from '../library-context';
 import {

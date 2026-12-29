@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from 'react-native';
-import type { Book, Bookmark } from '@bypage/reading-core';
+import type { Book, Bookmark } from '@/reading';
 import { useApp } from '../context';
 import { Button, Chip, IconButton, Sheet, styles } from './ui';
 export type BookmarkFeedback = { message: string; error?: boolean };

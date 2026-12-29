@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Text } from 'react-native';
-import { excerptMatch, safeReadingQuote } from '@bypage/reading-core';
+import { excerptMatch, safeReadingQuote } from '@/reading';
 import { useApp } from '../context';
 
 /** A bounded preview shared by the reader notebook and the library's notes. */

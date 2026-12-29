@@ -25,7 +25,7 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { catalog, resolveSavedPassage, safeReadingQuote, type Book } from '@bypage/reading-core';
+import { catalog, resolveSavedPassage, safeReadingQuote, type Book } from '@/reading';
 import {
   StorefrontScreen,
   ProfileScreen,
@@ -84,6 +84,7 @@ import {
   type ReadingTarget,
 } from './src/screens/library-screens';
 import { AccountScreen } from './src/screens/account-screen';
+import { FictionScreen } from './src/screens/fiction-screen';
 import { SearchScreen, type SearchRoute } from './src/screens/search-screen';
 import { initializeAccount, refreshAccount } from './src/adapters/account';
 import { readBookReadingPreferences } from './src/adapters/book-reading-preferences';
@@ -263,6 +264,10 @@ function SlideScreen({
   );
 }
 
+type MainTab = 'library' | 'store' | 'fiction' | 'profile';
+const initialTab: MainTab =
+  __DEV__ && process.env.EXPO_PUBLIC_FICTION_PREVIEW === '1' ? 'fiction' : 'library';
+
 function Main() {
   const insets = useSafeAreaInsets();
   const library = useLibrary();
@@ -274,9 +279,10 @@ function Main() {
   const preferenceState = useRef(preferences);
   const [books, setBooks] = useState<ShelfBook[]>([]);
   const [boot, setBoot] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [tab, setTab] = useState<'library' | 'store' | 'profile'>('library');
-  const [visitedTabs, setVisitedTabs] = useState<Record<string, boolean>>({ library: true });
-  const selectTab = useCallback((next: 'library' | 'store' | 'profile') => {
+  const [tab, setTab] = useState<MainTab>(initialTab);
+  const [fictionReading, setFictionReading] = useState(false);
+  const [visitedTabs, setVisitedTabs] = useState<Record<string, boolean>>({ [initialTab]: true });
+  const selectTab = useCallback((next: MainTab) => {
     setTab(next);
     setVisitedTabs((prev) => (prev[next] ? prev : { ...prev, [next]: true }));
   }, []);
@@ -840,6 +846,7 @@ function Main() {
   const tabs: { key: typeof tab; label: TextKey; icon: IconName; activeIcon: IconName }[] = [
     { key: 'library', label: 'library', icon: 'library-outline', activeIcon: 'library' },
     { key: 'store', label: 'bookstore', icon: 'compass-outline', activeIcon: 'compass' },
+    { key: 'fiction', label: 'fiction', icon: 'git-branch-outline', activeIcon: 'git-branch' },
     { key: 'profile', label: 'profile', icon: 'person-outline', activeIcon: 'person' },
   ];
   return (
@@ -890,6 +897,14 @@ function Main() {
                         />
                       </View>
                     )}
+                    {visitedTabs.fiction && (
+                      <View style={{ flex: 1, display: tab === 'fiction' ? 'flex' : 'none' }}>
+                        <FictionScreen
+                          active={tab === 'fiction' && !page && !detail && !readerVisible}
+                          onReading={setFictionReading}
+                        />
+                      </View>
+                    )}
                     {visitedTabs.profile && (
                       <View style={{ flex: 1, display: tab === 'profile' ? 'flex' : 'none' }}>
                         <ProfileScreen
@@ -902,6 +917,7 @@ function Main() {
                   </View>
                   <View
                     style={{
+                      display: tab === 'fiction' && fictionReading ? 'none' : 'flex',
                       flexDirection: 'row',
                       paddingTop: 8,
                       paddingBottom: Math.max(4, insets.bottom),

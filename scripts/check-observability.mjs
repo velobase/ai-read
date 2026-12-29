@@ -1,23 +1,12 @@
 // Focused, offline regression checks. No browser, database or model calls.
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import 'tsx/esm';
 import { test } from 'node:test';
 
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    try {
-      return nextResolve(specifier, context);
-    } catch (error) {
-      if (error.code === 'ERR_MODULE_NOT_FOUND' && specifier.startsWith('.'))
-        return nextResolve(`${specifier}.ts`, context);
-      throw error;
-    }
-  },
-});
 const { safeClientProperties, safeClientEvent, surfaceForPath } =
-  await import('../src/lib/observability/schema.ts');
+  await import('../api-client/telemetry.ts');
 const { beginOperation, observe, observedRoute, prometheusMetrics, metricsAuthorized } =
-  await import('../src/lib/server/observability.ts');
+  await import('../logger.ts');
 
 test('telemetry reconstructs properties without private fields or arbitrary labels', () => {
   const input = {

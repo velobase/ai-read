@@ -3,7 +3,7 @@ import { fetch as nativeFetch } from 'expo/fetch';
 import * as nativeAuth from '../../modules/bypage-auth';
 import { measured } from './diagnostics';
 import { apiOrigin, requireServiceOrigin } from './server-origin';
-import { type MobilePermission } from '@bypage/api-client';
+import { type MobilePermission } from '@/api-client';
 
 export type AccountSession = {
   user: { id: string; name: string | null; email: string; image?: string | null };

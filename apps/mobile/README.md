@@ -2,9 +2,9 @@
 
 Native EPUB, PDF and TXT reading with device-local storage, original PDF page comparison, notes, bookmarks, page transitions and optional account services at `https://leafread.ai`.
 
-From `apps/mobile`, run `npm ci`, then `npm run ios` for a local development build. The shared `packages/reading-core` and `packages/api-client` directories are required. `npm run typecheck` performs static validation. Do not run automated tests unless the user explicitly requests them.
+From `apps/mobile`, run `npm ci`, then `npm run ios` for a local development build. The app imports [reading](../../reading) and [api-client](../../api-client) directly from the repository root. `npm run typecheck` performs static validation. Do not run automated tests unless the user explicitly requests them.
 
-Production builds use the EAS `production` profile. EAS manages the increasing iOS build number remotely. Keep `com.velobase.bypage` and the existing EAS project identity unchanged when updating the visible LeafRead / 叶子阅读 brand. Credentials are managed outside the repository; no server secrets are included in the native build.
+Production builds use the EAS `production` profile. EAS manages the increasing iOS build number remotely. Keep `com.velobase.bypage` and the existing EAS project identity unchanged when updating the visible LeafRead / 叶子阅读 brand. Credentials are managed outside the repository. See [Mobile updates](../../docs/mobile-updates.md) for preview builds, promotion, and rollback.
 
 ## Release 1.0.1 (9), 2026-10-23
 

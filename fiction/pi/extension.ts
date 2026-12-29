@@ -1,0 +1,114 @@
+import { randomUUID } from 'node:crypto';
+import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript';
+import {
+  defineExtension,
+  defineTask,
+  GenerationTask,
+  hook,
+  hookTask,
+  type ConversationId,
+  type Tx,
+} from '@earendil-works/pi-durable';
+import { InitiativeTask, opportunityFor } from '../agents/director';
+import { readMemory } from '../memory/world';
+import { logStoryResponse } from './models';
+import { parseTurn, type TurnOutput } from '../output';
+import { instructions } from '../agents/writer';
+import { IndexSceneTask, recall } from '../memory/recall';
+import { MemoryTask, scheduleMemory } from '../agents/memory';
+import { storyFor } from '../stories';
+import { changed, latestScene, pendingAction, scenes, TurnEntry } from '../scene';
+
+async function currentAction(tx: Tx, id: ConversationId) {
+  const input = await pendingAction(tx, id);
+  if (!input) throw new Error('Pi 会话中没有正在进行的行动。');
+  return input;
+}
+
+// onYield 的子任务在读者的 Submission 结算之前执行。任务完成和剧情前进是同一次提交。
+const CommitTurn = defineTask<TurnOutput, { phase: 'commit' }, null>({
+  name: 'leafread.commitTurn',
+  version: 1,
+  initial: () => ({ phase: 'commit' }),
+  phases: {
+    async commit(task, runtime, context) {
+      const id = runtime.conversationId;
+      await runtime.commit(async (tx) => {
+        const { actionId, headId, action, shortcut } = await currentAction(tx, id);
+        const { turn: head } = await latestScene(tx, id);
+        if (head.id !== headId || head.ending) throw changed();
+        const { content, choices, ending } = task.input;
+        const turn = {
+          content,
+          choices,
+          ending,
+          id: randomUUID(),
+          number: head.number + 1,
+          action,
+        };
+        await scheduleMemory(tx, id, turn.number);
+        await tx.appendEntry(TurnEntry, id, {
+          data: { turn, actionId, shortcut, createdAt: new Date().toISOString() },
+        });
+        return { status: 'terminal', outcome: { status: 'completed', result: null } };
+      }, context);
+    },
+  },
+  async abort(_task, runtime, context) {
+    await runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), context);
+  },
+});
+
+export async function readBranch(tx: Tx, id: ConversationId) {
+  const input = await currentAction(tx, id);
+  const episodes = await scenes(tx, id);
+  const head = episodes.at(-1)!.turn;
+  const memory = await readMemory(tx, id);
+  if (head.id !== input.headId || memory.through > head.number) throw changed();
+  const opportunity = await opportunityFor(tx, id, head.id);
+  return { input, episodes, memory, opportunity };
+}
+
+export function storyExtension(load: (id: ConversationId) => ReturnType<typeof readBranch>) {
+  return defineExtension({
+    name: 'leafread.story',
+    tasks: [CommitTurn, MemoryTask, InitiativeTask, IndexSceneTask],
+    hooks: [
+      hook(GenerationTask, {
+        async beforeRequest(_request, api, context) {
+          const [{ input, episodes, memory, opportunity }, { definition, language }] =
+            await Promise.all([
+              load(api.conversationId),
+              storyFor(api, BigInt(api.conversationId), context),
+            ]);
+          const { title, premise, characters, direction } = definition;
+          const story = { title, premise, characters, direction };
+          const { action, actionId } = input;
+          // 嵌入检索在事务外进行。每次只将当前分支的正式剧情和记忆投影给模型。
+          const branch = await recall(memory, episodes, action, actionId, context.abortSignal);
+          return normalizeContext({
+            systemPrompt: instructions(language),
+            messages: [
+              {
+                role: 'user',
+                content: JSON.stringify({ story, branch, opportunity, action }),
+                timestamp: api.now(),
+              },
+            ],
+          });
+        },
+        onYield(answer, api) {
+          try {
+            return { kind: 'tasks', tasks: [hookTask(CommitTurn, parseTurn(answer))] };
+          } catch (error) {
+            logStoryResponse(error, answer, {
+              taskId: api.taskId,
+              conversationId: api.conversationId,
+            });
+            throw error;
+          }
+        },
+      }),
+    ],
+  });
+}

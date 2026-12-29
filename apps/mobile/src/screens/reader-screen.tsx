@@ -9,7 +9,6 @@ import {
   Text,
   TextInput,
   View,
-  type ViewToken,
 } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -28,11 +27,10 @@ import {
   type Bookmark,
   type Note,
   type NoteAnchor,
-  type Paragraph,
   type Position,
   type BookReferenceTarget,
   type BookReferenceLink,
-} from '@bypage/reading-core';
+} from '@/reading';
 import { AppContext, useApp, type Preferences } from '../context';
 import { useAccount } from '../adapters/account';
 import { SignInSheet } from '../components/account-card';
@@ -80,6 +78,7 @@ import { NoteEditorSheet } from '../components/note-editor-sheet';
 import {
   AnchoredParagraphList,
   AnchorPassageText,
+  type ParagraphVisibility,
   type VisibleAnchorCapture,
 } from '../components/anchored-paragraph-list';
 import { HighlightedPassage, passageRanges, type PassageSelection } from '../components/passage';
@@ -94,7 +93,16 @@ import {
   type ReferenceOrigin,
 } from '../adapters/book-references';
 import { ReferenceListSheet, ReferencePreviewSheet } from '../components/book-reference-sheet';
-import { Button, Chip, Icon, IconButton, MenuRow, OverlayProvider, Sheet, styles } from '../components/ui';
+import {
+  Button,
+  Chip,
+  Icon,
+  IconButton,
+  MenuRow,
+  OverlayProvider,
+  Sheet,
+  styles,
+} from '../components/ui';
 import { TranslationVersionsContent } from '../components/translation-versions-sheet';
 import { ReaderReturnActions } from '../components/reader-return-actions';
 import { resolveReaderLocation, type ReaderLocationSnapshot } from '../adapters/reader-location';
@@ -481,9 +489,7 @@ export function ReaderScreen({
     return entries;
   }, [book, library]);
   const scrollParagraphs = continuous ? allParagraphs : chapter.paragraphs;
-  const activeReadingMode = referenceOriginal
-    ? 'original'
-    : readingOverride?.mode || prefs.mode;
+  const activeReadingMode = referenceOriginal ? 'original' : readingOverride?.mode || prefs.mode;
   const translation = useChapterTranslation(book, value.translations, current, {
     language: readingLanguage,
     initialKeys: value.translationKeys,
@@ -521,11 +527,17 @@ export function ReaderScreen({
     paragraphIndex.get(revealedTranslation.paragraph)?.chapter === chapterIndex &&
     !!translations[revealedTranslation.paragraph];
   const hasSavedTranslationForLanguage = useMemo(
-    () => Object.values(translation.saved[readingLanguage] || emptyTranslations).some((v) => Boolean(v?.trim())),
+    () =>
+      Object.values(translation.saved[readingLanguage] || emptyTranslations).some((v) =>
+        Boolean(v?.trim()),
+      ),
     [translation.saved, readingLanguage],
   );
   const guestWithoutTranslations =
-    !account.loading && !account.session && !translation.sameLanguage && !hasSavedTranslationForLanguage;
+    !account.loading &&
+    !account.session &&
+    !translation.sameLanguage &&
+    !hasSavedTranslationForLanguage;
   const desiredReadingMode = referenceOriginal
     ? 'original'
     : readingOverride?.mode ||
@@ -713,7 +725,7 @@ export function ReaderScreen({
     clearTimeout(timer.current);
     timer.current = setTimeout(() => void flushRef.current(), 350);
   };
-  const viewCallback = useRef<(info: { viewableItems: ViewToken<Paragraph>[] }) => void>(() => {});
+  const viewCallback = useRef<(info: ParagraphVisibility) => void>(() => {});
   viewCallback.current = ({ viewableItems }) => {
     visibleParagraphsChanged(
       viewableItems.filter((item) => item.isViewable).map((item) => item.item.id),
@@ -728,9 +740,7 @@ export function ReaderScreen({
         readingMode === 'translation' && translations[first.id] ? 'translation' : 'original',
       );
   };
-  const viewChanged = useRef((info: { viewableItems: ViewToken<Paragraph>[] }) =>
-    viewCallback.current(info),
-  ).current;
+  const viewChanged = useRef((info: ParagraphVisibility) => viewCallback.current(info)).current;
   const capturePosition = async (timeoutMs?: number) => {
     if (prefs.turnMode !== 'scroll' || !readyToTrack.current || !isReaderCurrent()) return false;
     const instance = capture.current;
@@ -1943,7 +1953,10 @@ export function ReaderScreen({
     : null;
   const zh = prefs.locale.startsWith('zh');
   const translationNeedsSignIn =
-    !account.loading && !account.session && !translation.sameLanguage && !hasSavedTranslationForLanguage;
+    !account.loading &&
+    !account.session &&
+    !translation.sameLanguage &&
+    !hasSavedTranslationForLanguage;
   const showPureTranslationState =
     readingMode === 'translation' && !translation.sameLanguage && !chapterHasTranslation;
   const translationBadge = translationNeedsSignIn
@@ -2080,9 +2093,7 @@ export function ReaderScreen({
                 onReference={openReference}
                 onReferences={(references) =>
                   setPageReferences((previous) =>
-                    JSON.stringify(previous) === JSON.stringify(references)
-                      ? previous
-                      : references,
+                    JSON.stringify(previous) === JSON.stringify(references) ? previous : references,
                   )
                 }
                 onPosition={(id, offset, source) => {
@@ -2093,9 +2104,7 @@ export function ReaderScreen({
                 onPage={(page, total) => {
                   if (!isReaderCurrent()) return;
                   setPageInfo((previous) =>
-                    previous.page === page && previous.total === total
-                      ? previous
-                      : { page, total },
+                    previous.page === page && previous.total === total ? previous : { page, total },
                   );
                 }}
                 onTap={() => {
@@ -2143,151 +2152,83 @@ export function ReaderScreen({
               />
             ) : (
               <AnchoredParagraphList
-            key={`${continuous ? 'continuous' : chapterIndex}:${jump}:${jumpRevision}:${layoutRevision}:${readingMode}:${readingLanguage}:${prefs.fontSize}:${prefs.lineHeight}:${prefs.serif}:${book.media?.revision || ''}:${book.references?.revision || ''}`}
-            items={scrollParagraphs}
-            captureRef={capture}
-            anchor={scrollAnchor}
-            onRestoring={() => {
-              readyToTrack.current = false;
-            }}
-            onRestored={() => {
-              readyToTrack.current = true;
-            }}
-            onScrollBeginDrag={() => readingInteraction(true)}
-            onMomentumScrollBegin={() => readingInteraction(true)}
-            onScrollIdle={() => {
-              readingInteraction(false);
-              saveIdlePosition();
-            }}
-            keyExtractor={(p) => p.id}
-            onViewableItemsChanged={viewChanged}
-            viewabilityConfig={{ viewAreaCoveragePercentThreshold: 1, minimumViewTime: 180 }}
-            contentContainerStyle={{
-              paddingHorizontal: 26,
-              paddingBottom: 64,
-              maxWidth: 790,
-              width: '100%',
-              alignSelf: 'center',
-            }}
-            ListHeaderComponent={
-              !continuous && (pdf || (readingMode !== 'translation' && !chapterStartsWithTitle)) ? (
-                <Pressable
-                  onPress={() => setToolsVisible((v) => !v)}
-                  style={{ paddingTop: pdf ? 8 : 24, paddingBottom: pdf ? 14 : 26, gap: 14 }}
-                >
-                  {pdf && (
-                    <Text style={{ color: colors.muted, fontSize: 11 }}>
-                      {sourcePageLabel || chapter.title}
-                    </Text>
-                  )}
-                  {readingMode !== 'translation' && !pdf && !chapterStartsWithTitle && (
-                    <Text
-                      accessibilityRole="header"
-                      style={{
-                        color: colors.ink,
-                        fontFamily: prefs.serif ? 'Georgia' : undefined,
-                        fontSize: 30,
-                        lineHeight: 39,
-                      }}
+                key={`${continuous ? 'continuous' : chapterIndex}:${jump}:${jumpRevision}:${layoutRevision}:${readingMode}:${readingLanguage}:${prefs.fontSize}:${prefs.lineHeight}:${prefs.serif}:${book.media?.revision || ''}:${book.references?.revision || ''}`}
+                items={scrollParagraphs}
+                captureRef={capture}
+                anchor={scrollAnchor}
+                onRestoring={() => {
+                  readyToTrack.current = false;
+                }}
+                onRestored={() => {
+                  readyToTrack.current = true;
+                }}
+                onScrollBeginDrag={() => readingInteraction(true)}
+                onMomentumScrollBegin={() => readingInteraction(true)}
+                onScrollIdle={() => {
+                  readingInteraction(false);
+                  saveIdlePosition();
+                }}
+                keyExtractor={(p) => p.id}
+                onViewableItemsChanged={viewChanged}
+                viewabilityConfig={{ viewAreaCoveragePercentThreshold: 1, minimumViewTime: 180 }}
+                contentContainerStyle={{
+                  paddingHorizontal: 26,
+                  paddingBottom: 64,
+                  maxWidth: 790,
+                  width: '100%',
+                  alignSelf: 'center',
+                }}
+                ListHeaderComponent={
+                  !continuous &&
+                  (pdf || (readingMode !== 'translation' && !chapterStartsWithTitle)) ? (
+                    <Pressable
+                      onPress={() => setToolsVisible((v) => !v)}
+                      style={{ paddingTop: pdf ? 8 : 24, paddingBottom: pdf ? 14 : 26, gap: 14 }}
                     >
-                      {chapter.title}
-                    </Text>
-                  )}
-                </Pressable>
-              ) : null
-            }
-            renderItem={({ item }) => {
-              const translation = translations[item.id];
-              const entry = paragraphIndex.get(item.id);
-              const itemChapter = book.chapters[entry?.chapter ?? chapterIndex];
-              const sourceIsChapterTitle =
-                entry?.first &&
-                item.kind === 'heading' &&
-                item.text.trim() === itemChapter.title.trim();
-              const showOriginal = readingMode !== 'translation';
-              const paragraphText = (source: 'original' | 'translation', text: string) => (
-                <Pressable
-                  key={source}
-                  accessibilityRole="button"
-                  accessibilityLabel={text}
-                  accessibilityHint={t('noteHint')}
-                  onPress={() => {
-                    if (inlineSelection || highlightHit) {
-                      clearInlineOverlays();
-                      return;
-                    }
-                    setToolsVisible((visible) => !visible);
-                  }}
-                  onLongPress={(event) => {
-                    const selection: PassageSelection = {
-                      paragraph: item,
-                      source,
-                      text,
-                      start: 0,
-                      end: text.length,
-                      language: readingLanguage,
-                      ...(source === 'translation'
-                        ? { translationKey: translationKeys[item.id] }
-                        : {}),
-                    };
-                    setSelected(selection);
-                    setToolsVisible(false);
-                    setHighlightHit(null);
-                    setInlineSelection({
-                      selection,
-                      rect: {
-                        x: Math.max(24, (event.nativeEvent.pageX || 180) - 90),
-                        y: Math.max(80, (event.nativeEvent.pageY || 260) - 60),
-                        width: 180,
-                        height: 36,
-                      },
-                    });
-                  }}
-                >
-                  <AnchorPassageText
-                    paragraph={item.id}
-                    source={source}
-                    text={text}
-                    style={{
-                      color:
-                        source === 'translation' && readingMode === 'bilingual'
-                          ? colors.muted
-                          : colors.ink,
-                      fontSize:
-                        source === 'translation' && readingMode === 'bilingual'
-                          ? prefs.fontSize - 2
-                          : item.kind === 'heading'
-                            ? prefs.fontSize + 3
-                            : prefs.fontSize,
-                      lineHeight: prefs.fontSize * prefs.lineHeight,
-                      fontFamily:
-                        source === 'original'
-                          ? item.kind === 'code'
-                            ? 'Menlo'
-                            : prefs.serif
-                              ? 'Georgia'
-                              : undefined
-                          : undefined,
-                      fontStyle: item.kind === 'quote' ? 'italic' : 'normal',
-                      fontWeight: item.kind === 'heading' ? '600' : '400',
-                      textAlign:
-                        source === 'original' && book.pageDirection === 'rtl' ? 'right' : 'left',
-                      writingDirection:
-                        source === 'original' && book.pageDirection === 'rtl' ? 'rtl' : 'auto',
-                    }}
-                  >
-                    <HighlightedPassage
-                      text={text}
-                      ranges={passageRanges(notes, item.id, text, source, translationKeys[item.id])}
-                      links={source === 'original' ? paragraphReferences.get(item.id) : undefined}
-                      onLink={(link) =>
-                        openReference(link.id, {
-                          paragraph: item.id,
-                          textOffset: link.start,
-                          textSource: 'original',
-                        })
-                      }
-                      onLinkLongPress={() => {
+                      {pdf && (
+                        <Text style={{ color: colors.muted, fontSize: 11 }}>
+                          {sourcePageLabel || chapter.title}
+                        </Text>
+                      )}
+                      {readingMode !== 'translation' && !pdf && !chapterStartsWithTitle && (
+                        <Text
+                          accessibilityRole="header"
+                          style={{
+                            color: colors.ink,
+                            fontFamily: prefs.serif ? 'Georgia' : undefined,
+                            fontSize: 30,
+                            lineHeight: 39,
+                          }}
+                        >
+                          {chapter.title}
+                        </Text>
+                      )}
+                    </Pressable>
+                  ) : undefined
+                }
+                renderItem={({ item }) => {
+                  const translation = translations[item.id];
+                  const entry = paragraphIndex.get(item.id);
+                  const itemChapter = book.chapters[entry?.chapter ?? chapterIndex];
+                  const sourceIsChapterTitle =
+                    entry?.first &&
+                    item.kind === 'heading' &&
+                    item.text.trim() === itemChapter.title.trim();
+                  const showOriginal = readingMode !== 'translation';
+                  const paragraphText = (source: 'original' | 'translation', text: string) => (
+                    <Pressable
+                      key={source}
+                      accessibilityRole="button"
+                      accessibilityLabel={text}
+                      accessibilityHint={t('noteHint')}
+                      onPress={() => {
+                        if (inlineSelection || highlightHit) {
+                          clearInlineOverlays();
+                          return;
+                        }
+                        setToolsVisible((visible) => !visible);
+                      }}
+                      onLongPress={(event) => {
                         const selection: PassageSelection = {
                           paragraph: item,
                           source,
@@ -2304,132 +2245,213 @@ export function ReaderScreen({
                         setHighlightHit(null);
                         setInlineSelection({
                           selection,
-                          rect: { x: 80, y: 200, width: 180, height: 36 },
+                          rect: {
+                            x: Math.max(24, (event.nativeEvent.pageX || 180) - 90),
+                            y: Math.max(80, (event.nativeEvent.pageY || 260) - 60),
+                            width: 180,
+                            height: 36,
+                          },
                         });
                       }}
-                    />
-                  </AnchorPassageText>
-                </Pressable>
-              );
-              return (
-                <View style={{ marginBottom: 22, gap: 13 }}>
-                  {continuous && pdf && entry?.first && (
-                    <Text style={{ color: colors.muted, paddingTop: 8, fontSize: 11 }}>
-                      {itemChapter.sourcePage
-                        ? t('pdfPage', { n: itemChapter.sourcePage })
-                        : itemChapter.title}
-                    </Text>
-                  )}
-                  {readingMode !== 'translation' &&
-                    continuous &&
-                    !pdf &&
-                    entry?.first &&
-                    !sourceIsChapterTitle && (
-                      <Text
-                        accessibilityRole="header"
+                    >
+                      <AnchorPassageText
+                        paragraph={item.id}
+                        source={source}
+                        text={text}
                         style={{
-                          color: colors.ink,
-                          paddingTop: 24,
-                          paddingBottom: 18,
-                          fontSize: 30,
-                          lineHeight: 39,
-                          fontFamily: prefs.serif ? 'Georgia' : undefined,
+                          color:
+                            source === 'translation' && readingMode === 'bilingual'
+                              ? colors.muted
+                              : colors.ink,
+                          fontSize:
+                            source === 'translation' && readingMode === 'bilingual'
+                              ? prefs.fontSize - 2
+                              : item.kind === 'heading'
+                                ? prefs.fontSize + 3
+                                : prefs.fontSize,
+                          lineHeight: prefs.fontSize * prefs.lineHeight,
+                          fontFamily:
+                            source === 'original'
+                              ? item.kind === 'code'
+                                ? 'Menlo'
+                                : prefs.serif
+                                  ? 'Georgia'
+                                  : undefined
+                              : undefined,
+                          fontStyle: item.kind === 'quote' ? 'italic' : 'normal',
+                          fontWeight: item.kind === 'heading' ? '600' : '400',
+                          textAlign:
+                            source === 'original' && book.pageDirection === 'rtl'
+                              ? 'right'
+                              : 'left',
+                          writingDirection:
+                            source === 'original' && book.pageDirection === 'rtl' ? 'rtl' : 'auto',
                         }}
                       >
-                        {itemChapter.title}
-                      </Text>
-                    )}
-                  {imagesByParagraph.get(item.id)?.before.map((image) => (
-                    <BookImage key={image.placement.id} image={image} open={openImage} />
-                  ))}
-                  {showOriginal && paragraphText('original', item.text)}
-                  {readingMode === 'original' &&
-                    inlineTranslations[item.id] &&
-                    paragraphText('translation', inlineTranslations[item.id])}
-                  {readingMode !== 'original' &&
-                    translation &&
-                    paragraphText('translation', translation)}
-                  {imagesByParagraph.get(item.id)?.after.map((image) => (
-                    <BookImage key={image.placement.id} image={image} open={openImage} />
-                  ))}
-                  {!!paragraphReferences.get(item.id)?.length && (
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => {
-                        const source =
-                          readingMode === 'translation' && translation ? 'translation' : 'original';
-                        const references = new Map(
-                          (paragraphReferences.get(item.id) || []).map(
-                            (link) =>
-                              [
-                                link.id,
-                                {
-                                  id: link.id,
-                                  label: link.label,
-                                  origin: {
-                                    paragraph: item.id,
-                                    textSource: source,
-                                    textOffset:
-                                      source === 'original'
-                                        ? link.start
-                                        : current.paragraph === item.id &&
-                                            current.textSource === 'translation'
-                                          ? current.textOffset || 0
-                                          : 0,
-                                  },
-                                },
-                              ] as const,
-                          ),
-                        );
-                        openReferenceChoices([...references.values()]);
-                      }}
-                      style={{ alignSelf: 'flex-start', paddingVertical: 8 }}
-                    >
-                      <Text style={{ color: colors.accent, fontSize: 12 }}>
-                        {t('bookReferences')}
-                      </Text>
+                        <HighlightedPassage
+                          text={text}
+                          ranges={passageRanges(
+                            notes,
+                            item.id,
+                            text,
+                            source,
+                            translationKeys[item.id],
+                          )}
+                          links={
+                            source === 'original' ? paragraphReferences.get(item.id) : undefined
+                          }
+                          onLink={(link) =>
+                            openReference(link.id, {
+                              paragraph: item.id,
+                              textOffset: link.start,
+                              textSource: 'original',
+                            })
+                          }
+                          onLinkLongPress={() => {
+                            const selection: PassageSelection = {
+                              paragraph: item,
+                              source,
+                              text,
+                              start: 0,
+                              end: text.length,
+                              language: readingLanguage,
+                              ...(source === 'translation'
+                                ? { translationKey: translationKeys[item.id] }
+                                : {}),
+                            };
+                            setSelected(selection);
+                            setToolsVisible(false);
+                            setHighlightHit(null);
+                            setInlineSelection({
+                              selection,
+                              rect: { x: 80, y: 200, width: 180, height: 36 },
+                            });
+                          }}
+                        />
+                      </AnchorPassageText>
                     </Pressable>
-                  )}
-                </View>
-              );
-            }}
-            // FlatList mounts its footer outside the visible row window. Do not expose
-            // a finished-book announcement to accessibility while reading an earlier chapter.
-            ListFooterComponent={
-              <View style={{ gap: 18, paddingTop: 10 }}>
-                {!continuous && chapterIndex + 1 < book.chapters.length ? (
-                  <Button
-                    onPress={() =>
-                      navigate(
-                        chapterIndex + 1,
-                        undefined,
-                        false,
-                        undefined,
-                        undefined,
-                        undefined,
-                        {
-                          remember: false,
-                          sequential: true,
-                        },
-                      )
-                    }
-                    secondary
-                    icon="arrow-forward"
-                  >
-                    {t(pdf ? 'nextOriginalPage' : 'next')}
-                  </Button>
-                ) : chapterIndex === book.chapters.length - 1 ? (
-                  <>
-                    <Text style={{ color: colors.muted, textAlign: 'center' }}>{t('end')}</Text>
-                    <Button onPress={() => void finishReading()} icon="checkmark">
-                      {t('markFinished')}
-                    </Button>
-                  </>
-                ) : null}
-              </View>
-            }
-          />
-        )}
+                  );
+                  return (
+                    <View style={{ marginBottom: 22, gap: 13 }}>
+                      {continuous && pdf && entry?.first && (
+                        <Text style={{ color: colors.muted, paddingTop: 8, fontSize: 11 }}>
+                          {itemChapter.sourcePage
+                            ? t('pdfPage', { n: itemChapter.sourcePage })
+                            : itemChapter.title}
+                        </Text>
+                      )}
+                      {readingMode !== 'translation' &&
+                        continuous &&
+                        !pdf &&
+                        entry?.first &&
+                        !sourceIsChapterTitle && (
+                          <Text
+                            accessibilityRole="header"
+                            style={{
+                              color: colors.ink,
+                              paddingTop: 24,
+                              paddingBottom: 18,
+                              fontSize: 30,
+                              lineHeight: 39,
+                              fontFamily: prefs.serif ? 'Georgia' : undefined,
+                            }}
+                          >
+                            {itemChapter.title}
+                          </Text>
+                        )}
+                      {imagesByParagraph.get(item.id)?.before.map((image) => (
+                        <BookImage key={image.placement.id} image={image} open={openImage} />
+                      ))}
+                      {showOriginal && paragraphText('original', item.text)}
+                      {readingMode === 'original' &&
+                        inlineTranslations[item.id] &&
+                        paragraphText('translation', inlineTranslations[item.id])}
+                      {readingMode !== 'original' &&
+                        translation &&
+                        paragraphText('translation', translation)}
+                      {imagesByParagraph.get(item.id)?.after.map((image) => (
+                        <BookImage key={image.placement.id} image={image} open={openImage} />
+                      ))}
+                      {!!paragraphReferences.get(item.id)?.length && (
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => {
+                            const source =
+                              readingMode === 'translation' && translation
+                                ? 'translation'
+                                : 'original';
+                            const references = new Map(
+                              (paragraphReferences.get(item.id) || []).map(
+                                (link) =>
+                                  [
+                                    link.id,
+                                    {
+                                      id: link.id,
+                                      label: link.label,
+                                      origin: {
+                                        paragraph: item.id,
+                                        textSource: source,
+                                        textOffset:
+                                          source === 'original'
+                                            ? link.start
+                                            : current.paragraph === item.id &&
+                                                current.textSource === 'translation'
+                                              ? current.textOffset || 0
+                                              : 0,
+                                      },
+                                    },
+                                  ] as const,
+                              ),
+                            );
+                            openReferenceChoices([...references.values()]);
+                          }}
+                          style={{ alignSelf: 'flex-start', paddingVertical: 8 }}
+                        >
+                          <Text style={{ color: colors.accent, fontSize: 12 }}>
+                            {t('bookReferences')}
+                          </Text>
+                        </Pressable>
+                      )}
+                    </View>
+                  );
+                }}
+                // FlatList mounts its footer outside the visible row window. Do not expose
+                // a finished-book announcement to accessibility while reading an earlier chapter.
+                ListFooterComponent={
+                  <View style={{ gap: 18, paddingTop: 10 }}>
+                    {!continuous && chapterIndex + 1 < book.chapters.length ? (
+                      <Button
+                        onPress={() =>
+                          navigate(
+                            chapterIndex + 1,
+                            undefined,
+                            false,
+                            undefined,
+                            undefined,
+                            undefined,
+                            {
+                              remember: false,
+                              sequential: true,
+                            },
+                          )
+                        }
+                        secondary
+                        icon="arrow-forward"
+                      >
+                        {t(pdf ? 'nextOriginalPage' : 'next')}
+                      </Button>
+                    ) : chapterIndex === book.chapters.length - 1 ? (
+                      <>
+                        <Text style={{ color: colors.muted, textAlign: 'center' }}>{t('end')}</Text>
+                        <Button onPress={() => void finishReading()} icon="checkmark">
+                          {t('markFinished')}
+                        </Button>
+                      </>
+                    ) : null}
+                  </View>
+                }
+              />
+            )}
             {showPureTranslationState && (
               <Pressable
                 onPress={() => setToolsVisible((v) => !v)}
@@ -2473,10 +2495,11 @@ export function ReaderScreen({
                           : 'Retry in a moment, or switch to the original text to keep reading.'}
                       </Text>
                       <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
-                        <Button onPress={() => translation.retry()}>
-                          {zh ? '重试' : 'Retry'}
-                        </Button>
-                        <Button secondary onPress={() => changeReadingLanguage({ mode: 'original' })}>
+                        <Button onPress={() => translation.retry()}>{zh ? '重试' : 'Retry'}</Button>
+                        <Button
+                          secondary
+                          onPress={() => changeReadingLanguage({ mode: 'original' })}
+                        >
                           {zh ? '先看原文' : 'Read original'}
                         </Button>
                       </View>
@@ -2582,731 +2605,742 @@ export function ReaderScreen({
               />
             )}
           </View>
-        {sheet === 'image' && selectedImage && (
-          <BookImageViewer
-            key={selectedImage.placement.id}
-            image={selectedImage}
-            {...sheetProps('image')}
-            close={() => setSheet(null)}
-          />
-        )}
-        <View
-          pointerEvents={toolsVisible ? 'none' : 'auto'}
-          accessibilityElementsHidden={toolsVisible}
-          importantForAccessibility={toolsVisible ? 'no-hide-descendants' : 'auto'}
-          style={{
-            height: 30 + Math.max(8, insets.bottom),
-            paddingBottom: Math.max(8, insets.bottom),
-            paddingHorizontal: 27,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <Text style={{ fontSize: 10, color: colors.muted }}>
-            {prefs.turnMode === 'paged'
-              ? t('pageNumber', pageInfo)
-              : `${chapterIndex + 1} / ${book.chapters.length}`}
-          </Text>
-          <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center' }}>
-            {!toolsVisible && searchOrigin && (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setSheet('search')}
-                style={{ padding: 7 }}
-              >
-                <Text style={{ fontSize: 11, color: colors.accent }}>
-                  {t('searchReturnResults')}
-                </Text>
-              </Pressable>
-            )}
-            {!toolsVisible && !!referenceHistory.length && (
-              <ReaderReturnActions
-                compact
-                busy={returnBusy}
-                onReturn={returnFromReference}
-                onStay={stayHere}
-              />
-            )}
-            {!toolsVisible && prefs.turnMode === 'paged' && !!pageReferences.length && (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => openReferenceChoices(pageReferences)}
-                style={{ padding: 7 }}
-              >
-                <Text style={{ fontSize: 11, color: colors.accent }}>{t('bookReferences')}</Text>
-              </Pressable>
-            )}
-            {!toolsVisible &&
-              !searchOrigin &&
-              !referenceHistory.length &&
-              !pageReferences.length &&
-              !!translationBadge && (
-                <Pressable
-                  disabled={!translation.canRetry && !translationNeedsSignIn}
-                  onPress={() => {
-                    if (translationNeedsSignIn) {
-                      pendingPostLoginMode.current = {
-                        language: readingLanguage,
-                        mode: prefs.mode === 'original' ? 'bilingual' : prefs.mode,
-                      };
-                      setSignInReason(
-                        zh
-                          ? '登录后即可开启双语与纯译文阅读，译文会自动云端同步。'
-                          : 'Sign in to unlock bilingual and translation-only reading with cloud sync.',
-                      );
-                      setSignInOpen(true);
-                    } else if (translation.canRetry) translation.retry();
-                  }}
-                  style={{ paddingHorizontal: 8, paddingVertical: 4 }}
-                >
-                  <Text
-                    numberOfLines={1}
-                    style={{
-                      fontSize: 10.5,
-                      color:
-                        translation.canRetry || translationNeedsSignIn
-                          ? colors.accent
-                          : colors.muted,
-                    }}
-                  >
-                    {translationBadge}
-                  </Text>
-                </Pressable>
-              )}
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t(toolsVisible ? 'hideTools' : 'showTools')}
-            onPress={() => setToolsVisible((v) => !v)}
-            style={{ paddingHorizontal: 12, paddingVertical: 8 }}
+          {sheet === 'image' && selectedImage && (
+            <BookImageViewer
+              key={selectedImage.placement.id}
+              image={selectedImage}
+              {...sheetProps('image')}
+              close={() => setSheet(null)}
+            />
+          )}
+          <View
+            pointerEvents={toolsVisible ? 'none' : 'auto'}
+            accessibilityElementsHidden={toolsVisible}
+            importantForAccessibility={toolsVisible ? 'no-hide-descendants' : 'auto'}
+            style={{
+              height: 30 + Math.max(8, insets.bottom),
+              paddingBottom: Math.max(8, insets.bottom),
+              paddingHorizontal: 27,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
           >
             <Text style={{ fontSize: 10, color: colors.muted }}>
-              {t('progress', { n: percent })}
+              {prefs.turnMode === 'paged'
+                ? t('pageNumber', pageInfo)
+                : `${chapterIndex + 1} / ${book.chapters.length}`}
             </Text>
-          </Pressable>
-        </View>
-        <Animated.View
-          pointerEvents={toolsVisible ? 'auto' : 'none'}
-          style={{
-            position: 'absolute',
-            bottom: 0,
-            left: 0,
-            right: 0,
-            paddingBottom: Math.max(8, insets.bottom),
-            zIndex: 6,
-            backgroundColor: colors.surface,
-            borderTopWidth: 0.5,
-            borderColor: colors.border,
-            opacity: toolsAnim,
-            transform: [
-              {
-                translateY: toolsAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [12, 0],
-                }),
-              },
-            ],
-          }}
-        >
-          {(!!referenceHistory.length || !!availableReferences.length || !!searchOrigin) && (
             <View
               style={{
+                flex: 1,
                 flexDirection: 'row',
-                borderBottomWidth: 0.5,
-                borderColor: colors.border,
-                paddingHorizontal: 12,
+                justifyContent: 'center',
+                alignItems: 'center',
               }}
             >
-              {searchOrigin && (
+              {!toolsVisible && searchOrigin && (
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => setSheet('search')}
-                  style={{ flex: 1, minHeight: 44, padding: 10, justifyContent: 'center' }}
+                  style={{ padding: 7 }}
                 >
-                  <Text style={{ color: colors.accent, fontSize: 12, textAlign: 'center' }}>
+                  <Text style={{ fontSize: 11, color: colors.accent }}>
                     {t('searchReturnResults')}
                   </Text>
                 </Pressable>
               )}
-              {!!referenceHistory.length && (
+              {!toolsVisible && !!referenceHistory.length && (
                 <ReaderReturnActions
+                  compact
                   busy={returnBusy}
                   onReturn={returnFromReference}
                   onStay={stayHere}
+                />
+              )}
+              {!toolsVisible && prefs.turnMode === 'paged' && !!pageReferences.length && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => openReferenceChoices(pageReferences)}
+                  style={{ padding: 7 }}
+                >
+                  <Text style={{ fontSize: 11, color: colors.accent }}>{t('bookReferences')}</Text>
+                </Pressable>
+              )}
+              {!toolsVisible &&
+                !searchOrigin &&
+                !referenceHistory.length &&
+                !pageReferences.length &&
+                !!translationBadge && (
+                  <Pressable
+                    disabled={!translation.canRetry && !translationNeedsSignIn}
+                    onPress={() => {
+                      if (translationNeedsSignIn) {
+                        pendingPostLoginMode.current = {
+                          language: readingLanguage,
+                          mode: prefs.mode === 'original' ? 'bilingual' : prefs.mode,
+                        };
+                        setSignInReason(
+                          zh
+                            ? '登录后即可开启双语与纯译文阅读，译文会自动云端同步。'
+                            : 'Sign in to unlock bilingual and translation-only reading with cloud sync.',
+                        );
+                        setSignInOpen(true);
+                      } else if (translation.canRetry) translation.retry();
+                    }}
+                    style={{ paddingHorizontal: 8, paddingVertical: 4 }}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: 10.5,
+                        color:
+                          translation.canRetry || translationNeedsSignIn
+                            ? colors.accent
+                            : colors.muted,
+                      }}
+                    >
+                      {translationBadge}
+                    </Text>
+                  </Pressable>
+                )}
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t(toolsVisible ? 'hideTools' : 'showTools')}
+              onPress={() => setToolsVisible((v) => !v)}
+              style={{ paddingHorizontal: 12, paddingVertical: 8 }}
+            >
+              <Text style={{ fontSize: 10, color: colors.muted }}>
+                {t('progress', { n: percent })}
+              </Text>
+            </Pressable>
+          </View>
+          <Animated.View
+            pointerEvents={toolsVisible ? 'auto' : 'none'}
+            style={{
+              position: 'absolute',
+              bottom: 0,
+              left: 0,
+              right: 0,
+              paddingBottom: Math.max(8, insets.bottom),
+              zIndex: 6,
+              backgroundColor: colors.surface,
+              borderTopWidth: 0.5,
+              borderColor: colors.border,
+              opacity: toolsAnim,
+              transform: [
+                {
+                  translateY: toolsAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [12, 0],
+                  }),
+                },
+              ],
+            }}
+          >
+            {(!!referenceHistory.length || !!availableReferences.length || !!searchOrigin) && (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  borderBottomWidth: 0.5,
+                  borderColor: colors.border,
+                  paddingHorizontal: 12,
+                }}
+              >
+                {searchOrigin && (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setSheet('search')}
+                    style={{ flex: 1, minHeight: 44, padding: 10, justifyContent: 'center' }}
+                  >
+                    <Text style={{ color: colors.accent, fontSize: 12, textAlign: 'center' }}>
+                      {t('searchReturnResults')}
+                    </Text>
+                  </Pressable>
+                )}
+                {!!referenceHistory.length && (
+                  <ReaderReturnActions
+                    busy={returnBusy}
+                    onReturn={returnFromReference}
+                    onStay={stayHere}
+                  />
+                )}
+                {!!availableReferences.length && (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => openReferenceChoices(availableReferences)}
+                    style={{ flex: 1, minHeight: 44, padding: 10, justifyContent: 'center' }}
+                  >
+                    <Text style={{ color: colors.accent, fontSize: 12, textAlign: 'center' }}>
+                      {t('bookReferences')}
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+            )}
+            <View
+              style={{
+                flexDirection: 'row',
+                paddingTop: 10,
+                paddingBottom: 6,
+              }}
+            >
+              {[
+                { sheet: 'contents', icon: 'list-outline', label: 'chapters' },
+                { sheet: 'progress', icon: 'compass-outline', label: 'aiCompanion' },
+                { sheet: 'language', icon: 'language-outline', label: 'readingLanguage' },
+                { sheet: 'appearance', icon: 'text-outline', label: 'typesetting' },
+              ].map((item) => (
+                <Pressable
+                  key={item.sheet}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setToolsVisible(false);
+                    setSheet(item.sheet as typeof sheet);
+                  }}
+                  style={({ pressed }) => ({
+                    flex: 1,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 5,
+                    paddingVertical: 2,
+                    opacity: pressed ? 0.55 : 1,
+                  })}
+                >
+                  <Icon
+                    name={item.icon as import('../components/ui').IconName}
+                    size={21}
+                    color={colors.ink}
+                  />
+                  <Text
+                    style={{
+                      color: colors.muted,
+                      fontSize: 10.5,
+                    }}
+                  >
+                    {t(item.label as import('../i18n').TextKey)}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </Animated.View>
+          <ExplainSheet
+            book={book}
+            chapterTitle={chapterTitle}
+            selection={selected}
+            visible={sheet === 'explain' && sheetController.visible}
+            close={() => {
+              clearInlineOverlays();
+              setSheet(null);
+            }}
+            onSaveNote={(explanation, passage) => addNote(explanation, passage, false)}
+            onSignIn={() => {
+              setSignInReason(
+                zh
+                  ? '登录后即可使用语境查词与双语译文。'
+                  : 'Sign in for contextual word lookup and bilingual reading.',
+              );
+              setSignInOpen(true);
+            }}
+          />
+          <NoteEditorSheet
+            note={editingNote}
+            close={() => setEditingNote(null)}
+            onSaved={(updated) => {
+              setNotes((previous) =>
+                previous.map((existing) =>
+                  existing.bookId === updated.bookId && existing.id === updated.id
+                    ? updated
+                    : existing,
+                ),
+              );
+              setEditingNote(null);
+            }}
+          />
+          <BookmarksSheet
+            book={book}
+            bookmarks={bookmarks}
+            {...sheetProps('bookmarks')}
+            loading={bookmarksLoading}
+            saving={bookmarkSaving}
+            close={() => setSheet(null)}
+            add={addBookmark}
+            open={openBookmark}
+            rename={async (bookmark, label) => {
+              library.assertCurrent();
+              try {
+                await renameBookmark(library.handle, book, bookmark.id, label, bookmark);
+                if (isReaderCurrent())
+                  setBookmarks((items) =>
+                    items.map((item) => (item.id === bookmark.id ? { ...item, label } : item)),
+                  );
+              } catch (error) {
+                const items = await listBookmarks(library.handle, book);
+                if (isReaderCurrent()) setBookmarks(items);
+                throw error;
+              }
+            }}
+            remove={async (bookmark) => {
+              library.assertCurrent();
+              try {
+                await removeBookmark(library.handle, book, bookmark.id, bookmark);
+                if (isReaderCurrent())
+                  setBookmarks((items) => items.filter((item) => item.id !== bookmark.id));
+              } catch (error) {
+                const items = await listBookmarks(library.handle, book);
+                if (isReaderCurrent()) setBookmarks(items);
+                throw error;
+              }
+            }}
+          />
+          {sheet === 'referenceList' && referenceChoices && (
+            <ReferenceListSheet
+              references={referenceChoices}
+              open={(reference) => openReference(reference.id, reference.origin)}
+              {...sheetProps('referenceList')}
+              close={() => setSheet(null)}
+            />
+          )}
+          {sheet === 'referencePreview' && referencePreview && (
+            <ReferencePreviewSheet
+              book={book}
+              target={referencePreview.target}
+              label={referencePreview.label}
+              kind={referencePreview.kind}
+              {...sheetProps('referencePreview')}
+              close={() => setSheet(null)}
+              read={
+                referencePreview.target.location
+                  ? () => readReference(referencePreview.target, referencePreview.origin)
+                  : undefined
+              }
+            />
+          )}
+          <BookSearchSheet
+            book={book}
+            translations={translations}
+            translationKeys={translationKeys}
+            language={readingLanguage}
+            {...sheetProps('search')}
+            close={() => setSheet(null)}
+            open={openSearchHit}
+            returning={returnBusy}
+            returnToReading={searchOrigin ? returnBeforeSearch : undefined}
+          />
+          {sheet === 'pdfOriginal' && isPdfBook(book) && (
+            <PdfOriginalSheet
+              {...sheetProps('pdfOriginal')}
+              bookId={book.id}
+              title={book.title}
+              sourcePage={chapter.sourcePage || 1}
+              close={() => setSheet(null)}
+              canReadPage={(page) => book.chapters.some((item) => item.sourcePage === page)}
+              onReadPage={(page, evidence) => {
+                if (!isNavigationCurrent()) return;
+                const hit = evidence ? resolvePdfTextEvidence(book, page, evidence) : null;
+                if (hit) {
+                  // PDF text offsets belong to its extraction engine. Only a verified
+                  // quote in our immutable paragraph may become a reader anchor.
+                  void navigate(
+                    hit.chapter,
+                    hit.paragraph,
+                    false,
+                    { source: 'original', start: hit.start, end: hit.end },
+                    hit.quote,
+                  );
+                  return;
+                }
+                // Checking this page's source should keep the exact text position and visual page.
+                if (page === chapter.sourcePage) {
+                  setSheet(null);
+                  return;
+                }
+                const index = book.chapters.findIndex((item) => item.sourcePage === page);
+                const paragraph = book.chapters[index]?.paragraphs[0];
+                if (paragraph) navigate(index, paragraph.id);
+              }}
+            />
+          )}
+          <Sheet {...sheetProps('bookTools')} title={book.title} close={() => setSheet(null)}>
+            <View>
+              {!!referenceHistory.length && (
+                <View style={{ paddingBottom: 10 }}>
+                  <ReaderReturnActions
+                    busy={returnBusy}
+                    onReturn={returnFromReference}
+                    onStay={stayHere}
+                  />
+                </View>
+              )}
+              <MenuRow
+                icon="bookmark-outline"
+                label={t('bookmarks')}
+                value={bookmarks.length ? String(bookmarks.length) : undefined}
+                onPress={() => setSheet('bookmarks')}
+              />
+              <MenuRow
+                icon="search-outline"
+                label={t('searchBook')}
+                onPress={() => setSheet('search')}
+              />
+              <MenuRow
+                icon="headset-outline"
+                label={t(speechActive ? 'speechControls' : 'listen')}
+                onPress={() => void openSpeech()}
+              />
+              {isPdfBook(book) && (
+                <MenuRow
+                  icon="document-text-outline"
+                  label={t('pdfOriginal')}
+                  onPress={() => setSheet('pdfOriginal')}
                 />
               )}
               {!!availableReferences.length && (
-                <Pressable
-                  accessibilityRole="button"
+                <MenuRow
+                  icon="link-outline"
+                  label={t('bookReferences')}
                   onPress={() => openReferenceChoices(availableReferences)}
-                  style={{ flex: 1, minHeight: 44, padding: 10, justifyContent: 'center' }}
-                >
-                  <Text style={{ color: colors.accent, fontSize: 12, textAlign: 'center' }}>
-                    {t('bookReferences')}
-                  </Text>
-                </Pressable>
+                />
               )}
+              <MenuRow
+                icon="checkmark-circle-outline"
+                label={t('markFinished')}
+                last
+                onPress={() => void finishReading(true)}
+              />
             </View>
-          )}
-          <View
-            style={{
-              flexDirection: 'row',
-              paddingTop: 10,
-              paddingBottom: 6,
-            }}
+          </Sheet>
+          <Sheet
+            {...sheetProps('progress')}
+            backdrop="none"
+            title={t('readingProgress')}
+            close={() => setSheet(null)}
           >
-            {[
-              { sheet: 'contents', icon: 'list-outline', label: 'chapters' },
-              { sheet: 'progress', icon: 'compass-outline', label: 'aiCompanion' },
-              { sheet: 'language', icon: 'language-outline', label: 'readingLanguage' },
-              { sheet: 'appearance', icon: 'text-outline', label: 'typesetting' },
-            ].map((item) => (
-              <Pressable
-                key={item.sheet}
-                accessibilityRole="button"
-                onPress={() => {
-                  setToolsVisible(false);
-                  setSheet(item.sheet as typeof sheet);
-                }}
-                style={({ pressed }) => ({
-                  flex: 1,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 5,
-                  paddingVertical: 2,
-                  opacity: pressed ? 0.55 : 1,
-                })}
-              >
-                <Icon
-                  name={item.icon as import('../components/ui').IconName}
-                  size={21}
-                  color={colors.ink}
-                />
-                <Text
-                  style={{
-                    color: colors.muted,
-                    fontSize: 10.5,
-                  }}
-                >
-                  {t(item.label as import('../i18n').TextKey)}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </Animated.View>
-        <ExplainSheet
-          book={book}
-          chapterTitle={chapterTitle}
-          selection={selected}
-          visible={sheet === 'explain' && sheetController.visible}
-          close={() => {
-            clearInlineOverlays();
-            setSheet(null);
-          }}
-          onSaveNote={(explanation, passage) => addNote(explanation, passage, false)}
-          onSignIn={() => {
-            setSignInReason(
-              zh
-                ? '登录后即可使用语境查词与双语译文。'
-                : 'Sign in for contextual word lookup and bilingual reading.',
-            );
-            setSignInOpen(true);
-          }}
-        />
-        <NoteEditorSheet
-          note={editingNote}
-          close={() => setEditingNote(null)}
-          onSaved={(updated) => {
-            setNotes((previous) =>
-              previous.map((existing) =>
-                existing.bookId === updated.bookId && existing.id === updated.id
-                  ? updated
-                  : existing,
-              ),
-            );
-            setEditingNote(null);
-          }}
-        />
-        <BookmarksSheet
-          book={book}
-          bookmarks={bookmarks}
-          {...sheetProps('bookmarks')}
-          loading={bookmarksLoading}
-          saving={bookmarkSaving}
-          close={() => setSheet(null)}
-          add={addBookmark}
-          open={openBookmark}
-          rename={async (bookmark, label) => {
-            library.assertCurrent();
-            try {
-              await renameBookmark(library.handle, book, bookmark.id, label, bookmark);
-              if (isReaderCurrent())
-                setBookmarks((items) =>
-                  items.map((item) => (item.id === bookmark.id ? { ...item, label } : item)),
-                );
-            } catch (error) {
-              const items = await listBookmarks(library.handle, book);
-              if (isReaderCurrent()) setBookmarks(items);
-              throw error;
-            }
-          }}
-          remove={async (bookmark) => {
-            library.assertCurrent();
-            try {
-              await removeBookmark(library.handle, book, bookmark.id, bookmark);
-              if (isReaderCurrent())
-                setBookmarks((items) => items.filter((item) => item.id !== bookmark.id));
-            } catch (error) {
-              const items = await listBookmarks(library.handle, book);
-              if (isReaderCurrent()) setBookmarks(items);
-              throw error;
-            }
-          }}
-        />
-        {sheet === 'referenceList' && referenceChoices && (
-          <ReferenceListSheet
-            references={referenceChoices}
-            open={(reference) => openReference(reference.id, reference.origin)}
-            {...sheetProps('referenceList')}
-            close={() => setSheet(null)}
-          />
-        )}
-        {sheet === 'referencePreview' && referencePreview && (
-          <ReferencePreviewSheet
+            {sheet === 'progress' && (
+              <ReadingProgressPanel book={book} paragraph={current.paragraph} navigate={navigate} />
+            )}
+          </Sheet>
+          <ReaderNotesSheet
             book={book}
-            target={referencePreview.target}
-            label={referencePreview.label}
-            kind={referencePreview.kind}
-            {...sheetProps('referencePreview')}
+            position={current}
+            notes={notes}
+            {...sheetProps('notes')}
             close={() => setSheet(null)}
-            read={
-              referencePreview.target.location
-                ? () => readReference(referencePreview.target, referencePreview.origin)
-                : undefined
-            }
-          />
-        )}
-        <BookSearchSheet
-          book={book}
-          translations={translations}
-          translationKeys={translationKeys}
-          language={readingLanguage}
-          {...sheetProps('search')}
-          close={() => setSheet(null)}
-          open={openSearchHit}
-          returning={returnBusy}
-          returnToReading={searchOrigin ? returnBeforeSearch : undefined}
-        />
-        {sheet === 'pdfOriginal' && isPdfBook(book) && (
-          <PdfOriginalSheet
-            {...sheetProps('pdfOriginal')}
-            bookId={book.id}
-            title={book.title}
-            sourcePage={chapter.sourcePage || 1}
-            close={() => setSheet(null)}
-            canReadPage={(page) => book.chapters.some((item) => item.sourcePage === page)}
-            onReadPage={(page, evidence) => {
-              if (!isNavigationCurrent()) return;
-              const hit = evidence ? resolvePdfTextEvidence(book, page, evidence) : null;
-              if (hit) {
-                // PDF text offsets belong to its extraction engine. Only a verified
-                // quote in our immutable paragraph may become a reader anchor.
-                void navigate(
-                  hit.chapter,
-                  hit.paragraph,
-                  false,
-                  { source: 'original', start: hit.start, end: hit.end },
-                  hit.quote,
-                );
-                return;
-              }
-              // Checking this page's source should keep the exact text position and visual page.
-              if (page === chapter.sourcePage) {
-                setSheet(null);
-                return;
-              }
-              const index = book.chapters.findIndex((item) => item.sourcePage === page);
-              const paragraph = book.chapters[index]?.paragraphs[0];
-              if (paragraph) navigate(index, paragraph.id);
+            add={() => {
+              const paragraph =
+                chapter.paragraphs.find((p) => p.id === latest.current.paragraph) ||
+                chapter.paragraphs[0];
+              const source =
+                readingMode === 'translation' && translations[paragraph.id]
+                  ? 'translation'
+                  : 'original';
+              const text = source === 'translation' ? translations[paragraph.id] : paragraph.text;
+              setSelected({
+                paragraph,
+                source,
+                text,
+                start: 0,
+                end: text.length,
+                language: readingLanguage,
+                ...(source === 'translation'
+                  ? { translationKey: translationKeys[paragraph.id] }
+                  : {}),
+              });
+              setNoteText('');
+              setSheet('note');
             }}
-          />
-        )}
-        <Sheet {...sheetProps('bookTools')} title={book.title} close={() => setSheet(null)}>
-          <View>
-            {!!referenceHistory.length && (
-              <View style={{ paddingBottom: 10 }}>
-                <ReaderReturnActions
-                  busy={returnBusy}
-                  onReturn={returnFromReference}
-                  onStay={stayHere}
-                />
-              </View>
-            )}
-            <MenuRow
-              icon="bookmark-outline"
-              label={t('bookmarks')}
-              value={bookmarks.length ? String(bookmarks.length) : undefined}
-              onPress={() => setSheet('bookmarks')}
-            />
-            <MenuRow
-              icon="search-outline"
-              label={t('searchBook')}
-              onPress={() => setSheet('search')}
-            />
-            <MenuRow
-              icon="headset-outline"
-              label={t(speechActive ? 'speechControls' : 'listen')}
-              onPress={() => void openSpeech()}
-            />
-            {isPdfBook(book) && (
-              <MenuRow
-                icon="document-text-outline"
-                label={t('pdfOriginal')}
-                onPress={() => setSheet('pdfOriginal')}
-              />
-            )}
-            {!!availableReferences.length && (
-              <MenuRow
-                icon="link-outline"
-                label={t('bookReferences')}
-                onPress={() => openReferenceChoices(availableReferences)}
-              />
-            )}
-            <MenuRow
-              icon="checkmark-circle-outline"
-              label={t('markFinished')}
-              last
-              onPress={() => void finishReading(true)}
-            />
-          </View>
-        </Sheet>
-        <Sheet
-          {...sheetProps('progress')}
-          backdrop="none"
-          title={t('readingProgress')}
-          close={() => setSheet(null)}
-        >
-          {sheet === 'progress' && (
-            <ReadingProgressPanel book={book} paragraph={current.paragraph} navigate={navigate} />
-          )}
-        </Sheet>
-        <ReaderNotesSheet
-          book={book}
-          position={current}
-          notes={notes}
-          {...sheetProps('notes')}
-          close={() => setSheet(null)}
-          add={() => {
-            const paragraph =
-              chapter.paragraphs.find((p) => p.id === latest.current.paragraph) ||
-              chapter.paragraphs[0];
-            const source =
-              readingMode === 'translation' && translations[paragraph.id]
-                ? 'translation'
-                : 'original';
-            const text = source === 'translation' ? translations[paragraph.id] : paragraph.text;
-            setSelected({
-              paragraph,
-              source,
-              text,
-              start: 0,
-              end: text.length,
-              language: readingLanguage,
-              ...(source === 'translation'
-                ? { translationKey: translationKeys[paragraph.id] }
-                : {}),
-            });
-            setNoteText('');
-            setSheet('note');
-          }}
-          open={(note) => {
-            const entry = paragraphIndex.get(note.paragraphId);
-            if (entry) navigate(entry.chapter, note.paragraphId, false, note.anchor, note.quote);
-          }}
-          onSaved={(note) => {
-            if (!isReaderCurrent() || note.bookId !== book.id) return;
-            setNotes((previous) =>
-              previous.map((existing) =>
-                existing.bookId === note.bookId && existing.id === note.id ? note : existing,
-              ),
-            );
-          }}
-        />
-        {sheet === 'contents' && (
-          <ContentsSheet
-            key={book.id}
-            {...sheetProps('contents')}
-            entries={contents}
-            activeKey={activeContentKey}
-            query={chapterQuery}
-            setQuery={setChapterQuery}
-            collapsedKeys={contentsCollapsed.get(contentsScope) || emptyContentsCollapsed}
-            initialLocate={!contentsCollapsed.has(contentsScope)}
-            onCollapsedKeysChange={(keys) => {
-              if (!isNavigationCurrent() || requestedSheet.current !== 'contents') return;
-              setContentsCollapsed((previous) =>
-                new Map(previous).set(contentsScope, new Set(keys)),
+            open={(note) => {
+              const entry = paragraphIndex.get(note.paragraphId);
+              if (entry) navigate(entry.chapter, note.paragraphId, false, note.anchor, note.quote);
+            }}
+            onSaved={(note) => {
+              if (!isReaderCurrent() || note.bookId !== book.id) return;
+              setNotes((previous) =>
+                previous.map((existing) =>
+                  existing.bookId === note.bookId && existing.id === note.id ? note : existing,
+                ),
               );
             }}
-            hasPdfContents={hasPdfContents}
-            pdfPages={pdfPages}
-            setPdfPages={setPdfPages}
-            close={() => setSheet(null)}
-            search={() => setSheet('search')}
-            navigate={navigate}
           />
-        )}
-        <Sheet
-          {...sheetProps('language', 'translationVersions')}
-          backdrop="none"
-          title={
-            sheet === 'translationVersions'
-              ? prefs.locale.startsWith('zh')
-                ? '这段的译文版本'
-                : 'Saved versions of this passage'
-              : t('readingLanguage')
-          }
-          close={() => {
-            if (sheet === 'translationVersions' && versionSelectionBusy.current) return;
-            setSheet(null);
-          }}
-          tall={sheet === 'translationVersions'}
-          scrollable={sheet !== 'translationVersions'}
-        >
-          {sheet === 'translationVersions' && versionTarget ? (
-            <TranslationVersionsContent
-              key={`${book.id}:${versionTarget.language}:${versionTarget.paragraphId}`}
-              bookId={book.id}
-              paragraphId={versionTarget.paragraphId}
-              language={versionTarget.language}
-              currentKey={
-                translation.savedKeys[versionTarget.language]?.[versionTarget.paragraphId]
-              }
-              choose={chooseVersion}
-              onBusyChange={onVersionBusyChange}
+          {sheet === 'contents' && (
+            <ContentsSheet
+              key={book.id}
+              {...sheetProps('contents')}
+              entries={contents}
+              activeKey={activeContentKey}
+              query={chapterQuery}
+              setQuery={setChapterQuery}
+              collapsedKeys={contentsCollapsed.get(contentsScope) || emptyContentsCollapsed}
+              initialLocate={!contentsCollapsed.has(contentsScope)}
+              onCollapsedKeysChange={(keys) => {
+                if (!isNavigationCurrent() || requestedSheet.current !== 'contents') return;
+                setContentsCollapsed((previous) =>
+                  new Map(previous).set(contentsScope, new Set(keys)),
+                );
+              }}
+              hasPdfContents={hasPdfContents}
+              pdfPages={pdfPages}
+              setPdfPages={setPdfPages}
+              close={() => setSheet(null)}
+              search={() => setSheet('search')}
+              navigate={navigate}
             />
-          ) : (
-            <>
-              {!!readingOverride && (
-                <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 20 }}>
-                  {t('bookmarkTemporaryMode')}
-                </Text>
-              )}
-              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                {(['original', 'bilingual', 'translation'] as const).map((mode) => (
-                  <Chip
-                    key={mode}
-                    active={readingMode === mode}
-                    onPress={() => changeReadingLanguage({ mode })}
-                  >
-                    {t(mode === 'translation' ? 'translationOnly' : mode)}
-                  </Chip>
-                ))}
-              </View>
-              <View accessibilityLabel={t('translationLanguage')} style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                {Object.entries({
-                  'zh-CN': '简体中文',
-                  'zh-TW': '繁體中文',
-                  en: 'English',
-                  ja: '日本語',
-                  ko: '한국어',
-                  de: 'Deutsch',
-                  fr: 'Français',
-                  es: 'Español',
-                  pt: 'Português',
-                  ar: 'العربية',
-                  ...Object.fromEntries(
-                    Object.keys(translation.saved)
-                      .filter(
-                        (key) =>
-                          ![
-                            'zh-CN',
-                            'zh-TW',
-                            'en',
-                            'ja',
-                            'ko',
-                            'de',
-                            'fr',
-                            'es',
-                            'pt',
-                            'ar',
-                          ].includes(key),
-                      )
-                      .map((key) => [key, key]),
-                  ),
-                }).map(([language, label]) => (
-                  <Chip
-                    key={language}
-                    active={readingLanguage === language}
-                    onPress={() => changeReadingLanguage({ language })}
-                  >
-                    {label}
-                  </Chip>
-                ))}
-              </View>
-              {readingMode !== 'original' && !!translations[current.paragraph] && (
-                <MenuRow
-                  icon="documents-outline"
-                  label={prefs.locale.startsWith('zh') ? '当前段译文版本' : 'Passage translation versions'}
-                  last
-                  onPress={() => openVersions(selected || undefined)}
-                />
-              )}
-            </>
           )}
-        </Sheet>
-        <Sheet
-          {...sheetProps('appearance')}
-          backdrop="none"
-          title={t('typesetting')}
-          close={() => setSheet(null)}
-        >
-          <View
-            style={[
-              styles.spread,
-              { backgroundColor: colors.background, borderRadius: 24, paddingHorizontal: 6 },
-            ]}
-          >
-            <IconButton
-              icon="remove"
-              label={`${t('fontSize')} −`}
-              disabled={prefs.fontSize <= 15}
-              onPress={() =>
-                layoutChanges.change((current) => ({
-                  fontSize: Math.max(15, current.fontSize - 1),
-                }))
-              }
-            />
-            <Text style={{ color: colors.ink, fontSize: 17 }}>
-              {t('fontSize')} · {prefs.fontSize}
-            </Text>
-            <IconButton
-              icon="add"
-              label={`${t('fontSize')} +`}
-              disabled={prefs.fontSize >= 30}
-              onPress={() =>
-                layoutChanges.change((current) => ({
-                  fontSize: Math.min(30, current.fontSize + 1),
-                }))
-              }
-            />
-          </View>
-          <View style={styles.spread}>
-            <Text style={{ color: colors.muted, fontSize: 13 }}>{t('lineHeight')}</Text>
-            <View style={{ flexDirection: 'row', gap: 7 }}>
-              {[1.5, 1.75, 2].map((lineHeight) => (
-                <Chip
-                  key={lineHeight}
-                  active={prefs.lineHeight === lineHeight}
-                  onPress={() => layoutChanges.change({ lineHeight })}
-                >{`${lineHeight}×`}</Chip>
-              ))}
-            </View>
-          </View>
-          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-            <Chip active={prefs.serif} onPress={() => layoutChanges.change({ serif: true })}>
-              {t('serif')}
-            </Chip>
-            <Chip active={!prefs.serif} onPress={() => layoutChanges.change({ serif: false })}>
-              {t('sans')}
-            </Chip>
-            <Chip active={prefs.theme === 'paper'} onPress={() => patch({ theme: 'paper' })}>
-              {t('paper')}
-            </Chip>
-            <Chip active={prefs.theme === 'night'} onPress={() => patch({ theme: 'night' })}>
-              {t('night')}
-            </Chip>
-          </View>
-          <ReadingNavigation onChange={layoutChanges.change} />
-        </Sheet>
-        <Sheet
-          {...sheetProps('speech')}
-          backdrop="none"
-          title={t('listen')}
-          close={() => setSheet(null)}
-        >
-          <ReaderSpeechPanel
-            speech={speech}
-            plan={speechPlan}
-            scope={speechSetup.scope}
-            source={speechSetup.source}
-            targetLanguage={speechSetup.language}
-            selectionAvailable={!!speechSetup.selection}
-            onScope={(scope) => {
-              stop();
-              setSpeechSetup((setup) => ({ ...setup, scope }));
-            }}
-            onSource={(source) => {
-              stop();
-              setSpeechSetup((setup) => ({
-                ...setup,
-                source,
-                ...(source !== setup.source
-                  ? {
-                      selection: undefined,
-                      scope: setup.scope === 'selection' ? 'paragraph' : setup.scope,
-                    }
-                  : {}),
-              }));
-            }}
-            onStart={startSpeech}
-            onShowPassage={showSpeechPassage}
-          />
-        </Sheet>
-        <Sheet
-          {...sheetProps('note')}
-          backdrop="none"
-          title={t('addNote')}
-          close={() => {
-            if (!saving) setSheet(null);
-          }}
-        >
-          <Text
-            numberOfLines={4}
-            style={{ color: colors.muted, fontSize: 14, lineHeight: 22 }}
-          >
-            {selected?.text.slice(selected.start, selected.end)}
-          </Text>
-          {!!noteError && (
-            <Text accessibilityRole="alert" style={{ color: colors.error, lineHeight: 22 }}>
-              {noteError}
-            </Text>
-          )}
-          <TextInput
-            autoFocus
-            multiline
-            maxLength={50000}
-            value={noteText}
-            onChangeText={setNoteText}
-            placeholder={t('notePlaceholder')}
-            placeholderTextColor={colors.muted}
-            style={[
-              styles.input,
-              {
-                minHeight: 140,
-                color: colors.ink,
-                borderColor: colors.border,
-                textAlignVertical: 'top',
-              },
-            ]}
-          />
-          <Button busy={saving} onPress={() => void addNote(noteText)}>
-            {t('save')}
-          </Button>
-        </Sheet>
-        <SignInSheet
-          visible={signInOpen}
-          reason={signInReason}
-          close={() => {
-            setSignInOpen(false);
-            if (!account.session) {
-              pendingPostLoginMode.current = null;
-              pendingPostLoginParagraph.current = null;
+          <Sheet
+            {...sheetProps('language', 'translationVersions')}
+            backdrop="none"
+            title={
+              sheet === 'translationVersions'
+                ? prefs.locale.startsWith('zh')
+                  ? '这段的译文版本'
+                  : 'Saved versions of this passage'
+                : t('readingLanguage')
             }
-          }}
-        />
-      </View>
+            close={() => {
+              if (sheet === 'translationVersions' && versionSelectionBusy.current) return;
+              setSheet(null);
+            }}
+            tall={sheet === 'translationVersions'}
+            scrollable={sheet !== 'translationVersions'}
+          >
+            {sheet === 'translationVersions' && versionTarget ? (
+              <TranslationVersionsContent
+                key={`${book.id}:${versionTarget.language}:${versionTarget.paragraphId}`}
+                bookId={book.id}
+                paragraphId={versionTarget.paragraphId}
+                language={versionTarget.language}
+                currentKey={
+                  translation.savedKeys[versionTarget.language]?.[versionTarget.paragraphId]
+                }
+                choose={chooseVersion}
+                onBusyChange={onVersionBusyChange}
+              />
+            ) : (
+              <>
+                {!!readingOverride && (
+                  <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 20 }}>
+                    {t('bookmarkTemporaryMode')}
+                  </Text>
+                )}
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  {(['original', 'bilingual', 'translation'] as const).map((mode) => (
+                    <Chip
+                      key={mode}
+                      active={readingMode === mode}
+                      onPress={() => changeReadingLanguage({ mode })}
+                    >
+                      {t(mode === 'translation' ? 'translationOnly' : mode)}
+                    </Chip>
+                  ))}
+                </View>
+                <View
+                  accessibilityLabel={t('translationLanguage')}
+                  style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}
+                >
+                  {Object.entries({
+                    'zh-CN': '简体中文',
+                    'zh-TW': '繁體中文',
+                    en: 'English',
+                    ja: '日本語',
+                    ko: '한국어',
+                    de: 'Deutsch',
+                    fr: 'Français',
+                    es: 'Español',
+                    pt: 'Português',
+                    ar: 'العربية',
+                    ...Object.fromEntries(
+                      Object.keys(translation.saved)
+                        .filter(
+                          (key) =>
+                            ![
+                              'zh-CN',
+                              'zh-TW',
+                              'en',
+                              'ja',
+                              'ko',
+                              'de',
+                              'fr',
+                              'es',
+                              'pt',
+                              'ar',
+                            ].includes(key),
+                        )
+                        .map((key) => [key, key]),
+                    ),
+                  }).map(([language, label]) => (
+                    <Chip
+                      key={language}
+                      active={readingLanguage === language}
+                      onPress={() => changeReadingLanguage({ language })}
+                    >
+                      {label}
+                    </Chip>
+                  ))}
+                </View>
+                {readingMode !== 'original' && !!translations[current.paragraph] && (
+                  <MenuRow
+                    icon="documents-outline"
+                    label={
+                      prefs.locale.startsWith('zh')
+                        ? '当前段译文版本'
+                        : 'Passage translation versions'
+                    }
+                    last
+                    onPress={() => openVersions(selected || undefined)}
+                  />
+                )}
+              </>
+            )}
+          </Sheet>
+          <Sheet
+            {...sheetProps('appearance')}
+            backdrop="none"
+            title={t('typesetting')}
+            close={() => setSheet(null)}
+          >
+            <View
+              style={[
+                styles.spread,
+                { backgroundColor: colors.background, borderRadius: 24, paddingHorizontal: 6 },
+              ]}
+            >
+              <IconButton
+                icon="remove"
+                label={`${t('fontSize')} −`}
+                disabled={prefs.fontSize <= 15}
+                onPress={() =>
+                  layoutChanges.change((current) => ({
+                    fontSize: Math.max(15, current.fontSize - 1),
+                  }))
+                }
+              />
+              <Text style={{ color: colors.ink, fontSize: 17 }}>
+                {t('fontSize')} · {prefs.fontSize}
+              </Text>
+              <IconButton
+                icon="add"
+                label={`${t('fontSize')} +`}
+                disabled={prefs.fontSize >= 30}
+                onPress={() =>
+                  layoutChanges.change((current) => ({
+                    fontSize: Math.min(30, current.fontSize + 1),
+                  }))
+                }
+              />
+            </View>
+            <View style={styles.spread}>
+              <Text style={{ color: colors.muted, fontSize: 13 }}>{t('lineHeight')}</Text>
+              <View style={{ flexDirection: 'row', gap: 7 }}>
+                {[1.5, 1.75, 2].map((lineHeight) => (
+                  <Chip
+                    key={lineHeight}
+                    active={prefs.lineHeight === lineHeight}
+                    onPress={() => layoutChanges.change({ lineHeight })}
+                  >{`${lineHeight}×`}</Chip>
+                ))}
+              </View>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              <Chip active={prefs.serif} onPress={() => layoutChanges.change({ serif: true })}>
+                {t('serif')}
+              </Chip>
+              <Chip active={!prefs.serif} onPress={() => layoutChanges.change({ serif: false })}>
+                {t('sans')}
+              </Chip>
+              <Chip active={prefs.theme === 'paper'} onPress={() => patch({ theme: 'paper' })}>
+                {t('paper')}
+              </Chip>
+              <Chip active={prefs.theme === 'night'} onPress={() => patch({ theme: 'night' })}>
+                {t('night')}
+              </Chip>
+            </View>
+            <ReadingNavigation onChange={layoutChanges.change} />
+          </Sheet>
+          <Sheet
+            {...sheetProps('speech')}
+            backdrop="none"
+            title={t('listen')}
+            close={() => setSheet(null)}
+          >
+            <ReaderSpeechPanel
+              speech={speech}
+              plan={speechPlan}
+              scope={speechSetup.scope}
+              source={speechSetup.source}
+              targetLanguage={speechSetup.language}
+              selectionAvailable={!!speechSetup.selection}
+              onScope={(scope) => {
+                stop();
+                setSpeechSetup((setup) => ({ ...setup, scope }));
+              }}
+              onSource={(source) => {
+                stop();
+                setSpeechSetup((setup) => ({
+                  ...setup,
+                  source,
+                  ...(source !== setup.source
+                    ? {
+                        selection: undefined,
+                        scope: setup.scope === 'selection' ? 'paragraph' : setup.scope,
+                      }
+                    : {}),
+                }));
+              }}
+              onStart={startSpeech}
+              onShowPassage={showSpeechPassage}
+            />
+          </Sheet>
+          <Sheet
+            {...sheetProps('note')}
+            backdrop="none"
+            title={t('addNote')}
+            close={() => {
+              if (!saving) setSheet(null);
+            }}
+          >
+            <Text numberOfLines={4} style={{ color: colors.muted, fontSize: 14, lineHeight: 22 }}>
+              {selected?.text.slice(selected.start, selected.end)}
+            </Text>
+            {!!noteError && (
+              <Text accessibilityRole="alert" style={{ color: colors.error, lineHeight: 22 }}>
+                {noteError}
+              </Text>
+            )}
+            <TextInput
+              autoFocus
+              multiline
+              maxLength={50000}
+              value={noteText}
+              onChangeText={setNoteText}
+              placeholder={t('notePlaceholder')}
+              placeholderTextColor={colors.muted}
+              style={[
+                styles.input,
+                {
+                  minHeight: 140,
+                  color: colors.ink,
+                  borderColor: colors.border,
+                  textAlignVertical: 'top',
+                },
+              ]}
+            />
+            <Button busy={saving} onPress={() => void addNote(noteText)}>
+              {t('save')}
+            </Button>
+          </Sheet>
+          <SignInSheet
+            visible={signInOpen}
+            reason={signInReason}
+            close={() => {
+              setSignInOpen(false);
+              if (!account.session) {
+                pendingPostLoginMode.current = null;
+                pendingPostLoginParagraph.current = null;
+              }
+            }}
+          />
+        </View>
       </OverlayProvider>
     </AppContext.Provider>
   );

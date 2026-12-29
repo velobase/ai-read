@@ -8,12 +8,12 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { fetch as nativeFetch } from 'expo/fetch';
-import type { Book } from '@bypage/reading-core';
+import type { Book } from '@/reading';
 import {
   downloadStoreBook,
   type StoreBook,
   type StoreCatalog,
-} from '../../../../packages/reading-core/src/storefront';
+} from '@/reading/storefront';
 import { apiOrigin } from '../adapters/server-origin';
 import { useApp } from '../context';
 import { useLibrary } from '../library-context';

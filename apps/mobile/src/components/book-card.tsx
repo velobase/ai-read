@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getBookCover } from '../adapters/database';
 import { Image, Pressable, Text, View } from 'react-native';
-import type { Book } from '@bypage/reading-core';
+import type { Book } from '@/reading';
 import type { ShelfBook } from '../adapters/database';
 import { useApp } from '../context';
 import { useLibrary } from '../library-context';

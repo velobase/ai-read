@@ -73,7 +73,7 @@ export async function shareAssistantAnswer(
   const file = new File(Paths.cache, `LeafRead-answer-${Crypto.randomUUID()}.md`);
   try {
     file.create();
-    file.write(body);
+    await file.write(body);
     check();
     await Sharing.shareAsync(file.uri, {
       mimeType: 'text/markdown',

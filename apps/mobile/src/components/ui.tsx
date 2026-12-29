@@ -9,7 +9,6 @@ import {
   useState,
   type ComponentProps,
   type ReactNode,
-  type Ref,
 } from 'react';
 import {
   ActivityIndicator,
@@ -271,7 +270,7 @@ export type SheetProps = {
   onShow?: () => void;
   onDismiss?: () => void;
   children: ReactNode;
-  scrollRef?: Ref<ScrollView>;
+  scrollRef?: ComponentProps<typeof ScrollView>['ref'];
   onScrollBeginDrag?: ComponentProps<typeof ScrollView>['onScrollBeginDrag'];
   scrollable?: boolean;
   /** 'dim' shows a light scrim; 'none' keeps the book page bright and unobscured. */
@@ -506,13 +505,12 @@ function SheetSurface({
     : !scrollable
       ? Math.min(usableHeight, Math.round(window.height * (tall ? 0.88 : 0.72)))
       : undefined;
-  const maxHeight = fixedHeight ?? Math.min(usableHeight, Math.round(window.height * (tall ? 0.88 : 0.76)));
+  const maxHeight =
+    fixedHeight ?? Math.min(usableHeight, Math.round(window.height * (tall ? 0.88 : 0.76)));
   const bottomPad = keyboardHeight > 0 ? 6 : insets.bottom;
   const scrollLimit = Math.max(80, maxHeight - headerHeight - footerHeight - bottomPad);
   const scrollHeight =
-    fixedHeight !== undefined
-      ? scrollLimit
-      : Math.min(contentHeight ?? scrollLimit, scrollLimit);
+    fixedHeight !== undefined ? scrollLimit : Math.min(contentHeight ?? scrollLimit, scrollLimit);
   const translateY = Animated.add(slide, dragY);
 
   return (

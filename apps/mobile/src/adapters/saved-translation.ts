@@ -10,4 +10,4 @@ export {
   type SavedTranslationIdentity,
   type SavedTranslationVersion,
   type SavedTranslationSelection,
-} from '@bypage/reading-core';
+} from '@/reading';

@@ -4,7 +4,7 @@ import {
   createPdfImportPreview,
   PDF_PREVIEW_PARAGRAPHS_PER_BATCH,
   type PdfImportReport,
-} from '@bypage/reading-core';
+} from '@/reading';
 import { useApp } from '../context';
 import { useLibraryController } from '../library-controller';
 import { Button, Chip, IconButton, styles } from './ui';

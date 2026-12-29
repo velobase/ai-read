@@ -5,6 +5,12 @@
     "noEmit": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
+    "paths": {
+      "@/api-client": ["../../api-client"],
+      "@/api-client/*": ["../../api-client/*"],
+      "@/reading": ["../../reading"],
+      "@/reading/*": ["../../reading/*"]
+    },
     "types": [
       "react"
     ]

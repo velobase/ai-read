@@ -1,6 +1,6 @@
 import * as Crypto from 'expo-crypto';
 import type { SQLiteDatabase } from 'expo-sqlite';
-import type { Book, Bookmark, Note, Position } from '@bypage/reading-core';
+import type { Book, Bookmark, Note, Position } from '@/reading';
 import { assertLibraryHandle, type LibraryHandle } from './library-scope';
 
 export type LibrarySyncEntity = 'book' | 'position' | 'note' | 'bookmark';

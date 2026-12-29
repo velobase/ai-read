@@ -5,7 +5,7 @@ import {
   MAX_COLLECTIONS,
   normalizeCollectionName,
   type PortableCollection,
-} from '@bypage/reading-core';
+} from '@/reading';
 
 const schemas = new WeakMap<SQLiteDatabase, Promise<void>>();
 const listeners = new Map<string, Set<() => void>>();

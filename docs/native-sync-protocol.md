@@ -72,7 +72,7 @@ Prisma generation, TypeScript checking and static review passed. The additive pe
 
 ## Saved translations: implemented locally, remote v3 pending
 
-Local exact-version storage, legacy migration, completed-translation commits, native version selection, exact reading references, portable-library v2 and full recovery archive v2 are implemented. The shared pure helpers now live in `packages/reading-core/src/saved-translation.ts`; the former mobile adapter re-exports them for compatibility. Web also has independent exact-version storage and consumes v2 reading packs.
+Local exact-version storage, legacy migration, completed-translation commits, native version selection, exact reading references, portable-library v2 and full recovery archive v2 are implemented. The shared pure helpers now live in `reading/saved-translation.ts`; the former mobile adapter re-exports them for compatibility. Web also has independent exact-version storage and consumes v2 reading packs.
 
 These local features do **not** implement remote v3 authorization, saved-version upload/backfill or a native published-edition endpoint. V2 consent and transport remain restricted to `book`, `position`, `note` and `bookmark`. A note or bookmark may carry an exact translation key, but transferring that reference does not transfer the referenced text or grant translation permission.
 

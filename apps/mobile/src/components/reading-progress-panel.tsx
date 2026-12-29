@@ -9,7 +9,7 @@ import {
   safeReadingQuote,
   type Book,
   type Paragraph,
-} from '@bypage/reading-core';
+} from '@/reading';
 import { useApp } from '../context';
 import { Button, IconButton } from './ui';
 

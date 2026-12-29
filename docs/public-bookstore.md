@@ -17,7 +17,7 @@ erDiagram
   Book ||--o| ReadingProgress : position
 ```
 
-A downloaded book uses its immutable catalog edition ID as the local/private Book.id. The file is a complete validated reading-core Book, including supported images, TOC and references. An updated upload creates a new edition, preserving existing reader copies and paragraph anchors. Metadata edits apply to new downloads. Unpublishing removes public access without deleting users' copies. There is no billing or rights approval workflow.
+A downloaded book uses its immutable catalog edition ID as the local/private Book.id. The file is a complete validated `Book` from [reading](../reading), including supported images, TOC and references. An updated upload creates a new edition, preserving existing reader copies and paragraph anchors. Metadata edits apply to new downloads. Unpublishing removes public access without deleting users' copies. There is no billing or rights approval workflow.
 
 ## Admin workflow
 

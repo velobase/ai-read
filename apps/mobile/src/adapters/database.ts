@@ -53,7 +53,7 @@ import {
   type Note,
   type Position,
   type PortableLibrary,
-} from '@bypage/reading-core';
+} from '@/reading';
 
 export type ShelfBook = Pick<
   Book,

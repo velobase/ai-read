@@ -87,10 +87,10 @@ Web production build, package/mobile types and iOS export passed. No automated t
 
 ## Implementation map
 
-- `packages/reading-core/src/import-markup.ts`: image collection alongside unchanged paragraph parsing.
-- `packages/reading-core/src/book-media.ts`: ZIP references, image validation, assembly and compatible supplements.
-- `packages/reading-core/src/reading-backup.ts` and `portable.ts`: validation and cross-platform retention.
-- `src/lib/import.ts`, `storage.ts` and sync adapters: web import, local supplement and revision exchange.
-- `src/components/reader/book-illustration.tsx`, `reader.tsx` and `reading-navigation.css`: web image blocks and viewer.
+- `reading/import-markup.ts`: image collection alongside unchanged paragraph parsing.
+- `reading/book-media.ts`: ZIP references, image validation, assembly and compatible supplements.
+- `reading/backup.ts` and `reading/portable.ts`: validation and cross-platform retention.
+- `apps/web/src/lib/import.ts`, `storage.ts` and sync adapters: web import, local supplement and revision exchange.
+- `apps/web/src/components/reader/book-illustration.tsx`, `reader.tsx` and `reading-navigation.css`: web image blocks and viewer.
 - `apps/mobile/src/adapters/files.ts`, `database.ts` and `book-media.ts`: native import, persistence and disposable render cache.
 - `apps/mobile/src/components/book-image.tsx` and the native reader module: native image blocks, zoom viewer and paginated rendering.

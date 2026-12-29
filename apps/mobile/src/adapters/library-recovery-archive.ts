@@ -16,7 +16,7 @@ import {
   type SavedTranslationSelection,
   MAX_PORTABLE_TRANSLATION_VERSIONS,
   MAX_PORTABLE_TRANSLATION_SELECTIONS,
-} from '@bypage/reading-core';
+} from '@/reading';
 import { validateAssistantHistoryTurn, type AssistantHistoryTurn } from './assistant-history';
 import {
   translationDraftScopeKey,

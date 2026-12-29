@@ -1,7 +1,7 @@
 name: ai-read
 services:
   postgres:
-    image: postgres:17-alpine
+    image: pgvector/pgvector:0.8.2-pg17
     restart: unless-stopped
     environment:
       POSTGRES_DB: ai_read

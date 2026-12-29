@@ -4,13 +4,13 @@ PDF import is a separate, reusable pipeline, rather than a special case inside t
 
 ## Boundaries
 
-| Layer                 | Web                                                 | iOS                                                        |
-| --------------------- | --------------------------------------------------- | ---------------------------------------------------------- |
-| Selection and preview | `src/components/pdf/pdf-import-dialog.tsx`          | `apps/mobile/src/components/pdf-import-sheet.tsx`          |
-| Extraction            | `src/lib/pdf/parser.ts`, local PDF.js worker/assets | `apps/mobile/src/adapters/pdf.ts`, local Expo module       |
-| Native implementation | —                                                   | `apps/mobile/modules/bypage-pdf/ios/ByPagePdfModule.swift` |
-| Common conversion     | `packages/reading-core/src/pdf-document.ts`         | Same package                                               |
-| Storage               | Existing IndexedDB book storage                     | Existing SQLite book storage                               |
+| Layer                 | Web                                                          | iOS                                                        |
+| --------------------- | ------------------------------------------------------------ | ---------------------------------------------------------- |
+| Selection and preview | `apps/web/src/components/pdf/pdf-import-dialog.tsx`          | `apps/mobile/src/components/pdf-import-sheet.tsx`          |
+| Extraction            | `apps/web/src/lib/pdf/parser.ts`, local PDF.js worker/assets | `apps/mobile/src/adapters/pdf.ts`, local Expo module       |
+| Native implementation | —                                                            | `apps/mobile/modules/bypage-pdf/ios/ByPagePdfModule.swift` |
+| Common conversion     | `reading/pdf/document.ts`                                    | Same source file                                           |
+| Storage               | Existing IndexedDB book storage                              | Existing SQLite book storage                               |
 
 The common converter accepts numbered pages and text blocks. It validates page numbers, normalizes whitespace, splits oversized blocks and emits stable paragraph IDs. `Chapter.sourcePage` retains the original PDF page number even when selected ranges or empty pages create gaps. `Book.sourceFormat` and `sourcePages` describe the source. A PDF page remains one stored `Chapter` segment for compatibility, and may reflow into several screen pages; reading navigation can separately follow the document's logical chapters.
 
@@ -53,7 +53,7 @@ Before saving, Web and iOS can browse every physical page represented by the com
 
 Each page shows its extraction method and paragraph count. The preview mounts at most four complete paragraphs at a time, with controls to reach every remaining paragraph and a bounded text viewport. It no longer truncates inspection to the first three nonempty pages or the beginning of their text. Changing page or filter resets the paragraph batch; entering a valid physical page switches back to All pages. A fresh conversion resets preview state even if its book ID is unchanged.
 
-`packages/reading-core/src/pdf-import-preview.ts` indexes existing `Chapter.sourcePage`, `emptyPages` and `ocrPages` without copying or changing paragraph text, identifiers or the Book. Invalid or contradictory report metadata cannot enable confirmation. Preview navigation never extracts the PDF again, prepares a translation or writes a reading position. The preview shows reflowed extraction, not a source-page image; original layout remains available in the retained original viewer after import. OCR attempted on a page but yielding no text is reported as no extracted text, not a successful OCR page.
+`reading/pdf/import-preview.ts` indexes existing `Chapter.sourcePage`, `emptyPages` and `ocrPages` without copying or changing paragraph text, identifiers or the Book. Invalid or contradictory report metadata cannot enable confirmation. Preview navigation never extracts the PDF again, prepares a translation or writes a reading position. The preview shows reflowed extraction, not a source-page image; original layout remains available in the retained original viewer after import. OCR attempted on a page but yielding no text is reported as no extracted text, not a successful OCR page.
 
 ### Pause and recover within an import
 
@@ -63,7 +63,7 @@ The UI waits in Pausing until the active run settles before offering Continue. C
 
 Web keeps its PDF.js document and completed numbered pages for the exact range. Native hosts advertising `resumableExtractionVersion: 1` retain one fixed file/password/range/OCR session with its completed pages and cumulative text budget. The adapter serializes explicit closing operations before a new run. Vision requests can be cancelled; PDFKit synchronous text extraction or page drawing must return before the current uncommitted page is discarded. The new native capability requires a host rebuild. Older hosts retain full-range parsing, expose no Pause control, and do not claim that a failed parse has resumable progress.
 
-The shared `pdf-parse-state.ts` contract carries only fixed interruption codes, completed/total counts and an optional physical page. Neither engine exposes raw PDF errors through these recovery messages. Checkpoints change scheduling, not extraction rules, paragraph boundaries, engine versions or Book IDs.
+The shared `reading/pdf/parse-state.ts` contract carries only fixed interruption codes, completed/total counts and an optional physical page. Neither engine exposes raw PDF errors through these recovery messages. Checkpoints change scheduling, not extraction rules, paragraph boundaries, engine versions or Book IDs.
 
 Both engines reject PDFs whose copying permissions prohibit text extraction. They do not remove DRM or bypass restrictions. Web extraction uses PDF.js text content; it does not execute embedded PDF scripts. The worker, CMaps, fonts and WASM are served locally from `public/pdfjs`, prepared by `scripts/prepare-pdf.mjs` during install/build. No CDN is needed.
 

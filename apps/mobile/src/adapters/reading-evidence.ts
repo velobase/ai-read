@@ -1,5 +1,5 @@
-import { normalizeSearch, type Position, type ReadingScopeParagraph } from '@bypage/reading-core';
-import type { ReadingSource } from '@bypage/api-client';
+import { normalizeSearch, type Position, type ReadingScopeParagraph } from '@/reading';
+import type { ReadingSource } from '@/api-client';
 import type { PassageSelection } from '../components/passage';
 
 export type EvidenceSource = ReadingSource & { chapterIndex: number; start: number };

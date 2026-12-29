@@ -3,8 +3,8 @@ import {
   createLibraryApiClient,
   mobileLibraryEntities,
   type MobileLibraryEntity,
-} from '@bypage/api-client';
-import { validSyncId } from '@bypage/reading-core';
+} from '@/api-client';
+import { validSyncId } from '@/reading';
 import { accountRevision, accountSnapshot, requestScope } from './account';
 import { measured } from './diagnostics';
 import { assertLibraryHandle, type LibraryLease } from './library-scope';

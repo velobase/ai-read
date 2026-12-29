@@ -1,6 +1,6 @@
 import { requireOptionalNativeModule } from 'expo-modules-core';
-import { readMobilePermissions, type MobilePermission } from '@bypage/api-client';
-import { validSyncId } from '@bypage/reading-core';
+import { readMobilePermissions, type MobilePermission } from '@/api-client';
+import { validSyncId } from '@/reading';
 
 export type AuthSession = {
   origin: string;

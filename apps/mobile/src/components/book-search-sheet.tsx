@@ -3,7 +3,7 @@ import {
   ActivityIndicator,
   Keyboard,
   Pressable,
-  ScrollView,
+  type ScrollViewInstance,
   Text,
   TextInput,
   View,
@@ -14,7 +14,7 @@ import {
   readingChapterNavigation,
   type Book,
   type NoteAnchor,
-} from '@bypage/reading-core';
+} from '@/reading';
 import { useApp } from '../context';
 import { useLibrary } from '../library-context';
 import { searchSavedBookTranslations } from '../adapters/saved-translation-search';
@@ -76,7 +76,7 @@ export function BookSearchSheet({
   const [revision, setRevision] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [opening, setOpening] = useState(false);
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const scope = JSON.stringify([
     library.handle.key,
     library.epoch,

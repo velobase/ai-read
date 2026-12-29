@@ -8,9 +8,9 @@ import {
   pdfToBook,
   type ParsedPdf,
   type PdfImportReport,
-} from '@bypage/reading-core';
+} from '@/reading';
 import { assertLibraryHandle, type LibraryHandle } from './library-scope';
-export type { PdfTextEvidence } from '@bypage/reading-core';
+export type { PdfTextEvidence } from '@/reading';
 
 type NativePdf = {
   removeAccountOriginals?: (scope: string) => Promise<void>;
