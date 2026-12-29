@@ -36,9 +36,12 @@ export function registerTracing() {
         exporter: {
           export(spans, done) {
             exporter.export(spans, (result) => {
-              if (result.error)
-                logException('tracing.export', result.error, { spanCount: spans.length });
-              done(result);
+              try {
+                if (result.error)
+                  logException('tracing.export', result.error, { spanCount: spans.length });
+              } finally {
+                done(result);
+              }
             });
           },
           forceFlush: () => exporter.forceFlush(),
