@@ -13,7 +13,7 @@ async function handleGET() {
     await database.user.findFirst({ select: { id: true } });
     await database.emailAuthSettings.findUniqueOrThrow({
       where: { id: 1 },
-      select: { version: true },
+      select: { version: true, androidLoginEnabled: true },
     });
     if (emailConfigured()) await database.emailChallenge.findFirst({ select: { id: true } });
     await database.aIConnection.findFirst({ select: { userId: true, translationPrompt: true } });

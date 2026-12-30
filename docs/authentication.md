@@ -1,6 +1,6 @@
 # 账号与身份
 
-LIF 使用 [Auth.js v5 数据库会话](../apps/web/src/lib/server/auth.ts)和 [Prisma / PostgreSQL](../prisma/schema.prisma)。Google 和 Apple 是主要登录方式。邮箱登录和绑定邮箱默认关闭，由管理员分别启用。
+LIF 使用 [Auth.js v5 数据库会话](../apps/web/src/lib/server/auth.ts)和 [Prisma / PostgreSQL](../prisma/schema.prisma)。Google 和 Apple 是主要登录方式。管理员分别控制 Android 邮箱登录、Web 和 iOS 邮箱登录以及全平台邮箱绑定。
 
 ## 用户体验
 
@@ -33,19 +33,19 @@ npm run dev
 
 ## 邮箱验证码
 
-管理员在[登录设置](https://leafread.ai/admin/authentication)分别控制「邮箱登录」和「绑定邮箱」。Web、iOS 和 Android 共享设置。邮箱登录控制验证码注册、登录及商店审核账号的固定码，绑定邮箱控制已登录用户新增邮箱登录方式。关闭任一项会隐藏相应入口、停止发码和验码，并作废该用途的未使用验证码。已有邮箱关联、会话、书库和 Apple、Google 登录不受影响。仅有邮箱登录方式的用户在登录开关关闭期间无法重新登录。
+管理员在[登录设置](https://leafread.ai/admin/authentication)分别控制「Android 邮箱登录」「Web 和 iOS 邮箱登录」和「绑定邮箱」。绑定开关对所有平台生效。邮箱登录控制验证码注册、登录及商店审核账号的固定码，绑定邮箱控制已登录用户新增邮箱登录方式。关闭任一项会隐藏相应入口、停止发码和验码，并作废该用途的未使用验证码。已有邮箱关联、会话、书库和 Apple、Google 登录不受影响。仅有邮箱登录方式的用户在登录开关关闭期间无法重新登录。
 
 Web 服务使用 `RESEND_API_KEY` 和 `AUTH_EMAIL_FROM` 发送登录邮件。缺少任一项就隐藏邮箱入口。验证码不依赖运营订阅、退订、邮件回调或收信 MX。发信域名须在 Resend 完成发送验证。
 
 - Web 通过 `POST /api/auth/email/send` 提交邮箱和语言，保存响应中的 `challengeId`，再用 `POST /api/auth/email/verify` 提交挑战 ID 和六位数字字符串。成功时写入现有 Auth.js 的 HttpOnly 会话 Cookie。
 - 已登录时从账号设置绑定，使用 `/api/account/email/bind/send` 和 `/api/account/email/bind/verify`。两步必须属于同一有效会话。普通账号只能绑定原邮箱。Apple 隐藏邮箱用户可在重新登录后 15 分钟内向其他地址发起绑定，原资料邮箱和通知地址不变。
-- 手机端使用相同路径，在 `/api/` 后增加 `mobile/v1/`。发码和验码均携带平台。原生模块消费登录响应并保存凭据。绑定使用现有 Bearer 会话。查询 `GET /api/mobile/v1/account/email` 返回的 `enabled` 在未登录时表示能否邮箱登录，已登录时表示能否绑定邮箱。已有绑定地址仍可查看。
+- 手机端使用相同路径，在 `/api/` 后增加 `mobile/v1/`。未登录时通过 `X-Bypage-Client` 选择 Android 或 iOS 的登录开关，缺少平台信息时不显示入口。发码和验码要求请求体平台与该标头一致，验证码与签发平台绑定。原生模块消费登录响应并保存凭据。绑定使用现有 Bearer 会话。查询 `GET /api/mobile/v1/account/email` 返回的 `enabled` 在未登录时表示能否邮箱登录，已登录时表示能否绑定邮箱。已有绑定地址仍可查看。
 - [验证逻辑](../apps/web/src/lib/server/email-auth.ts)在 PostgreSQL 中保存带服务端密钥的验证码摘要。有效期 10 分钟，输错 5 次或重发后失效。每个邮箱间隔 60 秒，每小时最多 5 封，每个 IP 每小时最多 30 封。发送失败仍计入配额并废弃验证码。后续发码时清理超过 1 小时的记录。
 - 邮箱统一去除两端空格并转小写。通过验证后，首次使用的新邮箱创建用户和 `email` 身份。老账号须先用原方式登录再主动绑定。既有大小写冲突拒绝自动关联，避免将书库、订单或余额归到另一个用户。验证码消费和身份写入或会话创建在同一事务提交。
 
 ### 商店审核账号
 
-仅在「邮箱登录」开启时使用以下流程。关闭期间不要将邮箱验证码作为提审登录方式。
+仅在对应平台的邮箱登录开启时使用以下流程。关闭期间不要将邮箱验证码作为提审登录方式。
 
 LIF 生产环境的两个审核账号已开通，分别拥有独立的书库和钱包。两者均无管理员权限，开通时的 18 项会员功能可不限次数使用至 2099 年 12 月 31 日（UTC），不自动续费。
 

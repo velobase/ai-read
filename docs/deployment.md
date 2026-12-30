@@ -34,7 +34,7 @@ The shared Cloud SQL instance's existing backup policy is not changed by this ap
 
 ### LIF email sign-in
 
-Web, iOS and Android share the two independent controls in [Sign-in settings](https://leafread.ai/admin/authentication). Migration `20261231005000_email_auth_settings` starts with both switches off. Email sign-in covers registration and both store review accounts. Email linking lets signed-in users verify an additional way to sign in. Disabling a switch retires outstanding codes for that operation and preserves existing sessions and linked addresses.
+[Sign-in settings](https://leafread.ai/admin/authentication) has separate controls for Android sign-in, Web and iOS sign-in, and email linking across all platforms. Migration `20261231006300_android_email_login` enables Android sign-in on the `leafread` database and leaves the other settings unchanged. Email sign-in covers registration and both store review accounts. Email linking lets signed-in users verify an additional way to sign in. Disabling a switch retires outstanding codes for that operation and preserves existing sessions and linked addresses.
 
 The production key is stored in Secret Manager as `leafread-resend-api-key`. The Web deployment reads `RESEND_API_KEY` and `AUTH_EMAIL_FROM` (`LIF <login@leafread.ai>`) from the `leafread-runtime` Secret in `leafread-prod`. Rotation requires updating the Kubernetes Secret from the chosen Secret Manager version and rolling out the Web deployment. The two stores are independent. Keep raw credentials out of Git and command arguments.
 

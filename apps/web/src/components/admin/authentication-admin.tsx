@@ -17,14 +17,24 @@ export function AuthenticationAdmin({ initial }: { initial: Settings }) {
   const [error, setError] = useState('');
   const locked = status === 'saving' || status === 'conflict';
   const dirty =
-    draft.loginEnabled !== saved.loginEnabled || draft.bindingEnabled !== saved.bindingEnabled;
+    draft.loginEnabled !== saved.loginEnabled ||
+    draft.androidLoginEnabled !== saved.androidLoginEnabled ||
+    draft.bindingEnabled !== saved.bindingEnabled;
   const options = [
     {
       key: 'loginEnabled',
-      title: t('邮箱登录', 'Email sign-in'),
+      title: t('Web 和 iOS 邮箱登录', 'Email sign-in on web and iOS'),
       description: t(
-        '允许用户用邮箱验证码注册或登录。关闭后，商店审核账号的固定验证码也会停用。',
-        'Allow sign-up and sign-in with an email code. Turning this off also disables fixed codes for app review accounts.',
+        '允许网页和 iOS 用户通过邮箱验证码注册或登录。',
+        'Allow sign-up and sign-in by email on the web and iOS.',
+      ),
+    },
+    {
+      key: 'androidLoginEnabled',
+      title: t('Android 邮箱登录', 'Email sign-in on Android'),
+      description: t(
+        '允许 Android 用户通过邮箱验证码注册或登录，包括 Google Play 审核账号。',
+        'Allow sign-up and sign-in by email on Android, including the Google Play review account.',
       ),
     },
     {
@@ -41,13 +51,13 @@ export function AuthenticationAdmin({ initial }: { initial: Settings }) {
     event.preventDefault();
     if (locked || !dirty) return;
     setStatus('saving');
-    const { loginEnabled, bindingEnabled, version } = draft;
+    const { loginEnabled, androidLoginEnabled, bindingEnabled, version } = draft;
     const failed = t('保存失败，请重试。', 'Could not save. Try again.');
     try {
       const response = await apiFetch('/api/admin/authentication', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ loginEnabled, bindingEnabled, version }),
+        body: JSON.stringify({ loginEnabled, androidLoginEnabled, bindingEnabled, version }),
       });
       if (response.status === 409) {
         setStatus('conflict');
@@ -84,8 +94,8 @@ export function AuthenticationAdmin({ initial }: { initial: Settings }) {
       </header>
       <p className="admin-note">
         {t(
-          '保存后对 Web、iOS 和 Android 生效。现有账号和登录状态保持不变，Apple 和 Google 登录不受影响。',
-          'Changes apply to web, iOS and Android. Existing accounts, active sessions, and Apple and Google sign-in are unaffected.',
+          '邮箱登录按平台控制，绑定邮箱对所有平台生效。现有账号和登录状态保持不变，Apple 和 Google 登录不受影响。',
+          'Email sign-in is platform-specific. Email linking applies to all platforms. Existing accounts, active sessions, and Apple and Google sign-in are unaffected.',
         )}
       </p>
       {!saved.configured && (

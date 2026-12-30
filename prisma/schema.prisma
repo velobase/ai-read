@@ -263,10 +263,11 @@ model Account {
   @@index([userId])
 }
 
-// One policy shared by Web and both native apps. Each change is version checked.
+// Android sign-in is independent of Web and iOS. Email linking is shared.
 model EmailAuthSettings {
   id             Int      @id @default(1)
   loginEnabled   Boolean  @default(false) @map("login_enabled")
+  androidLoginEnabled Boolean @default(false) @map("android_login_enabled")
   bindingEnabled Boolean  @default(false) @map("binding_enabled")
   version        Int      @default(1)
   updatedBy      String?  @map("updated_by")

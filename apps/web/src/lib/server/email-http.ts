@@ -1,5 +1,6 @@
 import 'server-only';
 import { cookies } from 'next/headers';
+import { clientFields } from '@/api-client/request-metadata';
 import { identifyRequest, logException, observedRoute } from '@/logger';
 import { database } from '@/prisma/database';
 import { accountBody } from './account-request';
@@ -63,7 +64,10 @@ async function context(
     const { sessionId, user, platform } = await requireMobileSession(request);
     return { origin, platform, binding: { sessionId, userId: user.id } };
   }
-  if (body.platform !== 'ios' && body.platform !== 'android')
+  if (
+    (body.platform !== 'ios' && body.platform !== 'android') ||
+    request.headers.get(clientFields.platform[0]) !== body.platform
+  )
     throw new EmailAuthError('invalid_request');
   return { origin, platform: body.platform };
 }
@@ -104,8 +108,9 @@ export function emailRoute(route: Route) {
 
 export async function mobileEmailStatus(request: Request) {
   try {
+    const platform = request.headers.get(clientFields.platform[0]);
     const { loginEnabled, bindingEnabled } = nativeAuthConfigured()
-      ? await emailAccess()
+      ? await emailAccess(platform === 'android' || platform === 'ios' ? platform : null)
       : { loginEnabled: false, bindingEnabled: false };
     if (!request.headers.has('authorization'))
       return Response.json({ enabled: loginEnabled, email: null }, { headers: noStore });

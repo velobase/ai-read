@@ -8,6 +8,7 @@ export const runtime = 'nodejs';
 
 const input = z.strictObject({
   loginEnabled: z.boolean(),
+  androidLoginEnabled: z.boolean(),
   bindingEnabled: z.boolean(),
   version: z.int().positive(),
 });
