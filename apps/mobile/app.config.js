@@ -177,7 +177,7 @@ module.exports = {
   android: {
     package: androidPackage,
     scheme: androidPackage,
-    icon: './assets/lif.png',
+    icon: './assets/icon.png',
     versionCode: 8,
     ...(googleServicesFile ? { googleServicesFile } : {}),
     allowBackup: false,

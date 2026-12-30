@@ -23,6 +23,7 @@
       "environment": "production",
       "autoIncrement": true,
       "ios": { "image": "sdk-58" },
+      "android": { "buildType": "app-bundle" },
       "env": {
         "BYPAGE_MOBILE_ENV": "production",
         "EXPO_NO_DOTENV": "1",
